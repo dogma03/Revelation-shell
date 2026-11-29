@@ -1,0 +1,189 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+
+// Содержимое панели выбора обоев: сетка миниатюр из ~/Wallpapers.
+ColumnLayout {
+    id: root
+    spacing: 8
+
+    readonly property int columns: 4
+    readonly property int cellGap: 8
+    readonly property int maxRows: 4
+    readonly property real cellW: (width - columns * cellGap) / columns
+    readonly property real cellH: Math.round(cellW * 9 / 16)
+    readonly property int rowCount: Math.ceil(Wallpaper.files.length / columns)
+    readonly property int visibleRows: Math.min(rowCount, maxRows)
+    readonly property real gridH: visibleRows > 0
+        ? visibleRows * (cellH + cellGap) - cellGap
+        : 0
+
+    Runner { id: runner }
+
+    // ---- шапка -----------------------------------------------------
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+
+        Text {
+            text: "WALLPAPER // SELECT"
+            color: Theme.accent
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize
+            font.letterSpacing: 2
+        }
+        Item { Layout.fillWidth: true }
+        Text {
+            text: Wallpaper.files.length + " файлов"
+            color: Theme.dim
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize - 1
+        }
+    }
+
+    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+    // ---- сетка миниатюр -------------------------------------------
+    GridView {
+        id: grid
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: root.gridH
+        implicitHeight: root.gridH
+
+        visible: Wallpaper.files.length > 0
+        cellWidth: root.cellW + root.cellGap
+        cellHeight: root.cellH + root.cellGap
+        interactive: root.rowCount > root.maxRows
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+
+        model: Wallpaper.files
+
+        delegate: Item {
+            id: tile
+
+            required property var modelData
+
+            readonly property bool isCurrent: modelData === Wallpaper.current
+            readonly property string name: Wallpaper.baseName(modelData)
+
+            width: root.cellW
+            height: root.cellH
+
+            Image {
+                anchors.fill: parent
+                source: Wallpaper.fileUrl(tile.modelData)
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: true
+                sourceSize.width: Math.round(root.cellW * 2)
+                sourceSize.height: Math.round(root.cellH * 2)
+            }
+
+            // рамка: акцент у текущих обоев, светлее при наведении
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+                border.width: tile.isCurrent ? 2 : 1
+                border.color: tile.isCurrent ? Theme.accent
+                            : tileHover.hovered ? Theme.muted
+                            : Theme.line
+            }
+
+            // подпись поверх миниатюры
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 16
+                color: Theme.bg
+                opacity: 0.82
+                visible: tile.isCurrent || tileHover.hovered
+
+                Text {
+                    anchors.fill: parent
+                    anchors.leftMargin: 4
+                    anchors.rightMargin: 4
+                    verticalAlignment: Text.AlignVCenter
+                    text: tile.name
+                    elide: Text.ElideMiddle
+                    color: tile.isCurrent ? Theme.accent : Theme.fg
+                    font.family: Theme.mono
+                    font.pixelSize: Theme.fontSize - 3
+                }
+            }
+
+            TapHandler {
+                onTapped: Wallpaper.setWallpaper(tile.modelData)
+            }
+            HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
+        }
+    }
+
+    Text {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 40
+        visible: Wallpaper.files.length === 0
+        text: "нет картинок в ~/Wallpapers"
+        color: Theme.dim
+        font.family: Theme.mono
+        font.pixelSize: Theme.fontSize - 1
+        verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: Text.AlignHCenter
+    }
+
+    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+    // ---- подвал: действия -----------------------------------------
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+
+        component SmallButton: Rectangle {
+            id: btn
+            property string label: ""
+            signal clicked
+
+            implicitWidth: btnLabel.implicitWidth + 18
+            implicitHeight: 22
+            color: btnHover.hovered ? Theme.line : "transparent"
+            border.width: 1
+            border.color: Theme.line
+
+            Text {
+                id: btnLabel
+                anchors.centerIn: parent
+                text: btn.label
+                color: btnHover.hovered ? Theme.fg : Theme.muted
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSize - 1
+            }
+
+            TapHandler { onTapped: btn.clicked() }
+            HoverHandler { id: btnHover; cursorShape: Qt.PointingHandCursor }
+        }
+
+        SmallButton {
+            label: "random"
+            onClicked: Wallpaper.random()
+        }
+        SmallButton {
+            label: "refresh"
+            onClicked: Wallpaper.refresh()
+        }
+        SmallButton {
+            label: "open folder"
+            onClicked: runner.run(["bash", "-lc", "xdg-open ~/Wallpapers"])
+        }
+
+        Item { Layout.fillWidth: true }
+
+        Text {
+            text: "esc"
+            color: Theme.dim
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize - 2
+        }
+    }
+}
