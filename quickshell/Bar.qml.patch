@@ -1,0 +1,11 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -453,7 +453,7 @@
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+ 
+-            TapHandler { onTapped: Ui.toggleWallpaper() }
++            TapHandler { onTapped: Ui.toggleWallpaper(bar.screen) }
+             HoverHandler { id: wallpaperHover; cursorShape: Qt.PointingHandCursor }
+         }
+ 

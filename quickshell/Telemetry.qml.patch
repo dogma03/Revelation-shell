@@ -1,0 +1,20 @@
+--- a/Telemetry.qml
++++ b/Telemetry.qml
+@@ -3,8 +3,6 @@
+ import Quickshell.Io
+ 
+ // Живые метрики: CPU / MEM / батарея.
+-// Всю тяжёлую работу делает scripts/telemetry.sh —
+-// скрипт печатает строки "telemetry <cpu> <mem> <bat> <charging>".
+ QtObject {
+     id: root
+ 
+@@ -15,7 +13,7 @@
+     property int uptime: 0      // секунды
+ 
+     readonly property Process worker: Process {
+-        command: ["bash", Quickshell.shellPath("scripts/telemetry.sh"), String(Theme.telemetryInterval)]
++        command: [Quickshell.shellPath("kiroshi-telemetry"), String(Theme.telemetryInterval)]
+         running: true
+         stdout: SplitParser {
+             onRead: line => {

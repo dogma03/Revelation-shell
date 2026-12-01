@@ -1,0 +1,64 @@
+--- a/Launcher.qml
++++ b/Launcher.qml
+@@ -9,7 +9,7 @@
+ PanelWindow {
+     id: root
+ 
+-    visible: Ui.launcherOpen && (!chooseOutput || (outputLookup.item?.finished === true && screen === launcherScreen))
++    visible: Ui.launcherOpen && launcherOutput.ready && screen === launcherOutput.target
+     focusable: true
+     color: "transparent"
+     exclusiveZone: 0
+@@ -22,50 +22,8 @@
+     WlrLayershell.namespace: "kiroshi-launcher"
+     WlrLayershell.keyboardFocus: root.visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+ 
+-    readonly property bool mangoSession: !!Quickshell.env("MANGO_INSTANCE_SIGNATURE")
+-        || (Quickshell.env("XDG_CURRENT_DESKTOP") || "").toLowerCase().split(":").includes("mango")
+-    readonly property bool chooseOutput: mangoSession && Quickshell.screens.length > 1
+-    readonly property var launcherScreen: {
+-        if (!mangoSession)
+-            return Ui.focusedScreen
+-        const name = outputLookup.item?.outputName
+-        return Quickshell.screens.find(s => s.name === name) || Quickshell.screens[0] || null
+-    }
+-    screen: launcherScreen
+-
+-    // Создаём один запрос на открытие. Закрытие уничтожает незавершённый запрос.
+-    Loader {
+-        id: outputLookup
+-        active: root.chooseOutput && Ui.launcherOpen
+-        sourceComponent: Component {
+-            Process {
+-                id: request
+-                property string outputName: ""
+-                property bool finished: false
+-                command: ["mmsg", "get", "last_open_surface"]
+-                running: true
+-                stdout: StdioCollector {
+-                    onStreamFinished: {
+-                        try {
+-                            request.outputName = JSON.parse(text).monitor || ""
+-                        } catch (e) {
+-                            console.warn("Kiroshi: Mango не сообщил активный монитор")
+-                        }
+-                        request.finished = true
+-                    }
+-                }
+-                // При недоступном IPC всё равно открываем лаунчер.
+-                property Timer deadline: Timer {
+-                    interval: 500
+-                    running: !request.finished
+-                    onTriggered: {
+-                        request.running = false
+-                        request.finished = true
+-                    }
+-                }
+-            }
+-        }
+-    }
++    ActiveOutput { id: launcherOutput; requested: Ui.launcherOpen }
++    screen: launcherOutput.target
+ 
+     // ---------------------------------------------------------------
+     property var apps: {

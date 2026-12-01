@@ -1,0 +1,62 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -215,34 +215,33 @@
+             HoverHandler { cursorShape: Qt.PointingHandCursor }
+         }
+ 
+-        // ---- громкость (wpctl) ---------------------------------------
+-        Row {
++        // Регулятор звука принимает прокрутку на всей высоте бара.
++        Item {
+             visible: Theme.showVolume && Sys.volume.pct >= 0
+-            Layout.alignment: Qt.AlignVCenter
+-            spacing: 4
+-
+-            Text {
+-                text: "vol"
+-                color: Theme.dim
+-                font.family: Theme.mono
+-                font.pixelSize: Theme.fontSize
+-            }
+-            Text {
+-                text: Sys.volume.muted ? "mute" : Sys.volume.pct + "%"
+-                color: Sys.volume.muted ? Theme.warn : Theme.fg
+-                font.family: Theme.mono
+-                font.pixelSize: Theme.fontSize
+-            }
+-
+-            TapHandler { onTapped: Ui.toggleAudio(bar.screen) }
+-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: Sys.volume.act(["mute"]) }
+-            WheelHandler {
+-                onWheel: wheel => {
+-                    if (wheel.angleDelta.y !== 0)
+-                        Sys.volume.act([wheel.angleDelta.y > 0 ? "up" : "down"])
++            Layout.fillHeight: true
++            implicitWidth: volumeLabel.implicitWidth + 8
++            Row {
++                id: volumeLabel
++                anchors.centerIn: parent
++                spacing: 4
++                Text {
++                    text: Sys.volume.muted ? "mute" : "vol"
++                    color: Sys.volume.muted ? Theme.warn : Theme.dim
++                    font.family: Theme.mono
++                    font.pixelSize: Theme.fontSize
+                 }
+-            }
+-            HoverHandler { cursorShape: Qt.PointingHandCursor }
++                Text {
++                    text: Sys.volume.pct + "%"
++                    color: Theme.fg
++                    font.family: Theme.mono
++                    font.pixelSize: Theme.fontSize
++                }
++            }
++            VolumeInput {
++                anchors.fill: parent
++                onAction: command => Sys.volume.act([command])
++                onOpenMenu: Ui.toggleAudio(bar.screen)
++            }
+         }
+ 
+         Text {

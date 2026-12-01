@@ -1,0 +1,63 @@
+--- a/Launcher.qml
++++ b/Launcher.qml
+@@ -9,7 +9,30 @@
+ PanelWindow {
+     id: root
+ 
+-    visible: Ui.launcherOpen && launcherOutput.ready && screen === launcherOutput.target
++    readonly property var requestedScreen: Ui.launcherOpen && launcherOutput.ready ? launcherOutput.target : null
++    property var lastOutput: null
++    property real launcherOpacity: 0
++    onRequestedScreenChanged: {
++        if (requestedScreen) {
++            closeFade.stop()
++            lastOutput = requestedScreen
++            launcherOpacity = 1
++        } else if (launcherOpacity > 0) {
++            closeFade.start()
++        }
++    }
++    NumberAnimation {
++        id: closeFade
++        target: root
++        property: "launcherOpacity"
++        to: 0
++        duration: 110
++        easing.type: Easing.OutQuad
++    }
++
++    visible: launcherOpacity > 0 && (Ui.launcherOpen ? requestedScreen !== null && screen === requestedScreen : lastOutput !== null)
++    mask: Ui.launcherOpen ? null : emptyInput
++    Region { id: emptyInput }
+     focusable: true
+     color: "transparent"
+     exclusiveZone: 0
+@@ -20,10 +43,10 @@
+ 
+     WlrLayershell.layer: WlrLayer.Overlay
+     WlrLayershell.namespace: "kiroshi-launcher"
+-    WlrLayershell.keyboardFocus: root.visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
++    WlrLayershell.keyboardFocus: root.visible && Ui.launcherOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+ 
+     ActiveOutput { id: launcherOutput; requested: Ui.launcherOpen }
+-    screen: launcherOutput.target
++    screen: requestedScreen || lastOutput
+ 
+     // ---------------------------------------------------------------
+     property var apps: {
+@@ -138,6 +161,7 @@
+     // ---- затемнение фона ------------------------------------------
+     Rectangle {
+         anchors.fill: parent
++        opacity: root.launcherOpacity
+         color: Qt.rgba(0.02, 0.05, 0.10, 0.55)
+ 
+         MouseArea {
+@@ -149,6 +173,7 @@
+     // ---- карточка ---------------------------------------------------
+     Rectangle {
+         id: card
++        opacity: root.launcherOpacity
+         width: Math.min(Theme.launcherWidth, root.width - 80)
+         height: body.implicitHeight
+         anchors.horizontalCenter: parent.horizontalCenter

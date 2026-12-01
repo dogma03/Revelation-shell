@@ -1,0 +1,25 @@
+--- a/Ui.qml
++++ b/Ui.qml
+@@ -12,6 +12,7 @@
+     property bool sysOpen: false
+     property bool calendarOpen: false
+     property bool powerOpen: false
++    property var wallpaperOrigin: null
+     property bool wallpaperOpen: false
+     property bool notifyOpen: false
+     property bool wifiOpen: false
+@@ -75,12 +76,13 @@
+         powerOpen = true
+     }
+ 
+-    function toggleWallpaper() {
++    function toggleWallpaper(origin) {
+         if (wallpaperOpen) {
+             wallpaperOpen = false
+             return
+         }
+         closeAll()
++        wallpaperOrigin = origin || null
+         wallpaperOpen = true
+     }
+ 

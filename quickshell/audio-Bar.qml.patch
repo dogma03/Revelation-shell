@@ -1,0 +1,78 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -31,7 +31,6 @@
+     }
+ 
+     Runner { id: playerRunner }
+-    Runner { id: volumeRunner }
+ 
+     function weekdayKanji(d) {
+         return ["日", "月", "火", "水", "木", "金", "土"][d.getDay()]
+@@ -216,32 +215,42 @@
+             HoverHandler { cursorShape: Qt.PointingHandCursor }
+         }
+ 
+-        // ---- громкость (wpctl) ---------------------------------------
+-        Row {
++        // Регулятор звука принимает прокрутку на всей высоте бара.
++        Item {
+             visible: Theme.showVolume && Sys.volume.pct >= 0
+-            Layout.alignment: Qt.AlignVCenter
+-            spacing: 4
+-
+-            Text {
+-                text: "vol"
+-                color: Theme.dim
+-                font.family: Theme.mono
+-                font.pixelSize: Theme.fontSize
+-            }
+-            Text {
+-                text: Sys.volume.muted ? "mute" : Sys.volume.pct + "%"
+-                color: Sys.volume.muted ? Theme.warn : Theme.fg
+-                font.family: Theme.mono
+-                font.pixelSize: Theme.fontSize
+-            }
+-
+-            TapHandler {
+-                onTapped: volumeRunner.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+-            }
+-            WheelHandler {
+-                onWheel: wheel => volumeRunner.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@",
+-                                                    wheel.angleDelta.y > 0 ? "5%+" : "5%-"])
+-            }
++            Layout.fillHeight: true
++            implicitWidth: volumeLabel.implicitWidth + 8
++            Row {
++                id: volumeLabel
++                anchors.centerIn: parent
++                spacing: 4
++                Text {
++                    text: Sys.volume.muted ? "mute" : "vol"
++                    color: Sys.volume.muted ? Theme.warn : Theme.dim
++                    font.family: Theme.mono
++                    font.pixelSize: Theme.fontSize
++                }
++                Text {
++                    text: Sys.volume.pct + "%"
++                    color: Theme.fg
++                    font.family: Theme.mono
++                    font.pixelSize: Theme.fontSize
++                }
++            }
++            VolumeInput {
++                anchors.fill: parent
++                onAction: command => Sys.volume.act([command])
++                onOpenMenu: Ui.toggleAudio(bar.screen)
++            }
++        }
++
++        Text {
++            visible: Theme.showVolume && Sys.volume.microphone !== null
++            text: Sys.volume.microphone ? "mic off" : "mic"
++            color: Sys.volume.microphone ? Theme.warn : Theme.muted
++            font.family: Theme.mono
++            font.pixelSize: Theme.fontSize
++            TapHandler { onTapped: Sys.volume.act(["mic"]) }
+             HoverHandler { cursorShape: Qt.PointingHandCursor }
+         }
+ 

@@ -1,0 +1,16 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -121,7 +121,13 @@
+         }
+ 
+         // ---- воркспейсы ---------------------------------------------
++        MangoTagRow {
++            visible: MangoTags.enabled
++            Layout.alignment: Qt.AlignVCenter
++            tags: MangoTags.forOutput(bar.screen?.name || "")
++        }
+         Row {
++            visible: !MangoTags.enabled
+             Layout.alignment: Qt.AlignVCenter
+             spacing: 2
+ 

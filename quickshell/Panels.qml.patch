@@ -1,0 +1,19 @@
+--- a/Panels.qml
++++ b/Panels.qml
+@@ -11,8 +11,14 @@
+                                    || Ui.wallpaperOpen || Ui.notifyOpen
+                                    || Ui.wifiOpen || Ui.btOpen
+ 
+-    visible: anyOpen
+-    screen: Ui.focusedScreen
++    ActiveOutput {
++        id: wallpaperOutput
++        requested: Ui.wallpaperOpen && !Ui.wallpaperOrigin
++    }
++    readonly property var panelScreen: Ui.wallpaperOpen
++        ? (Ui.wallpaperOrigin || wallpaperOutput.target) : Ui.focusedScreen
++    visible: anyOpen && (!Ui.wallpaperOpen || (wallpaperOutput.ready && screen === panelScreen))
++    screen: panelScreen
+     focusable: true
+     color: "transparent"
+     exclusiveZone: 0

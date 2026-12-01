@@ -1,0 +1,16 @@
+--- a/WallpaperContent.qml
++++ b/WallpaperContent.qml
+@@ -135,6 +135,13 @@
+ 
+     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+ 
++    Text {
++        visible: Wallpaper.failure !== ""
++        text: Wallpaper.failure
++        color: Theme.warn
++        font.family: Theme.mono
++    }
++
+     // ---- подвал: действия -----------------------------------------
+     RowLayout {
+         Layout.fillWidth: true

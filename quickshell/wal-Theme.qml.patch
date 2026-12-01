@@ -1,0 +1,26 @@
+--- a/Theme.qml
++++ b/Theme.qml
+@@ -8,14 +8,15 @@
+ QtObject {
+ 
+     // ---- палитра -------------------------------------------------
+-    readonly property color bg:       "#081020"   // фон панелей
+-    readonly property color surface:  "#0e1a30"   // карточки
+-    readonly property color surfaceA: "#e60e1a30"  // карточки с альфой
+-    readonly property color line:     "#16233a"   // разделители, рамки
+-    readonly property color fg:       "#c9d1db"   // основной текст
+-    readonly property color muted:    "#8fa3b8"   // вторичный текст
+-    readonly property color dim:      "#3a4a63"   // подписи, пустые воркспейсы
+-    readonly property color accent:   "#4fa3ae"   // акцент (бирюза)
++    readonly property WalPalette wal: WalPalette {}
++    readonly property color bg: wal.scheme?.special.background ?? "#081020"
++    readonly property color fg: wal.scheme?.special.foreground ?? "#c9d1db"
++    readonly property color accent: wal.scheme?.colors.color4 ?? "#4fa3ae"
++    readonly property color surface: wal.scheme ? wal.blend(bg, fg, 0.07) : "#0e1a30"
++    readonly property color surfaceA: Qt.rgba(surface.r, surface.g, surface.b, 0.90)
++    readonly property color line: wal.scheme ? wal.blend(bg, accent, 0.32) : "#16233a"
++    readonly property color muted: wal.scheme ? wal.blend(bg, fg, 0.78) : "#8fa3b8"
++    readonly property color dim: wal.scheme ? wal.blend(bg, fg, 0.56) : "#3a4a63"
+     readonly property color warn:     "#ffa62b"   // предупреждение (батарея)
+     readonly property color alert:    "#e60000"   // ошибка, критично
+ 

@@ -1,0 +1,9 @@
+--- a/shell.qml
++++ b/shell.qml
+@@ -14,5 +14,6 @@
+ 
+     Launcher {}
+     Panels {}
++    AudioPanel {}
+     Toasts {}
+ }

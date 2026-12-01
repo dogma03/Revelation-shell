@@ -1,0 +1,32 @@
+--- a/WallpaperContent.qml
++++ b/WallpaperContent.qml
+@@ -1,10 +1,12 @@
+ import QtQuick
++import QtQuick.Controls as Controls
+ import QtQuick.Layouts
+ import Quickshell
+ 
+ // Содержимое панели выбора обоев: сетка миниатюр из ~/Wallpapers.
+ ColumnLayout {
+     id: root
++    Component.onCompleted: Wallpaper.refresh()
+     spacing: 8
+ 
+     readonly property int columns: 4
+@@ -55,6 +57,7 @@
+         cellWidth: root.cellW + root.cellGap
+         cellHeight: root.cellH + root.cellGap
+         interactive: root.rowCount > root.maxRows
++        Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
+         boundsBehavior: Flickable.StopAtBounds
+         clip: true
+ 
+@@ -76,7 +79,7 @@
+                 source: Wallpaper.fileUrl(tile.modelData)
+                 fillMode: Image.PreserveAspectCrop
+                 asynchronous: true
+-                cache: true
++                cache: false
+                 sourceSize.width: Math.round(root.cellW * 2)
+                 sourceSize.height: Math.round(root.cellH * 2)
+             }

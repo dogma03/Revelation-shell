@@ -1,0 +1,63 @@
+--- a/Wallpaper.qml
++++ b/Wallpaper.qml
+@@ -24,11 +24,21 @@
+     }
+ 
+     function setWallpaper(path) {
+-        if (path === "" || setter.running)
++        if (!path)
+             return
+-        setter.command = ["bash", Quickshell.shellPath("scripts/wallpaper-set.sh"), path]
+-        setter.running = true
+-        root.current = path
++        pendingPath = path
++        applyPending()
++    }
++
++    property string pendingPath: ""
++    property string failure: ""
++    function applyPending() {
++        if (!pendingPath || restorer.running || setter.running)
++            return
++        failure = ""
++        const path = pendingPath
++        pendingPath = ""
++        setter.exec(["bash", Quickshell.shellPath("scripts/wallpaper-set.sh"), path])
+     }
+ 
+     function random() {
+@@ -53,6 +63,10 @@
+     readonly property Process restorer: Process {
+         command: ["bash", Quickshell.shellPath("scripts/wallpaper-restore.sh")]
+         running: true
++        onExited: code => {
++            if (code === 0) Theme.wal.colors.reload()
++            Qt.callLater(root.applyPending)
++        }
+         stdout: SplitParser {
+             onRead: line => {
+                 const path = line.trim()
+@@ -83,13 +97,21 @@
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 const path = text.trim()
+-                if (path !== "")
++                if (path !== "" && !root.current)
+                     root.current = path
+             }
+         }
+     }
+ 
+-    readonly property Process setter: Process {}
++    readonly property Process setter: Process {
++        stdout: SplitParser { onRead: path => { if (path) root.current = path } }
++        onExited: code => {
++            if (code === 0) Theme.wal.colors.reload()
++            else
++                root.failure = "Не удалось применить обои и палитру pywal"
++            Qt.callLater(root.applyPending)
++        }
++    }
+ 
+     Component.onCompleted: {
+         refresh()

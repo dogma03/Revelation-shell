@@ -1,0 +1,35 @@
+--- a/Wallpaper.qml
++++ b/Wallpaper.qml
+@@ -13,7 +13,9 @@
+     property bool ready: false
+ 
+     function refresh() {
+-        if (!lister.running)
++        if (lister.running)
++            lister.write("refresh\n")
++        else
+             lister.running = true
+     }
+ 
+@@ -76,16 +78,12 @@
+         }
+     }
+ 
+-    // список картинок в ~/Wallpapers (до двух уровней вложенности)
+     readonly property Process lister: Process {
+-        command: ["bash", "-c",
+-            "find \"$HOME/Wallpapers\" -maxdepth 2 -type f " +
+-            "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) " +
+-            "2>/dev/null | sort"]
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                const out = text.trim()
+-                root.files = out === "" ? [] : out.split("\n")
++        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), Quickshell.env("HOME") + "/Wallpapers"]
++        stdinEnabled: true
++        stdout: SplitParser {
++            onRead: line => {
++                root.files = JSON.parse(line)
+                 root.ready = true
+             }
+         }
