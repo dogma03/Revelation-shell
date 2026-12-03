@@ -1,0 +1,70 @@
+--- a/Launcher.qml
++++ b/Launcher.qml
+@@ -54,7 +54,7 @@
+         return list.slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""))
+     }
+ 
+-    property string query: ""
++    readonly property string query: input.text
+     property int selected: 0
+ 
+     // режим терминала: строка, начинающаяся с ">", выполняется как шелл-команда
+@@ -108,21 +108,45 @@
+         const q = root.query.trim().toLowerCase()
+         if (q === "")
+             return root.apps
+-        const apps = root.apps.filter(a =>
+-            (a.name || "").toLowerCase().includes(q)
+-            || (a.genericName || "").toLowerCase().includes(q)
+-            || (a.comment || "").toLowerCase().includes(q))
++        const apps = rankedApps(root.apps, q)
+         if (root.mathQuery && root.answerFor === root.query)
+             return [{ name: root.answer, comment: "Калькулятор", icon: "accessories-calculator",
+                       isCalculator: true }].concat(apps)
+         return apps
+     }
+ 
++    function rankedApps(entries, query) {
++        const exact = [], prefix = [], partial = [], details = []
++        for (const app of entries) {
++            const name = (app.name || "").toLowerCase()
++            if (name === query || (query === "стим" && name === "steam"))
++                exact.push(app)
++            else if (name.startsWith(query))
++                prefix.push(app)
++            else if (name.includes(query))
++                partial.push(app)
++            else if ((app.genericName || "").toLowerCase().includes(query)
++                     || (app.comment || "").toLowerCase().includes(query))
++                details.push(app)
++        }
++        return exact.concat(prefix, partial, details)
++    }
++
++    Connections {
++        target: Ui
++        function onLauncherOpenChanged() {
++            if (!Ui.launcherOpen) {
++                input.clear()
++                root.selected = 0
++            }
++        }
++    }
++
+     onMatchesChanged: selected = 0
+     onSelectedChanged: list.positionViewAtIndex(selected, ListView.Contain)
+ 
+     function open() {
+-        root.query = ""
++        input.clear()
+         root.selected = 0
+         Ui.launcherOpen = true
+         input.forceActiveFocus()
+@@ -263,7 +287,6 @@
+                         selectedTextColor: Theme.bg
+                         clip: true
+                         focus: true
+-                        onTextChanged: root.query = text
+                         onAccepted: root.launch()
+ 
+                         Keys.onPressed: event => {

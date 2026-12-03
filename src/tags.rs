@@ -98,9 +98,6 @@ fn clients(event: &str) -> Option<Vec<Client>> {
 }
 fn join(monitors: &[Monitor], clients: &[Client]) -> Vec<Monitor> {
     let mut rows = monitors.to_vec();
-    for m in &mut rows {
-        m.tags.retain(|tag| tag.active);
-    }
     for c in clients {
         if let Some(m) = rows.iter_mut().find(|m| m.name == c.monitor) {
             for tag in &mut m.tags {
@@ -115,6 +112,9 @@ fn join(monitors: &[Monitor], clients: &[Client]) -> Vec<Monitor> {
         for t in &mut m.tags {
             t.windows.sort();
         }
+        // Keep the currently viewed tag, plus every tag with open clients.
+        m.tags
+            .retain(|tag| tag.active || tag.count > 0 || !tag.apps.is_empty());
     }
     rows
 }
@@ -229,18 +229,22 @@ pub fn json(rows: &[Monitor]) -> String {
 mod tests {
     use super::*;
     #[test]
-    fn only_active_tags_and_one_icon_per_application() {
+    fn active_and_occupied_tags_with_one_icon_per_application() {
         let ms=monitors(r#"{"monitors":[{"name":"A","tags":[{"index":1,"is_active":true},{"index":2},{"index":3,"is_active":true}]}]}"#).unwrap();
         let cs=clients(r#"{"clients":[{"monitor":"A","tags":[1,2],"appid":"kitty","title":"one"},{"monitor":"A","tags":[1],"appid":"kitty","title":"two"},{"monitor":"A","tags":[1],"appid":"firefox"}]}"#).unwrap();
         let rows = join(&ms, &cs);
         let tags = &rows[0].tags;
-        assert_eq!(tags.iter().map(|t| t.id).collect::<Vec<_>>(), [1, 3]);
+        assert_eq!(tags.iter().map(|t| t.id).collect::<Vec<_>>(), [1, 2, 3]);
         assert_eq!(
             tags[0].apps.iter().map(String::as_str).collect::<Vec<_>>(),
             ["firefox", "kitty"]
         );
+        assert_eq!(
+            tags[1].apps.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["kitty"]
+        );
         assert_eq!(tags[0].windows.len(), 3);
-        assert!(tags[1].apps.is_empty());
+        assert!(tags[2].apps.is_empty());
     }
     #[test]
     fn multiple_tags_and_monitors() {
@@ -251,7 +255,8 @@ mod tests {
             assert!(t.active);
             assert_eq!(t.windows, ["a\"b"]);
         }
-        assert!(rows[1].tags.is_empty());
+        assert_eq!(rows[1].tags.len(), 1);
+        assert_eq!(rows[1].tags[0].id, 1);
         assert_eq!(rows[0].tags.len(), 2);
         assert!(rows[0].tags[0].apps.contains(""));
         assert!(Document::parse(&json(&rows)).is_some());

@@ -1,0 +1,27 @@
+--- a/Panels.qml
++++ b/Panels.qml
+@@ -67,7 +67,7 @@
+                  : Ui.btOpen ? Theme.panelWidth
+                  : Ui.calendarOpen ? 320
+                  : 240
+-            height: loader.item ? loader.item.implicitHeight + 28 : 0
++            height: loader.height + 28
+ 
+             color: Theme.surface
+             border.width: 1
+@@ -87,8 +87,13 @@
+ 
+             Loader {
+                 id: loader
+-                anchors.fill: parent
+-                anchors.margins: 14
++                anchors.left: parent.left
++                anchors.right: parent.right
++                anchors.top: parent.top
++                anchors.leftMargin: 14
++                anchors.rightMargin: 14
++                anchors.topMargin: 14
++                height: item ? item.implicitHeight : 0
+                 sourceComponent: Ui.sysOpen ? sysComponent
+                                : Ui.wallpaperOpen ? wallpaperComponent
+                                : Ui.notifyOpen ? notifyComponent

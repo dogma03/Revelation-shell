@@ -1,0 +1,102 @@
+--- a/Notif.qml
++++ b/Notif.qml
+@@ -10,4 +10,5 @@
+     id: root
+ 
++    readonly property NotificationRules rules: NotificationRules {}
+     property bool dnd: false
+     property var history: []       // снимки: { app, summary, body, urgency, time, read }
+@@ -46,5 +47,8 @@
+         n.tracked = true
+ 
++        const key = rules.keyFor(n)
++        const mode = rules.modeFor(key)
+         const entry = {
++            appKey: key,
+             app: n.appName || "system",
+             summary: n.summary || "",
+@@ -60,5 +64,5 @@
+         history = h.slice(0, historyMax)
+ 
+-        if (dnd) {
++        if (dnd || mode === "history") {
+             n.expire()
+             return
+@@ -66,5 +70,5 @@
+ 
+         const t = toasts.slice()
+-        if (!n.lastGeneration && !n.hints["suppress-sound"] && Theme.toastSoundVolume > 0)
++        if (mode === "sound" && !n.lastGeneration && !n.hints["suppress-sound"] && Theme.toastSoundVolume > 0)
+             toastSound.running = true
+         t.unshift({ n: n, time: Date.now() })
+--- a/NotifyContent.qml
++++ b/NotifyContent.qml
+@@ -8,4 +8,6 @@
+     spacing: 8
+ 
++    property string editingKey: ""
++    property string editingName: ""
+     readonly property int rowHeight: 64
+     readonly property int maxListHeight: 420
+@@ -82,4 +84,45 @@
+ 
+     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++
++    ColumnLayout {
++        visible: root.editingKey !== ""
++        Layout.fillWidth: true
++        Text {
++            Layout.fillWidth: true
++            text: root.editingName
++            textFormat: Text.PlainText
++            elide: Text.ElideRight
++            color: Theme.accent
++            font.family: Theme.mono
++        }
++        Flow {
++            Layout.fillWidth: true
++            Layout.preferredHeight: childrenRect.height
++            spacing: 4
++            Repeater {
++                model: [["sound", "Со звуком"], ["silent", "Без звука"], ["history", "Только в истории"]]
++                delegate: Rectangle {
++                    id: choice
++                    required property var modelData
++                    readonly property bool chosen: Notif.rules.modeFor(root.editingKey) === modelData[0]
++                    implicitWidth: label.implicitWidth + 14
++                    implicitHeight: 24
++                    color: hover.hovered ? Theme.line : "transparent"
++                    border.color: chosen ? Theme.accent : Theme.line
++                    Text {
++                        id: label
++                        anchors.centerIn: parent
++                        text: choice.modelData[1]
++                        font.family: Theme.mono
++                        font.pixelSize: Theme.fontSize - 1
++                        color: choice.chosen ? Theme.accent : Theme.fg
++                    }
++                    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
++                    TapHandler { onTapped: Notif.rules.setMode(root.editingKey, choice.modelData[0]) }
++                }
++            }
++        }
++        Text { visible: !!text; text: Notif.rules.error; color: Theme.warn; font.family: Theme.mono }
++    }
+ 
+     // ---- история ---------------------------------------------------
+@@ -130,5 +173,14 @@
+                     Text {
+                         Layout.fillWidth: true
+-                        text: row.modelData.app
++                        text: row.modelData.app + " ▾"
++                        textFormat: Text.PlainText
++                        HoverHandler { cursorShape: Qt.PointingHandCursor }
++                        TapHandler {
++                            onTapped: {
++                                const key = row.modelData.appKey || ("name:" + row.modelData.app)
++                                root.editingName = row.modelData.app
++                                root.editingKey = root.editingKey === key ? "" : key
++                            }
++                        }
+                         color: row.modelData.read ? Theme.muted : Theme.accent
+                         elide: Text.ElideRight

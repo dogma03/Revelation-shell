@@ -28,28 +28,54 @@ impl Parser<'_> {
     }
 
     fn product(&mut self) -> Option<f64> {
-        let mut value = self.atom()?;
+        let mut value = self.unary()?;
         loop {
             if self.take('*') {
-                value *= self.atom()?;
+                value *= self.unary()?;
             } else if self.take('/') {
-                value /= self.atom()?;
+                value /= self.unary()?;
             } else {
                 return Some(value);
             }
         }
     }
 
-    fn atom(&mut self) -> Option<f64> {
+    fn unary(&mut self) -> Option<f64> {
         if self.take('-') {
-            return Some(-self.atom()?);
+            return Some(-self.unary()?);
         }
         if self.take('+') {
-            return self.atom();
+            return self.unary();
         }
-        if self.take('(') {
-            let value = self.sum()?;
-            return self.take(')').then_some(value);
+        let base = self.atom()?;
+        if self.take('^') {
+            let value = base.powf(self.unary()?);
+            return value.is_finite().then_some(value);
+        }
+        Some(base)
+    }
+
+    fn group(&mut self) -> Option<f64> {
+        if !self.take('(') {
+            return None;
+        }
+        let value = self.sum()?;
+        (self.take(')') && value.is_finite()).then_some(value)
+    }
+
+    fn atom(&mut self) -> Option<f64> {
+        let text = self.rest.trim_start();
+        if text.starts_with('(') {
+            return self.group();
+        }
+        if let Some(rest) = text.strip_prefix("sqrt") {
+            self.rest = rest;
+            let value = self.group()?;
+            return (value >= 0.0).then(|| value.sqrt());
+        }
+        if let Some(rest) = text.strip_prefix("abs") {
+            self.rest = rest;
+            return Some(self.group()?.abs());
         }
         let text = self.rest.trim_start();
         let length = text
@@ -63,7 +89,11 @@ impl Parser<'_> {
 }
 
 fn calculate(query: &str) -> Option<String> {
-    if query.len() > 256 || !query.contains(['+', '-', '*', '/']) {
+    if query.len() > 256
+        || !(query.contains(['+', '-', '*', '/', '^'])
+            || query.contains("sqrt")
+            || query.contains("abs"))
+    {
         return None;
     }
     let mut parser = Parser { rest: query };
@@ -100,6 +130,11 @@ mod tests {
     #[test]
     fn arithmetic() {
         for (query, answer) in [
+            ("2^3^2", "512"),
+            ("-2^2", "-4"),
+            ("(-2)^2", "4"),
+            ("2^-3", "0.125"),
+            ("sqrt(2,25) + abs(-2^2)", "5.5"),
             ("2+2", "4"),
             ("2+3*4", "14"),
             ("(2+3)*4", "20"),
@@ -114,7 +149,8 @@ mod tests {
     #[test]
     fn ignore_non_results() {
         for query in [
-            "firefox", ">2+2", "0/0", "2/0", "2+", "(2+2", "2+2apps", "2048", "1 2+3",
+            "sqrt(-1)", "abs()", "absolute", "2^", "2^^3", "2^1024", "firefox", ">2+2", "0/0",
+            "2/0", "2+", "(2+2", "2+2apps", "2048", "1 2+3",
         ] {
             assert_eq!(calculate(query), None);
         }

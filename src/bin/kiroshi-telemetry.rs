@@ -1,6 +1,6 @@
 use std::{
     env, fs,
-    io::{self, Write},
+    io::{self, BufRead, Write},
     path::Path,
     thread,
     time::Duration,
@@ -64,13 +64,15 @@ fn battery(supplies: &Path) -> Option<(u8, bool)> {
 }
 
 fn main() -> io::Result<()> {
-    let seconds = env::args()
-        .nth(1)
+    let mode = env::args().nth(1);
+    let requested = mode.as_deref() == Some("--on-request");
+    let seconds = mode
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(2)
         .max(1);
     let mut previous = (0, 0);
     let mut output = io::stdout().lock();
+    let mut requests = io::stdin().lock().lines();
     loop {
         let cpu = cpu_ticks(&fs::read_to_string("/proc/stat")?)
             .map(|ticks| {
@@ -91,7 +93,17 @@ fn main() -> io::Result<()> {
             u8::from(charging)
         )?;
         output.flush()?;
-        thread::sleep(Duration::from_secs(seconds));
+        if requested {
+            loop {
+                match requests.next().transpose()? {
+                    Some(line) if line == "sample" => break,
+                    None => return Ok(()),
+                    _ => continue,
+                }
+            }
+        } else {
+            thread::sleep(Duration::from_secs(seconds));
+        }
     }
 }
 

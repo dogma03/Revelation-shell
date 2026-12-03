@@ -1,0 +1,101 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic as Controls
+import Quickshell
+import Quickshell.Io
+
+RowLayout {
+    id: editor
+    required property string imagePath
+    property string effect: Wallpaper.filterSettings[0]
+    property int strength: Number(Wallpaper.filterSettings[1])
+    readonly property var options: [
+        ["none", "Без фильтра"], ["dim", "Темнее"], ["blur", "Размытие"],
+        ["cyan", "Бирюза"], ["amber", "Янтарь"], ["violet", "Фиолет"],
+        ["negative", "Негатив"], ["mono", "Монохром"], ["sepia", "Сепия"]
+    ]
+    readonly property string request: JSON.stringify([imagePath, effect, strength])
+    readonly property bool original: effect === "none" || strength === 0
+    property string rendered: ""
+    property string completed: ""
+    property string failed: ""
+    readonly property bool ready: original || completed === request
+    onRequestChanged: debounce.restart()
+    Timer {
+        id: debounce
+        interval: 140
+        onTriggered: {
+            if (editor.original || !editor.imagePath || worker.running || editor.ready) return
+            worker.key = editor.request
+            worker.exec(["bash", Quickshell.shellPath("scripts/wallpaper-render.sh"), "preview",
+                         editor.imagePath, editor.effect, String(editor.strength)])
+        }
+    }
+    Process {
+        id: worker
+        property string key
+        stdout: StdioCollector { id: output }
+        onExited: code => {
+            if (key !== editor.request) { debounce.restart(); return }
+            if (code === 0 && output.text.startsWith("data:image/jpeg;base64,")) {
+                editor.rendered = output.text
+                editor.completed = key
+                editor.failed = ""
+            } else editor.failed = key
+        }
+    }
+    Rectangle {
+        Layout.preferredWidth: 155
+        implicitHeight: 84
+        color: Theme.bg
+        Image {
+            anchors.fill: parent
+            anchors.margins: 1
+            source: editor.original && editor.imagePath ? Wallpaper.fileUrl(editor.imagePath)
+                  : editor.ready ? editor.rendered : ""
+            sourceSize.width: 310
+            fillMode: Image.PreserveAspectFit
+            cache: false
+        }
+        Text {
+            anchors.centerIn: parent
+            visible: !editor.ready && !!editor.imagePath
+            text: editor.failed === editor.request ? "Ошибка фильтра" : "Обработка…"
+            color: Theme.muted
+            font.family: Theme.mono
+        }
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        WallpaperComboBox {
+            widthSample: "Без фильтра"
+            Accessible.name: "Фильтр обоев"
+            model: editor.options.map(option => option[1])
+            currentIndex: editor.options.findIndex(option => option[0] === editor.effect)
+            onActivated: index => editor.effect = editor.options[index][0]
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: editor.effect !== "none"
+            Controls.Slider {
+                id: amount
+                Accessible.name: "Сила фильтра"
+                Layout.fillWidth: true
+                from: 0; to: 100; stepSize: 1
+                value: editor.strength
+                onMoved: editor.strength = Math.round(value)
+                background: Rectangle {
+                    x: amount.leftPadding; y: (amount.height - height) / 2
+                    width: amount.availableWidth; height: 3; color: Theme.line
+                    Rectangle { width: parent.width * amount.visualPosition; height: parent.height; color: Theme.accent }
+                }
+                handle: Rectangle {
+                    x: amount.leftPadding + amount.visualPosition * (amount.availableWidth - width)
+                    y: (amount.height - height) / 2
+                    implicitWidth: 8; implicitHeight: 14; color: Theme.accent
+                }
+            }
+            Text { text: editor.strength + "%"; color: Theme.muted; font.family: Theme.mono }
+        }
+    }
+}

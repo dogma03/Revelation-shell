@@ -5,6 +5,8 @@ import Quickshell.Wayland
 
 PanelWindow {
     id: panel
+    property bool mixerOpen: false
+    onVisibleChanged: if (!visible) mixerOpen = false
     screen: Ui.audioScreen || Ui.focusedScreen
     visible: Ui.audioOpen && screen === (Ui.audioScreen || Ui.focusedScreen)
     anchors { top: true; bottom: true; left: true; right: true }
@@ -36,9 +38,33 @@ PanelWindow {
                 id: body
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
                 spacing: 6
-                Text { text: "Аудиовыход"; font.family: Theme.mono; color: Theme.accent }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: panel.mixerOpen ? "Микшер приложений" : "Аудиовыход"
+                        font.family: Theme.mono
+                        color: Theme.accent
+                    }
+                    Text {
+                        text: panel.mixerOpen ? "‹ К выходам" : "Приложения ›"
+                        font.family: Theme.mono
+                        color: Theme.fg
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: panel.mixerOpen = !panel.mixerOpen }
+                    }
+                }
+                Loader {
+                    Layout.fillWidth: true
+                    visible: active
+                    active: panel.visible && panel.mixerOpen
+                    sourceComponent: AppMixer {
+                        maxListHeight: Math.max(66, panel.height - 130)
+                    }
+                }
                 ListView {
                     id: devices
+                    visible: !panel.mixerOpen
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(count * 32, Math.max(32, panel.height - 140))
                     model: Sys.volume.outputs
@@ -62,13 +88,13 @@ PanelWindow {
                     }
                 }
                 Text {
-                    visible: !devices.count
+                    visible: !panel.mixerOpen && !devices.count
                     text: "Нет доступных выходов"
                     color: Theme.muted
                     font.family: Theme.mono
                 }
                 Text {
-                    visible: Sys.volume.failed
+                    visible: !panel.mixerOpen && Sys.volume.failed
                     text: "Не удалось изменить настройки звука"
                     color: Theme.warn
                     font.family: Theme.mono

@@ -1,0 +1,75 @@
+--- a/Wallpaper.qml
++++ b/Wallpaper.qml
+@@ -35,7 +35,20 @@
+     property string savedPreset: "Auto"
+     property string pendingPreset: ""
+-    function setWallpaper(path, preset) {
++    property var filterSettings: ["none", "45"]
++    readonly property FileView filterFile: FileView {
++        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/kiroshi/wallpaper-filter"
++        printErrors: false
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: {
++            const fields = text().trim().split(/\s+/)
++            if (fields.length >= 2) root.filterSettings = fields.slice(0, 2)
++        }
++    }
++    property var pendingFilter: []
++    function setWallpaper(path, preset, effect, strength) {
+         if (!path)
+             return
++        pendingFilter = effect ? [effect, String(strength)] : []
+         pendingPreset = preset || ""
+         pendingPath = path
+@@ -51,5 +64,5 @@
+         const path = pendingPath
+         pendingPath = ""
+-        setter.exec(["bash", Quickshell.shellPath("scripts/wallpaper-set.sh"), path, pendingPreset])
++        setter.exec(["bash", Quickshell.shellPath("scripts/wallpaper-set.sh"), path, pendingPreset].concat(pendingFilter))
+     }
+ 
+--- a/scripts/wallpaper-set.sh
++++ b/scripts/wallpaper-set.sh
+@@ -27,4 +27,18 @@
+ helper="$(dirname "$(readlink -f "$0")")/../kiroshi-palette"
+ "$helper" "$wall" "$preset" > "$work/theme.json"
++# Keep the original as the source for the palette and the wallpaper browser.
++effect=none strength=45 slot=0
++if [[ -s "$STATE_DIR/wallpaper-filter" ]]; then
++    read -r effect strength slot < "$STATE_DIR/wallpaper-filter"
++fi
++effect="${3:-$effect}"
++strength="${4:-$strength}"
++display="$wall"
++if [[ $effect != none && $strength != 0 ]]; then
++    if [[ $slot == 1 ]]; then slot=0; else slot=1; fi
++    display="$STATE_DIR/filtered-$slot.png"
++    bash "$(dirname "$helper")/scripts/wallpaper-render.sh" apply "$wall" "$effect" "$strength" > "$work/image.png"
++    mv -f -- "$work/image.png" "$display"
++fi
+ desktop="${XDG_CURRENT_DESKTOP:-}"
+ mango=false
+@@ -32,5 +46,5 @@
+ if "$mango"; then
+     # pywal16 uses the Wayland wallpaper setter and exports the user's templates.
+-    wal -q -i "$wall" --theme "$work/theme.json"
++    wal -q -i "$display" --theme "$work/theme.json"
+ else
+ 
+@@ -57,11 +71,13 @@
+     ((${#monitors[@]})) || { echo "Kiroshi: Hyprland не сообщил мониторы" >&2; exit 1; }
+     for monitor in "${monitors[@]}"; do
+-        hyprctl hyprpaper wallpaper "$monitor,$wall" >/dev/null
++        hyprctl hyprpaper wallpaper "$monitor,$display" >/dev/null
+     done
+-    wal -q -n -i "$wall" --theme "$work/theme.json"
++    wal -q -n -i "$display" --theme "$work/theme.json"
+ fi
+ 
+ printf '%s\n' "$preset" > "$work/preset"
+ mv -f -- "$work/preset" "$STATE_DIR/wallpaper-preset"
++printf '%s %s %s\n' "$effect" "$strength" "$slot" > "$work/filter"
++mv -f -- "$work/filter" "$STATE_DIR/wallpaper-filter"
+ tmp="$work/wallpaper"
+ printf '%s\n' "$wall" > "$tmp"

@@ -1,0 +1,38 @@
+--- a/Telemetry.qml
++++ b/Telemetry.qml
+@@ -13,6 +13,25 @@
+     property int uptime: 0      // секунды
+ 
++    readonly property Timer cadence: Timer {
++        interval: 1000 * Math.max(1, Ui.sysOpen ? Theme.telemetryPanelInterval : Theme.telemetryInterval)
++        running: root.worker.running
++        repeat: true
++        onTriggered: root.sample()
++    }
++
++    function sample() {
++        if (worker.running) worker.write("sample\n")
++    }
++
++    readonly property Connections panelState: Connections {
++        target: Ui
++        function onSysOpenChanged() {
++            if (Ui.sysOpen) root.sample()
++        }
++    }
++
+     readonly property Process worker: Process {
+-        command: [Quickshell.shellPath("kiroshi-telemetry"), String(Theme.telemetryInterval)]
++        command: [Quickshell.shellPath("kiroshi-telemetry"), "--on-request"]
++        stdinEnabled: true
+         running: true
+         stdout: SplitParser {
+--- a/SysContent.qml
++++ b/SysContent.qml
+@@ -42,5 +42,5 @@
+ 
+     Timer {
+-        interval: 2000
++        interval: 1000 * Math.max(1, Theme.telemetryPanelInterval)
+         running: Ui.sysOpen
+         repeat: true

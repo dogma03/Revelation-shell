@@ -1,0 +1,62 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -31,5 +31,8 @@
+     }
+ 
+-    Runner { id: playerRunner }
++    LazyLoader {
++        active: Sys.media.active && Ui.mediaScreen === bar.modelData
++        MediaPanel { origin: bar.modelData; titleX: Ui.mediaX }
++    }
+ 
+     function weekdayKanji(d) {
+@@ -185,5 +188,5 @@
+         }
+ 
+-        // ---- сейчас играет (playerctl) --------------------------------
++        // ---- сейчас играет (MPRIS) --------------------------------
+         Row {
+             visible: Theme.showMedia && Sys.media.active
+@@ -198,6 +201,9 @@
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
++                TapHandler { onTapped: { if (Sys.media.player?.canTogglePlaying) Sys.media.player.togglePlaying() } }
++                HoverHandler { cursorShape: Qt.PointingHandCursor }
+             }
+             Text {
++                id: trackLabel
+                 width: Math.min(implicitWidth, Theme.mediaMaxWidth - 22)
+                 text: {
+@@ -211,18 +217,20 @@
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize
+-            }
+-
+-            TapHandler {
+-                onTapped: {
+-                    // Обновляем символ сразу; media.sh подтвердит состояние плеера в следующем цикле.
+-                    Sys.media.status = Sys.media.playing ? "Paused" : "Playing"
+-                    playerRunner.run(["bash", Quickshell.shellPath("scripts/media-ctl.sh"), "play-pause"])
+-                }
++                TapHandler {
++                    onTapped: {
++                        Ui.closeAll()
++                        Ui.mediaX = trackLabel.mapToItem(null, 0, 0).x
++                        Ui.mediaScreen = bar.modelData
++                    }
++                }
++                HoverHandler { cursorShape: Qt.PointingHandCursor }
+             }
+             WheelHandler {
+-                onWheel: wheel => playerRunner.run(["bash", Quickshell.shellPath("scripts/media-ctl.sh"),
+-                                                    wheel.angleDelta.y > 0 ? "previous" : "next"])
+-            }
+-            HoverHandler { cursorShape: Qt.PointingHandCursor }
++                onWheel: wheel => {
++                    const player = Sys.media.player
++                    if (wheel.angleDelta.y > 0 && player?.canGoPrevious) player.previous()
++                    if (wheel.angleDelta.y < 0 && player?.canGoNext) player.next()
++                }
++            }
+         }
+ 

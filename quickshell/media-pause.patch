@@ -1,0 +1,11 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -200,5 +200,7 @@
+                 color: Theme.accent
+                 font.family: Theme.mono
+-                font.pixelSize: Theme.fontSize - 1
++                font.pixelSize: Sys.media.playing ? Math.round((Theme.fontSize - 1) * 0.75) : Theme.fontSize - 1
++                height: Math.max(implicitHeight, Theme.fontSize + 2)
++                verticalAlignment: Text.AlignVCenter
+                 TapHandler { onTapped: { if (Sys.media.player?.canTogglePlaying) Sys.media.player.togglePlaying() } }
+                 HoverHandler { cursorShape: Qt.PointingHandCursor }

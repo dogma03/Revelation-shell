@@ -1,0 +1,8 @@
+--- a/Launcher.qml
++++ b/Launcher.qml
+@@ -67,3 +67,4 @@
+     readonly property bool mathQuery: visible && query.length <= 256
+-        && /^[0-9.,+*/() \-]+$/.test(query) && /[+*/\-]/.test(query)
++        && /^(?:[0-9.,+*/^() \-]|sqrt|abs)+$/.test(query)
++        && /[+*/^\-]|(?:sqrt|abs) *\(/.test(query)
+     property string answerFor: ""

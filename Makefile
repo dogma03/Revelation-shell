@@ -1,17 +1,86 @@
 config_dir ?= $(HOME)/.config/quickshell/kiroshi
 patch_file := $(abspath quickshell/calculator.patch)
 
-.PHONY: install
-install:
-	cargo build --offline --release
+.PHONY: fix-popup-media
+fix-popup-media:
+	@if grep -Fq 'Ui.toggleSys(bar.screen)' "$(config_dir)/Bar.qml" && \
+	    grep -Fq 'function toggleSys(origin)' "$(config_dir)/Ui.qml" && \
+	    grep -Fq 'visible: anyOpen && panelOutput.ready' "$(config_dir)/Panels.qml"; then exit 0; fi; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/popup-media-fix.patch >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/popup-media-fix.patch && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/popup-media-fix.patch; }
+
+.PHONY: fix-mem-focus fix-notification-monitors fix-panel-layout fix-panel-visible fix-ui
+fix-mem-focus:
+	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/mem-no-focus.patch >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/mem-no-focus.patch && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/mem-no-focus.patch; }
+
+fix-notification-monitors:
+	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/notification-monitors.patch >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/notification-monitors.patch && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/notification-monitors.patch; }
+
+fix-panel-layout:
+	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/panels-height-fix.patch >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/panels-height-fix.patch && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/panels-height-fix.patch; }
+
+fix-panel-visible:
+	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/panels-visible-fix.patch >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/panels-visible-fix.patch && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/panels-visible-fix.patch; }
+
+.PHONY: install-notification-style
+install-notification-style:
+	@if patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/notification-rules.patch >/dev/null 2>&1; then exit 0; fi; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/notification-style.patch >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/notification-style.patch && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/notification-style.patch; }
+
+install: install-notification-style
+fix-ui: install-notification-style fix-popup-media fix-mem-focus fix-notification-monitors fix-panel-layout fix-panel-visible
+
+.PHONY: update-shell
+update-shell: fix-ui install-tags install-media install-app-mixer
+install: install-media
+.PHONY: install-media
+install-media:
+	@set -e; cd "$(config_dir)"; \
+	  if ! grep -Fq 'Ui.mediaScreen === bar.modelData' Bar.qml && ! grep -Fq 'Sys.media.status =' Bar.qml; then \
+	    patch --forward --batch -p1 < "$(CURDIR)/quickshell/media-bar-legacy.patch"; \
+	  fi; \
+	  for part in ui bar; do \
+	    p="$(CURDIR)/quickshell/media-$$part.patch"; \
+	    patch --dry-run --force -R -p1 < "$$p" >/dev/null 2>&1 || patch --dry-run --forward --batch -p1 < "$$p"; \
+	  done; \
+	  install -m644 "$(CURDIR)/quickshell/MediaPanel.qml" .; \
+	  for part in ui bar; do \
+	    p="$(CURDIR)/quickshell/media-$$part.patch"; \
+	    patch --dry-run --force -R -p1 < "$$p" >/dev/null 2>&1 || patch --forward --batch -p1 < "$$p"; \
+	  done; \
+	  p="$(CURDIR)/quickshell/media-pause.patch"; \
+	  patch --dry-run --force -R -p1 < "$$p" >/dev/null 2>&1 || patch --forward --batch -p1 < "$$p"; \
+	  install -m644 "$(CURDIR)/quickshell/Media.qml" .
+
+.PHONY: install install-calculator
+install update-shell: install-launcher-search
+.PHONY: install-launcher-search
+install-launcher-search: install-calculator
+	@p=quickshell/launcher-search.patch; \
+		patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+		patch --forward --batch -p1 -d "$(config_dir)" < "$$p"
+
+install-calculator:
+	cargo build --offline --release --bin kiroshi-calc
 	@test -f "$(config_dir)/Launcher.qml"
-	@if ! patch --dry-run --force -R -p1 -d "$(config_dir)" < "$(patch_file)" >/dev/null; then \
-		patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$(patch_file)" || exit 1; \
-	fi
-	install -m755 target/release/kiroshi-calc "$(config_dir)/kiroshi-calc"
-	@if ! patch --dry-run --force -R -p1 -d "$(config_dir)" < "$(patch_file)" >/dev/null; then \
+	@if ! grep -Fq 'id: calculator' "$(config_dir)/Launcher.qml"; then \
 		patch --forward --batch -p1 -d "$(config_dir)" < "$(patch_file)"; \
 	fi
+	@p=quickshell/calculator-expanded.patch; \
+		patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+		patch --forward --batch -p1 -d "$(config_dir)" < "$$p"
+	install -m755 target/release/kiroshi-calc "$(config_dir)/kiroshi-calc"
 
 .PHONY: install-launcher-screen install-wallpaper-bar
 install: install-wallpaper-bar
@@ -35,24 +104,40 @@ install-wallpaper-bar: install-launcher-screen
 
 .PHONY: install-system
 install: install-system
-install-system:
-	cargo build --release --offline --bin kiroshi-layout --bin kiroshi-telemetry
-	@set -e; for file in KbLayout Telemetry; do \
-		p=quickshell/$$file.qml.patch; \
-		patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null || \
-			patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p"; \
-	done
-	install -m755 target/release/kiroshi-layout target/release/kiroshi-telemetry "$(config_dir)/"
-	@set -e; for file in KbLayout Telemetry; do \
-		p=quickshell/$$file.qml.patch; \
-		if ! patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null; then \
-			patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; \
-		fi; \
-	done
+install-system: install-telemetry
+	cargo build --release --offline --bin kiroshi-layout
+	install -m755 target/release/kiroshi-layout "$(config_dir)/"
+	@p=quickshell/KbLayout.qml.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+
+.PHONY: install-telemetry
+update-shell: install-telemetry
+install-telemetry:
+	cargo build --release --offline --bin kiroshi-telemetry
+	@set -e; cd "$(config_dir)"; \
+	  if ! grep -q 'property int telemetryPanelInterval:' Theme.qml; then \
+	    grep -q 'readonly property int telemetryInterval:' Theme.qml; \
+	    sed -i -E -e 's/^([[:space:]]*readonly property int telemetryInterval:) *2([[:space:]].*)?$$/\1 8/' \
+	      -e '/readonly property int telemetryInterval:/a\    readonly property int telemetryPanelInterval: 1' Theme.qml; \
+	  fi; \
+	  if grep -q 'scripts/telemetry.sh' Telemetry.qml; then \
+	    patch --forward --batch -p1 < "$(CURDIR)/quickshell/Telemetry.qml.patch"; \
+	  fi
+	install -m755 target/release/kiroshi-telemetry "$(config_dir)/"
+	@p=quickshell/adaptive-telemetry.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
 
 .PHONY: install-audio
 install: install-audio
-install-audio: install-wallpaper-bar
+.PHONY: install-app-mixer
+install-app-mixer:
+	install -m644 quickshell/AppMixer.qml quickshell/AudioPanel.qml "$(config_dir)/"
+
+install-audio: install-wallpaper-bar install-app-mixer
 	cargo build --offline --release --bin kiroshi-audio --bin kiroshi-bar
 	@set -e; for file in Volume Ui shell; do \
 		p=quickshell/audio-$$file.qml.patch; \
@@ -60,7 +145,7 @@ install-audio: install-wallpaper-bar
 			patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p"; \
 	done
 	install -m755 target/release/kiroshi-audio "$(config_dir)/"
-	install -m644 quickshell/AudioPanel.qml quickshell/VolumeInput.qml "$(config_dir)/"
+	install -m644 quickshell/VolumeInput.qml "$(config_dir)/"
 	@set -e; for file in Volume Ui shell; do \
 		p=quickshell/audio-$$file.qml.patch; \
 		if ! patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null; then \
@@ -110,13 +195,15 @@ install-launcher-fade: install-launcher-screen
 install: install-tags
 install-tags:
 	cargo build --offline --release --bin kiroshi-tags --bin kiroshi-bar
-	@if ! patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/mango-tags.patch >/dev/null; then \
-		patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/mango-tags.patch; \
+	@if ! grep -Fq 'MangoTagRow {' "$(config_dir)/Bar.qml"; then \
+		patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/mango-tags.patch && \
+		patch --forward --batch -p1 -d "$(config_dir)" < quickshell/mango-tags.patch; \
 	fi
 	install -m755 target/release/kiroshi-tags "$(config_dir)/"
 	install -m644 quickshell/MangoTags.qml quickshell/MangoTagRow.qml "$(config_dir)/"
-	@if ! patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/mango-tags.patch >/dev/null; then \
-		patch --forward --batch -p1 -d "$(config_dir)" < quickshell/mango-tags.patch; \
+	@if ! patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/mango-tags-inline.patch >/dev/null; then \
+		patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/mango-tags-inline.patch && \
+		patch --forward --batch -p1 -d "$(config_dir)" < quickshell/mango-tags-inline.patch; \
 	fi
 
 .PHONY: install-wallpaper-list
@@ -131,3 +218,63 @@ install-wallpaper-list: install-pywal
 			patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; \
 		fi; \
 	done
+	$(MAKE) install-palettes
+
+.PHONY: install-palettes
+update-shell: install-palettes
+install-palettes:
+	@command -v magick >/dev/null || { echo "Для фильтров требуется ImageMagick (magick)"; exit 1; }
+	cargo build --offline --release --bin kiroshi-palette
+	install -m755 target/release/kiroshi-palette "$(config_dir)/"
+	install -m644 quickshell/WallpaperComboBox.qml quickshell/WallpaperFilter.qml quickshell/PalettePicker.qml "$(config_dir)/"
+	install -m755 quickshell/wallpaper-render.sh quickshell/apply-palette.sh "$(config_dir)/scripts/"
+	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/fixed-palettes.patch >/dev/null 2>&1 && exit 0; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/wallpaper-filter.patch >/dev/null 2>&1 && exit 0; \
+	  p=quickshell/wallpaper-presets.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/fixed-palettes.patch >/dev/null 2>&1 && exit 0; \
+	  p=quickshell/wallpaper-filter.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+	@p=quickshell/fixed-palettes.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+
+.PHONY: install-notification-rules
+install update-shell: install-notification-rules
+install-notification-rules: install-notification-style
+	mkdir -p "$${XDG_STATE_HOME:-$(HOME)/.local/state}/kiroshi"
+	install -m644 quickshell/NotificationRules.qml "$(config_dir)/"
+	@p=quickshell/notification-rules.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+
+lock_stage := $(CURDIR)/target/kiroshi-lock
+.PHONY: stage-lock-screen preview-lock-screen install-lock-screen
+stage-lock-screen:
+	cargo build --release --offline --bin kiroshi-layout
+	install -d "$(lock_stage)"
+	install -m644 lock/Patterns.js lock/Wordmark.js lock/*.qml "$(config_dir)/KbLayout.qml" "$(lock_stage)/"
+	install -m755 lock/lock target/release/kiroshi-layout "$(lock_stage)/"
+
+preview-lock-screen: stage-lock-screen
+	qs -p "$(lock_stage)/Preview.qml"
+
+install-lock-screen: stage-lock-screen
+	@test -r /etc/pam.d/hyprlock
+	install -d "$(config_dir)/kiroshi-lock"
+	install -m644 "$(lock_stage)/Patterns.js" "$(lock_stage)/Wordmark.js" "$(lock_stage)"/*.qml "$(config_dir)/kiroshi-lock/"
+	install -m755 "$(lock_stage)/lock" "$(lock_stage)/kiroshi-layout" "$(config_dir)/kiroshi-lock/"
+	@p=lock/power-lock.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+
+.PHONY: install-default-lock
+install-default-lock: install-lock-screen
+	python3 lock/install-default.py "$(config_dir)/kiroshi-lock/lock" "$(mango_config)"

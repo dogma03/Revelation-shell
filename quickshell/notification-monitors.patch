@@ -1,0 +1,92 @@
+--- a/Toasts.qml
++++ b/Toasts.qml
+@@ -4,13 +4,16 @@
+ import Quickshell.Wayland
+ import Quickshell.Services.Notifications
+ 
+-// Всплывающие уведомления в правом верхнем (или нижнем) углу.
+-// Окно не забирает фокус и существует только пока есть тосты.
+-PanelWindow {
++// Одно окно уведомлений создаётся для каждого подключённого монитора.
++Variants {
++    model: Quickshell.screens
++    delegate: PanelWindow {
+     id: root
++    required property var modelData
++    readonly property bool expiryOwner: modelData === Quickshell.screens[0]
+ 
+     visible: Notif.toasts.length > 0
+-    screen: Ui.focusedScreen
++    screen: modelData
+     color: "transparent"
+     exclusiveZone: 0
+     focusable: false
+@@ -30,7 +33,7 @@
+     implicitHeight: column.implicitHeight
+ 
+     WlrLayershell.layer: WlrLayer.Overlay
+-    WlrLayershell.namespace: "kiroshi-toasts"
++    WlrLayershell.namespace: "kiroshi-toasts-" + (modelData.name || "screen")
+     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+ 
+     function urgencyColor(u) {
+@@ -190,15 +193,19 @@
+                     }
+                 }
+ 
+-                HoverHandler { id: toastHover }
++                HoverHandler {
++                    id: toastHover
++                    onHoveredChanged: Notif.setToastHovered(toast.n, root.screen?.name || "", hovered)
++                }
+ 
+                 Timer {
+                     id: life
+                     interval: Notif.timeoutMs(toast.n)
+-                    running: interval > 0 && !toastHover.hovered
++                    running: root.expiryOwner && interval > 0 && !Notif.isToastHovered(toast.n)
+                     onTriggered: Notif.expire(toast.n)
+                 }
+             }
+         }
+     }
++    }
+ }
+--- a/Notif.qml
++++ b/Notif.qml
+@@ -11,6 +11,7 @@
+     property bool dnd: false
+     property var history: []       // снимки: { app, summary, body, urgency, time, read }
+     property var toasts: []        // живые Notification: { n }
++    property var hoveredToasts: [] // уведомления, на которые наведён курсор на любом экране
+ 
+     readonly property int historyMax: Theme.notifHistoryMax
+ 
+@@ -77,6 +78,19 @@
+     // ---- тосты ----------------------------------------------------
+     function removeToast(n) {
+         toasts = toasts.filter(t => t.n !== n)
++        hoveredToasts = hoveredToasts.filter(item => item.n !== n)
++    }
++
++    function setToastHovered(n, screenName, hovered) {
++        const key = screenName || ""
++        let current = hoveredToasts.filter(item => item.n !== n || item.screen !== key)
++        if (hovered)
++            current.push({ n: n, screen: key })
++        hoveredToasts = current
++    }
++
++    function isToastHovered(n) {
++        return hoveredToasts.some(item => item.n === n)
+     }
+ 
+     function dismiss(n) {
+@@ -156,6 +170,7 @@
+             if (t[i].n && t[i].n.tracked)
+                 t[i].n.dismiss()
+         toasts = []
++        hoveredToasts = []
+         history = []
+     }
+ 

@@ -5,17 +5,17 @@ import Quickshell
 Row {
     id: row
     required property var tags
-    spacing: 2
+    spacing: 6
+    clip: true
+
     Repeater {
-        model: row.tags.length
+        model: row.tags
         delegate: Row {
             id: badge
-            required property int index
-            readonly property var tag: row.tags[index]
-            readonly property bool occupied: tag.count > 0 || tag.windows.length > 0
+            required property var modelData
+            readonly property var tag: modelData
             spacing: 3
-            leftPadding: 3
-            rightPadding: 3
+
             Text {
                 text: "[" + badge.tag.id + "]"
                 font.family: Theme.mono
@@ -24,14 +24,17 @@ Row {
                 color: Theme.accent
                 anchors.verticalCenter: parent.verticalCenter
             }
+
             Repeater {
                 model: badge.tag.apps || []
                 delegate: Item {
                     id: app
                     required property string modelData
-                    width: 16; height: 16
+                    width: 16
+                    height: 16
                     readonly property string icon: modelData
                         ? (DesktopEntries.heuristicLookup(modelData)?.icon || modelData) : ""
+
                     Image {
                         id: image
                         anchors.fill: parent
@@ -59,42 +62,6 @@ Row {
                         text: "▣"
                         color: Theme.muted
                         font.pixelSize: 14
-                    }
-                }
-            }
-            HoverHandler { id: hover }
-            WheelHandler {
-                onWheel: event => {
-                    if (event.angleDelta.y !== 0)
-                        windows.contentY = Math.max(0, Math.min(windows.contentHeight - windows.height,
-                            windows.contentY - Math.sign(event.angleDelta.y) * 30))
-                }
-            }
-            PopupWindow {
-                visible: hover.hovered
-                anchor.item: badge
-                anchor.edges: Theme.barPosition === "bottom" ? Edges.Top : Edges.Bottom
-                anchor.gravity: anchor.edges
-                implicitWidth: 390
-                implicitHeight: Math.min(8, Math.max(1, badge.tag.windows.length)) * 28 + 12
-                color: Theme.surface
-                ListView {
-                    id: windows
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    clip: true
-                    model: badge.tag.windows.length ? badge.tag.windows : [badge.occupied ? "Список окон обновляется…" : "Нет окон"]
-                    delegate: Text {
-                        required property string modelData
-                        width: windows.width
-                        height: 28
-                        verticalAlignment: Text.AlignVCenter
-                        text: modelData
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: Theme.fg
-                        font.family: Theme.mono
-                        font.pixelSize: Theme.fontSize
                     }
                 }
             }
