@@ -1,0 +1,337 @@
+// User-level installation and process entry point for the Control UI.
+#[path = "control/power.rs"]
+mod power;
+#[path = "control/diagnostics.rs"]
+mod diagnostics;
+
+use std::{
+    env, fs,
+    fs::{File, OpenOptions},
+    io::{self, Write},
+    os::unix::process::CommandExt,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+const HELPERS: &[&str] = &[
+    "audio",
+    "calc",
+    "clip-entry",
+    "layout",
+    "palette",
+    "tags",
+    "telemetry",
+    "tray-close",
+    "wallpaper-list",
+];
+const CONFIG_FILES: &[&str] = &[
+    "Bar.qml",
+    "Launcher.qml",
+    "Telemetry.qml",
+    "Theme.qml",
+    "SysContent.qml",
+    "Toasts.qml",
+    "Notif.qml",
+    "shell.qml",
+];
+const WIDGETS: &[&str] = &[
+    "kiroshi-palette",
+    "PalettePicker.qml",
+    "NotificationRules.qml",
+    "TrayAction.qml",
+    "WidgetPrefs.qml",
+    "WidgetArt.js",
+    "widget-spectrum.conf",
+    "WidgetFeeds.qml",
+    "DesktopCard.qml",
+    "DesktopWidgets.qml",
+    "kiroshi-telemetry",
+    "kiroshi-tray-close",
+    "kiroshi-clip-entry",
+];
+
+fn xdg(key: &str, fallback: &str) -> io::Result<PathBuf> {
+    env::var_os(key)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(fallback)))
+        .ok_or_else(|| io::Error::other("HOME не задан"))
+}
+
+fn run(cmd: &mut Command) -> io::Result<()> {
+    let status = cmd.status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("{cmd:?}: {status}")))
+    }
+}
+
+struct Stage(PathBuf);
+impl Stage {
+    fn new(parent: &Path) -> io::Result<Self> {
+        for suffix in 0..1000 {
+            let path = parent.join(format!(".kiroshi-stage-{}-{suffix}", std::process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+                Err(e) => return Err(e),
+            }
+        }
+        Err(io::Error::other("Не удалось создать временный каталог"))
+    }
+}
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn copy(src: &Path, dst: &Path) -> io::Result<()> {
+    fs::copy(src, dst)
+        .map(|_| ())
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", src.display())))
+}
+
+fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for item in fs::read_dir(src)? {
+        let item = item?;
+        let target = dst.join(item.file_name());
+        if item.file_type()?.is_dir() {
+            copy_tree(&item.path(), &target)?;
+        } else {
+            copy(&item.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+fn helpers(root: &Path) -> io::Result<PathBuf> {
+    let shipped = root.join("bin");
+    if shipped.is_dir() {
+        return Ok(shipped);
+    }
+    let target = root.join("target");
+    let mut cargo = Command::new("cargo");
+    cargo
+        .current_dir(root)
+        .args(["build", "--offline", "--release", "--target-dir"])
+        .arg(&target);
+    for bin in HELPERS {
+        cargo.arg("--bin").arg(format!("kiroshi-{bin}"));
+    }
+    run(&mut cargo)?;
+    Ok(target.join("release"))
+}
+
+fn locker(root: &Path, stage: &Path, layout: &Path, qml: &Path) -> io::Result<()> {
+    fs::create_dir_all(stage)?;
+    for item in fs::read_dir(root.join("lock"))? {
+        let item = item?;
+        let path = item.path();
+        if matches!(
+            path.extension().and_then(|s| s.to_str()),
+            Some("qml" | "js")
+        ) || item.file_name() == "lock"
+        {
+            copy(&path, &stage.join(item.file_name()))?;
+        }
+    }
+    copy(layout, &stage.join("kiroshi-layout"))?;
+    copy(
+        &root.join("control/WidgetPrefs.qml"),
+        &stage.join("WidgetPrefs.qml"),
+    )?;
+    copy(qml, &stage.join("KbLayout.qml"))
+}
+
+fn fresh(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
+    let bin = helpers(root)?;
+    copy_tree(&root.join("base"), stage)?;
+    for item in fs::read_dir(root.join("quickshell"))? {
+        let item = item?;
+        let name = item.file_name();
+        let path = item.path();
+        if path.extension().is_some_and(|s| s == "qml")
+            || name == "WidgetArt.js"
+            || name == "widget-spectrum.conf"
+        {
+            copy(&path, &stage.join(name))?;
+        }
+    }
+    for name in ["apply-palette.sh", "wallpaper-render.sh"] {
+        copy(
+            &root.join("quickshell").join(name),
+            &stage.join("scripts").join(name),
+        )?;
+    }
+    copy(
+        &root.join("control/WidgetPrefs.qml"),
+        &stage.join("WidgetPrefs.qml"),
+    )?;
+    for bin_name in HELPERS {
+        let name = format!("kiroshi-{bin_name}");
+        copy(&bin.join(&name), &stage.join(&name))?;
+    }
+    locker(
+        root,
+        &stage.join("kiroshi-lock"),
+        &stage.join("kiroshi-layout"),
+        &stage.join("KbLayout.qml"),
+    )?;
+    fs::rename(stage, dest)
+}
+
+fn publish(src: &Path, dest: &Path) -> io::Result<()> {
+    if dest.is_file()
+        && fs::read(src)? == fs::read(dest)?
+        && fs::metadata(src)?.permissions() == fs::metadata(dest)?.permissions()
+    {
+        return Ok(());
+    }
+    fs::rename(src, dest)
+}
+
+fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
+    for name in CONFIG_FILES {
+        copy(&dest.join(name), &stage.join(name))?;
+    }
+    let mut make = Command::new("make");
+    make.current_dir(root)
+        .arg("install-desktop-widgets")
+        .arg(format!("config_dir={}", stage.display()));
+    if root.join("bin").is_dir() {
+        make.arg(format!(
+            "telemetry_binary={}",
+            root.join("bin/kiroshi-telemetry").display()
+        ));
+        make.arg(format!(
+            "tray_close_binary={}",
+            root.join("bin/kiroshi-tray-close").display()
+        ));
+    }
+    if root.join("bin").is_dir() {
+        make.arg(format!("clip_binary={}", root.join("bin/kiroshi-clip-entry").display()));
+    }
+    run(&mut make)?;
+    copy(&helpers(root)?.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
+    copy(&root.join("quickshell/PalettePicker.qml"), &stage.join("PalettePicker.qml"))?;
+    let installed_locker = dest.join("kiroshi-lock");
+    let staged_locker = stage.join("kiroshi-lock");
+    let has_lock = installed_locker.join("shell.qml").is_file();
+    if has_lock {
+        let bin = helpers(root)?;
+        locker(
+            root,
+            &staged_locker,
+            &bin.join("kiroshi-layout"),
+            &dest.join("KbLayout.qml"),
+        )?;
+    }
+    for name in WIDGETS.iter().chain(CONFIG_FILES) {
+        publish(&stage.join(name), &dest.join(name))?;
+    }
+    if has_lock {
+        for item in fs::read_dir(&staged_locker)? {
+            let item = item?;
+            if item.file_name() != "shell.qml" {
+                publish(&item.path(), &installed_locker.join(item.file_name()))?;
+            }
+        }
+        publish(
+            &staged_locker.join("shell.qml"),
+            &installed_locker.join("shell.qml"),
+        )?;
+    }
+    Ok(())
+}
+
+fn desktop_entry(root: &Path) -> io::Result<()> {
+    let dir = xdg("XDG_DATA_HOME", ".local/share")?.join("applications");
+    fs::create_dir_all(&dir)?;
+    let stage = Stage::new(&dir)?;
+    let exe = root.join("kiroshi-control");
+    let quoted = exe
+        .to_str()
+        .ok_or_else(|| io::Error::other("Имя каталога не в UTF-8"))?
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('$', "\\$")
+        .replace(char::from(96), "\\`")
+        .replace('%', "%%")
+        .replace('\\', "\\\\");
+    fs::write(stage.0.join("entry"),format!("[Desktop Entry]\nType=Application\nName=Kiroshi Control\nExec=\"{quoted}\"\nIcon=preferences-desktop\nCategories=Settings;\n"))?;
+    fs::rename(stage.0.join("entry"), dir.join("kiroshi-control.desktop"))
+}
+
+fn install(root: &Path) -> io::Result<()> {
+    let config = xdg("XDG_CONFIG_HOME", ".config")?;
+    let parent = config.join("quickshell");
+    fs::create_dir_all(&parent)?;
+    let guard = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(parent.join(".kiroshi-install.lock"))?;
+    guard.lock()?;
+    let dest = parent.join("kiroshi");
+    let stage = Stage::new(&parent)?;
+    if dest.join("shell.qml").is_file() {
+        update(root, &stage.0, &dest)?;
+    } else if !dest.exists() || fs::read_dir(&dest)?.next().is_none() {
+        fresh(root, &stage.0.join("kiroshi"), &dest)?;
+    } else {
+        return Err(io::Error::other(format!(
+            "В {} уже есть файлы, но отсутствует shell.qml",
+            dest.display()
+        )));
+    }
+    match File::create_new(config.join("kiroshi-control.json")) {
+        Ok(mut file) => file.write_all(b"{}\n")?,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+        Err(e) => return Err(e),
+    }
+    desktop_entry(root)?;
+    println!("Готово · {}", dest.display());
+    Ok(())
+}
+
+fn main() -> io::Result<()> {
+    let root = PathBuf::from(
+        env::var_os("KIROSHI_PROJECT")
+            .ok_or_else(|| io::Error::other("Запустите kiroshi-control из каталога проекта"))?,
+    );
+    match env::args().nth(1).as_deref() {
+        Some("diagnostics") => diagnostics::report(),
+        Some("charge-set") => power::charge_set(
+            &env::args().nth(2).unwrap_or_default(), &env::args().nth(3).unwrap_or_default()),
+        Some("power-status") => {
+            power::status();
+            Ok(())
+        }
+        Some("power-set") => power::apply(&env::args().nth(2).unwrap_or_default()),
+        Some("install") => install(&root),
+        None => {
+            fs::create_dir_all(xdg("XDG_CONFIG_HOME", ".config")?)?;
+            let qml = root.join("control/shell.qml");
+            if Command::new("qs")
+                .args(["ipc", "--path"])
+                .arg(&qml)
+                .args(["call", "kiroshi-control", "show"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+            {
+                return Ok(());
+            }
+            Err(Command::new("qs")
+                .arg("--path")
+                .arg(qml)
+                .env("KIROSHI_CONTROL_BIN", env::current_exe()?)
+                .exec())
+        }
+        _ => Err(io::Error::other("Неизвестная команда")),
+    }
+}

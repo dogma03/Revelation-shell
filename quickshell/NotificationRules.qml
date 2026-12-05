@@ -8,6 +8,9 @@ QtObject {
     readonly property FileView store: FileView {
         path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
               + "/kiroshi/notification-rules.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: rules.modes = rules.readModes()
         preload: false
         blockAllReads: true
         atomicWrites: true

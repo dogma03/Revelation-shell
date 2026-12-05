@@ -85,56 +85,54 @@ fn hex(c: Rgb) -> String {
 
 fn scheme(style: &str, base: &[Rgb; 19], wall: &str) -> String {
     let mut out = *base;
-    if style == "Negative" {
-        out = base.map(|rgb| rgb.map(|v| 255. - v));
-    } else {
-        let candidates = &base[1..7];
-        let rank = |c: Rgb| {
-            if style == "Shadows" {
-                light(c)
-            } else {
-                chroma(c)
-            }
-        };
-        let source = candidates
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| *i != 3)
-            .min_by(|(_, a), (_, b)| rank(**a).total_cmp(&rank(**b)))
-            .unwrap()
-            .0;
-        for i in [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14] {
-            let c = base[i];
-            let neutral = [light(c); 3];
-            let [r, g, b] = c;
-            out[i] = match style {
-                "Soft" => mix(mix(neutral, c, 0.52), [255.; 3], 0.16),
-                "Vibrant" => mix(neutral, c, 1.65),
-                "Undertone" | "Shadows" => {
-                    let other = base[i - (i - 1) % 8 + ((i - 1) % 8 + source + 3) % 6];
-                    if style == "Shadows" {
-                        mix(other, base[17], 0.18)
-                    } else {
-                        other
-                    }
-                }
-                "Complement" => {
-                    let sum = c.into_iter().fold(0., f64::max) + c.into_iter().fold(255., f64::min);
-                    c.map(|v| sum - v)
-                }
-                "Glacier" => mix([57., 103., 148.], [174., 249., 247.], light(c) / 255.),
-                "Amber" => mix([143., 72., 29.], [255., 214., 116.], light(c) / 255.),
-                "Duotone" => mix(base[2], base[6], light(c) / 255.),
-                "Split" => {
-                    if i % 2 == 0 {
-                        [g, b, r]
-                    } else {
-                        [b, r, g]
-                    }
-                }
-                _ => c,
-            };
+    let candidates = &base[1..7];
+    let rank = |c: Rgb| {
+        if style == "Shadows" {
+            light(c)
+        } else {
+            chroma(c)
         }
+    };
+    let source = candidates
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != 3)
+        .min_by(|(_, a), (_, b)| rank(**a).total_cmp(&rank(**b)))
+        .unwrap()
+        .0;
+    for i in [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14] {
+        let c = base[i];
+        let neutral = [light(c); 3];
+        let [r, g, b] = c;
+        out[i] = match style {
+            "Negative" if light(c) < 36. && chroma(c) < 24. => c,
+            "Negative" => c.map(|v| 255. - v),
+            "Soft" => mix(mix(neutral, c, 0.52), [255.; 3], 0.16),
+            "Vibrant" => mix(neutral, c, 1.65),
+            "Undertone" | "Shadows" => {
+                let other = base[i - (i - 1) % 8 + ((i - 1) % 8 + source + 3) % 6];
+                if style == "Shadows" {
+                    mix(other, base[17], 0.18)
+                } else {
+                    other
+                }
+            }
+            "Complement" => {
+                let sum = c.into_iter().fold(0., f64::max) + c.into_iter().fold(255., f64::min);
+                c.map(|v| sum - v)
+            }
+            "Glacier" => mix([57., 103., 148.], [174., 249., 247.], light(c) / 255.),
+            "Amber" => mix([143., 72., 29.], [255., 214., 116.], light(c) / 255.),
+            "Duotone" => mix(base[2], base[6], light(c) / 255.),
+            "Split" => {
+                if i % 2 == 0 {
+                    [g, b, r]
+                } else {
+                    [b, r, g]
+                }
+            }
+            _ => c,
+        };
     }
     let colors = (0..16)
         .map(|i| format!("\"color{i}\":{}", hex(out[i])))

@@ -1,0 +1,7 @@
+--- a/Theme.qml
++++ b/Theme.qml
+@@ -15,2 +15,2 @@
+-    property color accent: WidgetPrefs.musicReactive && Sys.media.playing && !WidgetPrefs.savingPower
+-        ? Qt.lighter(baseAccent, 1 + WidgetFeeds.musicLevel * 0.32) : baseAccent
++    property color accent: WidgetPrefs.musicReactive && !WidgetPrefs.savingPower && WidgetFeeds.musicLevel > 0.02
++        ? Qt.lighter(baseAccent, 1 + WidgetFeeds.musicLevel * 0.78) : baseAccent

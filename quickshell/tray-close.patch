@@ -1,0 +1,69 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -1,6 +1,8 @@
+ import QtQuick
+ import QtQuick.Layouts
++import QtQuick.Controls.Basic as C
+ import Quickshell
++import Quickshell.Io
+ import Quickshell.Hyprland
+ import Quickshell.Services.SystemTray
+ import Quickshell.Widgets
+@@ -336,6 +338,46 @@
+                         anchor.gravity: Edges.Bottom
+                     }
+ 
++                    Process {
++                        id: closeTrayProcess
++                        command: [Quickshell.shellPath("kiroshi-tray-close"), trayItem.modelData.id]
++                        stderr: SplitParser { onRead: line => console.warn("Kiroshi tray:", line) }
++                        onExited: code => {
++                            if (code !== 0) console.warn("Kiroshi tray: не удалось закрыть процесс")
++                        }
++                    }
++
++                    C.Menu {
++                        id: trayContext
++                        delegate: C.MenuItem {
++                            id: menuEntry
++                            implicitWidth: 190
++                            implicitHeight: 34
++                            contentItem: Text {
++                                text: menuEntry.text
++                                color: menuEntry.enabled ? Theme.fg : Theme.dim
++                                font.family: Theme.mono
++                                font.pixelSize: Theme.fontSize
++                                verticalAlignment: Text.AlignVCenter
++                            }
++                            background: Rectangle {
++                                color: menuEntry.highlighted ? Theme.line : Theme.surface
++                            }
++                        }
++                        C.MenuItem {
++                            text: "Меню приложения"
++                            visible: trayItem.modelData.hasMenu
++                            onTriggered: trayMenu.open()
++                        }
++                        C.MenuItem {
++                            text: closeTrayProcess.running ? "Закрывается…" : "Закрыть процесс"
++                            visible: trayItem.modelData.category === Category.ApplicationStatus
++                                  || trayItem.modelData.category === Category.Communications
++                            enabled: !closeTrayProcess.running
++                            onTriggered: closeTrayProcess.running = true
++                        }
++                    }
++
+                     TapHandler {
+                         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+ 
+@@ -344,7 +386,9 @@
+                             if (button === Qt.MiddleButton) {
+                                 item.secondaryActivate()
+                             } else if (button === Qt.RightButton || item.onlyMenu) {
+-                                if (item.hasMenu)
++                                if (button === Qt.RightButton)
++                                    trayContext.popup(trayItem, eventPoint.position.x, eventPoint.position.y)
++                                else if (item.hasMenu)
+                                     trayMenu.open()
+                             } else {
+                                 item.activate()

@@ -114,8 +114,11 @@ install-system: install-telemetry
 
 .PHONY: install-telemetry
 update-shell: install-telemetry
+telemetry_binary ?= target/release/kiroshi-telemetry
 install-telemetry:
+ifeq ($(telemetry_binary),target/release/kiroshi-telemetry)
 	cargo build --release --offline --bin kiroshi-telemetry
+endif
 	@set -e; cd "$(config_dir)"; \
 	  if ! grep -q 'property int telemetryPanelInterval:' Theme.qml; then \
 	    grep -q 'readonly property int telemetryInterval:' Theme.qml; \
@@ -125,8 +128,9 @@ install-telemetry:
 	  if grep -q 'scripts/telemetry.sh' Telemetry.qml; then \
 	    patch --forward --batch -p1 < "$(CURDIR)/quickshell/Telemetry.qml.patch"; \
 	  fi
-	install -m755 target/release/kiroshi-telemetry "$(config_dir)/"
-	@p=quickshell/adaptive-telemetry.patch; \
+	install -m755 "$(telemetry_binary)" "$(config_dir)/"
+	@if grep -Fq 'WidgetFeeds.sampling' "$(config_dir)/Telemetry.qml" && grep -Fq 'Theme.telemetryPanelInterval' "$(config_dir)/SysContent.qml"; then exit 0; fi; \
+	  p=quickshell/adaptive-telemetry.patch; \
 	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
 	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
@@ -259,7 +263,7 @@ lock_stage := $(CURDIR)/target/kiroshi-lock
 stage-lock-screen:
 	cargo build --release --offline --bin kiroshi-layout
 	install -d "$(lock_stage)"
-	install -m644 lock/Patterns.js lock/Wordmark.js lock/*.qml "$(config_dir)/KbLayout.qml" "$(lock_stage)/"
+	install -m644 control/WidgetPrefs.qml lock/Patterns.js lock/Wordmark.js lock/*.qml "$(config_dir)/KbLayout.qml" "$(lock_stage)/"
 	install -m755 lock/lock target/release/kiroshi-layout "$(lock_stage)/"
 
 preview-lock-screen: stage-lock-screen
@@ -278,3 +282,67 @@ install-lock-screen: stage-lock-screen
 .PHONY: install-default-lock
 install-default-lock: install-lock-screen
 	python3 lock/install-default.py "$(config_dir)/kiroshi-lock/lock" "$(mango_config)"
+
+.PHONY: install-tray-close
+tray_close_binary ?= target/release/kiroshi-tray-close
+install-tray-close:
+ifeq ($(tray_close_binary),target/release/kiroshi-tray-close)
+	cargo build --release --offline --bin kiroshi-tray-close
+endif
+	install -m755 "$(tray_close_binary)" "$(config_dir)/kiroshi-tray-close"
+
+.PHONY: install-desktop-widgets
+install: install-desktop-widgets
+clip_binary ?= target/release/kiroshi-clip-entry
+.PHONY: install-clipboard
+install-clipboard:
+ifeq ($(clip_binary),target/release/kiroshi-clip-entry)
+	cargo build --offline --release --bin kiroshi-clip-entry
+endif
+	install -m755 "$(clip_binary)" "$(config_dir)/kiroshi-clip-entry"
+	@grep -Fq 'id: clipWatcher' "$(config_dir)/Launcher.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/clip-launcher.patch
+	@grep -Fq '(?:clip|клип)' "$(config_dir)/Launcher.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/clip-command.patch
+
+install-desktop-widgets: install-telemetry install-tray-close install-clipboard
+	install -m644 quickshell/NotificationRules.qml quickshell/TrayAction.qml control/WidgetPrefs.qml quickshell/DesktopWidgets.qml quickshell/DesktopCard.qml quickshell/WidgetFeeds.qml quickshell/WidgetArt.js quickshell/widget-spectrum.conf "$(config_dir)/"
+	@if ! grep -q 'delegate: DesktopWidgets {}' "$(config_dir)/shell.qml" || ! grep -q 'property var cpuHistory:' "$(config_dir)/Telemetry.qml"; then \
+	  p=quickshell/desktop-widgets.patch; \
+	  patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; fi
+	@set -e; if ! grep -Fq 'WidgetFeeds.sampling' "$(config_dir)/Telemetry.qml"; then \
+	  p=quickshell/widget-settings-telemetry.patch; \
+	  patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p"; \
+	  patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; fi
+	@set -e; if ! grep -Fq 'WidgetPrefs.accent ||' "$(config_dir)/Theme.qml"; then \
+	  p=quickshell/widget-settings-theme.patch; \
+	  patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p"; \
+	  patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; fi
+	@p=quickshell/power-cadence.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+	@if grep -Fq 'property real musicIntensity:' "$(config_dir)/Theme.qml"; then \
+	  patch --forward --batch -p1 -d "$(config_dir)" < quickshell/static-theme.patch; \
+	elif grep -Fq 'property color baseAccent:' "$(config_dir)/Theme.qml"; then \
+	  sed -i -e 's/property color baseAccent:/property color accent:/' -e '/property color accent: WidgetPrefs.musicReactive/,/Behavior on accent/d' "$(config_dir)/Theme.qml"; fi
+	@grep -Fq 'Theme.barHeight - 10' "$(config_dir)/Toasts.qml" && exit 0; p=quickshell/notification-offset.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+	@grep -Fq 'id: trayContext' "$(config_dir)/Bar.qml" && exit 0; p=quickshell/tray-close.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+	@set -e; for name in raise-toasts trim-history; do \
+	  p=quickshell/$$name.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; done
+	@set -e; if ! grep -Fq 'id: closeProcessItem' "$(config_dir)/Bar.qml"; then \
+	  if ! grep -Fq 'popupType: C.Popup.Window' "$(config_dir)/Bar.qml"; then \
+	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-popup.patch; fi; \
+	  patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-style.patch; fi
+
+	@grep -Fq 'trayContext.visible = true' "$(config_dir)/Bar.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-window.patch
+
+	@grep -Fq 'id: muteItem' "$(config_dir)/Bar.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-mute.patch
+
+	@if grep -Fq "component TrayAction:" "$(config_dir)/Bar.qml"; then patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-action-file.patch; fi
+
+.PHONY: control-bundle
+control-bundle:
+	python3 -B control/bundle.py

@@ -11,7 +11,7 @@ Loader {
     readonly property bool ready: !active || item?.finished === true
     readonly property var target: {
         if (!mango)
-            return Ui.focusedScreen
+            return typeof Ui !== "undefined" ? Ui.focusedScreen : Quickshell.screens[0] || null
         return Quickshell.screens.find(s => s.name === item?.outputName) || Quickshell.screens[0] || null
     }
     sourceComponent: Component {

@@ -13,7 +13,7 @@ Rectangle {
 
     Timer {
         interval: 180
-        running: saver.visible
+        running: saver.visible && !WidgetPrefs.savingPower
         repeat: true
         onTriggered: {
             saver.frame = (saver.frame + 1) % 140
@@ -35,6 +35,6 @@ Rectangle {
         availableWidth: Math.max(1, Math.min(saver.width * 0.9, saver.height * 2.1, 1150))
         height: Math.min(saver.height, availableWidth * 0.49)
         sceneColors: Patterns.paletteFor(saver.pattern)
-        animated: true
+        animated: !WidgetPrefs.savingPower
     }
 }

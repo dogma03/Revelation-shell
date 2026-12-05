@@ -36,6 +36,12 @@ Rectangle {
     onAcceptingChanged: resetField()
     Component.onCompleted: resetField()
 
+    Shortcut {
+        sequence: "Meta+Space"
+        autoRepeat: false
+        enabled: face.awake && face.here
+        onActivated: KbLayout.next()
+    }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     component Caption: Text {
         font.family: face.terminalFont
@@ -71,7 +77,13 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Caption { Layout.fillWidth: true; text: face.here ? face.prompt : "Сеанс заблокирован"; wrapMode: Text.Wrap; elide: Text.ElideNone }
-            Caption { color: "#cfab69"; text: "[ " + (KbLayout.activeCode || "—") + " ]"; Accessible.name: "Раскладка: " + text }
+            Action {
+                text: KbLayout.activeCode || "Раскладка"
+                Accessible.name: "Сменить раскладку · " + text
+                C.ToolTip.visible: hovered
+                C.ToolTip.text: "Сменить раскладку · Super + Пробел"
+                onClicked: KbLayout.next()
+            }
         }
         RowLayout {
             visible: face.here && face.accepting

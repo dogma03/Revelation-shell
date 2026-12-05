@@ -1,9 +1,11 @@
+#[path = "telemetry/widgets.rs"]
+mod widgets;
 use std::{
     env, fs,
     io::{self, BufRead, Write},
     path::Path,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 fn cpu_ticks(stat: &str) -> Option<(u64, u64)> {
@@ -63,14 +65,60 @@ fn battery(supplies: &Path) -> Option<(u8, bool)> {
     })
 }
 
+// Kernel protocol counters use different units: TCP segments, UDP datagrams and ICMP messages.
+fn outgoing_counts(snmp: &str) -> Option<[u64; 3]> {
+    let mut counts = [None; 3];
+    let mut lines = snmp.lines();
+    while let (Some(header), Some(values)) = (lines.next(), lines.next()) {
+        let mut names = header.split_whitespace();
+        let mut numbers = values.split_whitespace();
+        let section = names.next()?;
+        if numbers.next()? != section {
+            return None;
+        }
+        let (index, key) = match section {
+            "Tcp:" => (0, "OutSegs"),
+            "Udp:" => (1, "OutDatagrams"),
+            "Icmp:" => (2, "OutMsgs"),
+            _ => continue,
+        };
+        counts[index] = names
+            .zip(numbers)
+            .find(|(name, _)| *name == key)?
+            .1
+            .parse()
+            .ok();
+    }
+    Some([counts[0]?, counts[1]?, counts[2]?])
+}
+
+fn outgoing_rates(previous: &mut Option<(Instant, [u64; 3])>) -> [f64; 3] {
+    let now = Instant::now();
+    let current = fs::read_to_string("/proc/net/snmp")
+        .ok()
+        .and_then(|s| outgoing_counts(&s));
+    let prior = std::mem::replace(previous, current.map(|counts| (now, counts)));
+    if let (Some(counts), Some((last, old))) = (current, prior) {
+        let elapsed = now.duration_since(last).as_secs_f64();
+        if elapsed > 0.0 {
+            return std::array::from_fn(|i| {
+                counts[i]
+                    .checked_sub(old[i])
+                    .map_or(-1.0, |delta| delta as f64 / elapsed)
+            });
+        }
+    }
+    [-1.0; 3]
+}
+
 fn main() -> io::Result<()> {
     let mode = env::args().nth(1);
     let requested = mode.as_deref() == Some("--on-request");
-    let seconds = mode
-        .and_then(|s| s.parse::<u64>().ok())
-        .unwrap_or(2)
-        .max(1);
+    let seconds = mode.and_then(|s| s.parse::<u64>().ok()).unwrap_or(2).max(1);
     let mut previous = (0, 0);
+    let mut widgets = widgets::Sampler::default();
+    let mut extra = false;
+    let mut previous_network = None;
     let mut output = io::stdout().lock();
     let mut requests = io::stdin().lock().lines();
     loop {
@@ -87,16 +135,26 @@ fn main() -> io::Result<()> {
         let (bat, charging) = battery(Path::new("/sys/class/power_supply"))
             .map(|(level, charging)| (i16::from(level), charging))
             .unwrap_or((-1, false));
+        let [tcp, udp, icmp] = outgoing_rates(&mut previous_network);
         writeln!(
             output,
-            "telemetry {cpu} {mem} {bat} {} {uptime}",
+            "telemetry {cpu} {mem} {bat} {} {uptime} {tcp:.2} {udp:.2} {icmp:.2}",
             u8::from(charging)
         )?;
+        if extra {
+            writeln!(output, "widgets {}", widgets.sample())?;
+        }
         output.flush()?;
         if requested {
             loop {
                 match requests.next().transpose()? {
-                    Some(line) if line == "sample" => break,
+                    Some(line) if line == "sample widgets" || line == "sample" => {
+                        extra = line == "sample widgets";
+                        if !extra {
+                            widgets = widgets::Sampler::default();
+                        }
+                        break;
+                    }
                     None => return Ok(()),
                     _ => continue,
                 }
@@ -110,6 +168,13 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn protocol_counters_follow_column_names() {
+        let sample = "Tcp: InSegs OutSegs\nTcp: 19 31\nUdp: OutDatagrams InDatagrams\nUdp: 17 2\nIcmp: OutErrors OutMsgs\nIcmp: 0 3\n";
+        assert_eq!(outgoing_counts(sample), Some([31, 17, 3]));
+        assert_eq!(outgoing_counts("Tcp: OutSegs\nTcp: 5\n"), None);
+    }
+
     #[test]
     fn linux_counters() {
         assert_eq!(cpu_ticks("cpu 30 0 20 40 10 0 0 0 15 0"), Some((100, 50)));

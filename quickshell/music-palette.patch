@@ -1,0 +1,8 @@
+--- a/Theme.qml
++++ b/Theme.qml
+@@ -14,1 +14,4 @@
+-    readonly property color accent: WidgetPrefs.accent || (wal.scheme?.colors.color4 ?? "#4fa3ae")
++    readonly property color baseAccent: WidgetPrefs.accent || (wal.scheme?.colors.color4 ?? "#4fa3ae")
++    property color accent: WidgetPrefs.musicReactive && !WidgetPrefs.savingPower && WidgetFeeds.musicLevel > 0.02
++        ? Qt.lighter(baseAccent, 1 + WidgetFeeds.musicLevel * 0.78) : baseAccent
++    Behavior on accent { ColorAnimation { duration: 220; easing.type: Easing.OutCubic } }

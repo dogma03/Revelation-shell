@@ -1,0 +1,119 @@
+--- a/Launcher.qml
++++ b/Launcher.qml
+@@ -56,6 +56,22 @@
+ 
+     readonly property string query: input.text
+     property int selected: 0
++    readonly property bool clipMode: /^clip(?:\s|$)/i.test(query.trimStart())
++    property var clipHistory: []
++    Process {
++        id: clipWatcher
++        command: ["wl-paste", "--type", "text", "--watch", Quickshell.shellPath("kiroshi-clip-entry")]
++        running: true
++        stdout: SplitParser {
++            onRead: line => {
++                try {
++                    const value = decodeURIComponent(line)
++                    if (value.length)
++                        root.clipHistory = [value, ...root.clipHistory.filter(v => v !== value)].slice(0, 30)
++                } catch (e) { /* discard incomplete frames */ }
++            }
++        }
++    }
+ 
+     // режим терминала: строка, начинающаяся с ">", выполняется как шелл-команда
+     readonly property bool isCommand: root.query.trim().startsWith(">")
+@@ -97,6 +113,13 @@
+     onQueryChanged: calculator.sendQuery()
+ 
+     readonly property var matches: {
++        if (root.clipMode) {
++            const term = root.query.trim().slice(4).trim().toLowerCase()
++            return root.clipHistory.filter(v => v.toLowerCase().includes(term)).map(value => ({
++                name: value.replace(/\s+/g, " ").slice(0, 180), clipValue: value,
++                icon: "edit-paste", comment: ""
++            }))
++        }
+         if (root.isCommand) {
+             return [{
+                 name: root.commandText === "" ? "(введите команду)" : root.commandText,
+@@ -167,6 +190,11 @@
+         const entry = root.matches[root.selected]
+         if (!entry)
+             return
++        if (root.clipMode) {
++            Quickshell.clipboardText = entry.clipValue
++            root.close()
++            return
++        }
+         if (entry.isCalculator === true) {
+             input.text = entry.name
+             input.cursorPosition = input.text.length
+@@ -237,7 +265,7 @@
+                 spacing: 8
+ 
+                 Text {
+-                    text: "LAUNCHER"
++                    text: root.clipMode ? "CLIPBOARD" : "LAUNCHER"
+                     color: Theme.accent
+                     font.family: Theme.mono
+                     font.pixelSize: Theme.fontSize - 1
+@@ -247,7 +275,7 @@
+                 Item { Layout.fillWidth: true }
+ 
+                 Text {
+-                    text: root.matches.length + " / " + root.apps.length
++                    text: root.matches.length + " / " + (root.clipMode ? root.clipHistory.length : root.apps.length)
+                     color: Theme.dim
+                     font.family: Theme.mono
+                     font.pixelSize: Theme.fontSize - 1
+@@ -290,7 +318,11 @@
+                         onAccepted: root.launch()
+ 
+                         Keys.onPressed: event => {
+-                            if (event.key === Qt.Key_Escape) {
++                            if (root.clipMode && event.key === Qt.Key_Delete) {
++                                const value = root.matches[root.selected]?.clipValue
++                                root.clipHistory = root.clipHistory.filter(v => v !== value)
++                                event.accepted = true
++                            } else if (event.key === Qt.Key_Escape) {
+                                 root.close()
+                                 event.accepted = true
+                             } else if (event.key === Qt.Key_Down) {
+@@ -313,7 +345,7 @@
+                         anchors.fill: parent
+                         verticalAlignment: Text.AlignVCenter
+                         visible: input.text === ""
+-                        text: "приложение   ·   2+2   ·   > команда"
++                        text: "приложение   ·   2+2   ·   clip   ·   > команда"
+                         color: Theme.dim
+                         font.family: Theme.mono
+                         font.pixelSize: Theme.fontSize + 2
+@@ -378,6 +410,7 @@
+ 
+                         Text {
+                             Layout.fillWidth: true
++                            textFormat: Text.PlainText
+                             text: row.modelData.name
+                             color: row.index === root.selected ? Theme.fg : Theme.muted
+                             elide: Text.ElideRight
+@@ -415,7 +448,9 @@
+                 horizontalAlignment: Text.AlignHCenter
+                 verticalAlignment: Text.AlignVCenter
+                 visible: root.matches.length === 0
+-                text: "— нет совпадений —"
++                text: root.clipMode && !clipWatcher.running ? "История недоступна · проверь wl-paste"
++                    : root.clipMode && !root.clipHistory.length ? "Скопируй текст, чтобы он появился здесь"
++                    : "— нет совпадений —"
+                 color: Theme.dim
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize
+@@ -437,7 +472,7 @@
+                 spacing: 14
+ 
+                 Repeater {
+-                    model: [
++                    model: root.clipMode ? [["↑ ↓", "выбор"], ["⏎", "скопировать"], ["del", "удалить"], ["esc", "закрыть"]] : [
+                         ["↑ ↓", "выбор"],
+                         ["⏎", root.matches[root.selected]?.isCalculator ? "подставить" : "запуск"],
+                         ["esc", "закрыть"]
