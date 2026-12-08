@@ -1,0 +1,5 @@
+#!/bin/sh
+# Cage builds its own XKB keymap before starting the greeter.
+export XKB_DEFAULT_LAYOUT=us,ru
+export XKB_DEFAULT_OPTIONS=grp:win_space_toggle
+exec /usr/bin/cage -s -m last -- /usr/bin/qs -p /usr/local/share/kiroshi-greeter/shell.qml

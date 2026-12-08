@@ -1,0 +1,24 @@
+--- a/Telemetry.qml
++++ b/Telemetry.qml
+@@ -15,4 +15,15 @@
+     property bool charging: false
+     property int uptime: 0      // секунды
++
++    property int lastBatteryAlert: 100
++    function checkBatteryAlert(discharging) {
++        if (charging || bat < 0) lastBatteryAlert = 100
++        if (!discharging || bat < 0 || bat > 20) return
++        const threshold = bat <= 10 ? 10 : bat <= 15 ? 15 : 20
++        if (threshold >= lastBatteryAlert) return
++        lastBatteryAlert = threshold
++        Quickshell.execDetached(["notify-send", "-a", "Kiroshi Shell", "-i", "battery-low",
++                                 "Низкий заряд батареи", "Осталось " + bat + "% заряда."])
++    }
+ 
+     readonly property Timer cadence: Timer {
+@@ -59,4 +70,5 @@
+                 root.bat = Number(parts[3])
+                 root.charging = parts[4] === "1"
++                root.checkBatteryAlert(parts[9] === "1")
+                 root.uptime = Number(parts[5]) || 0
+             }

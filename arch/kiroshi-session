@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -eu
+root=${XDG_DATA_HOME:-$HOME/.local/share}/kiroshi-arch
+export PATH="$root/bin:$HOME/.local/bin:$PATH"
+if [[ -x $root/bin/wal && -x $root/venv/bin/python3 ]]; then
+    export KIROSHI_PYWAL_PYTHON="$root/venv/bin/python3"
+fi
+export XDG_CURRENT_DESKTOP=mango:wlroots XDG_SESSION_TYPE=wayland
+exec mango -c "${XDG_CONFIG_HOME:-$HOME/.config}/kiroshi-mango/config.conf"

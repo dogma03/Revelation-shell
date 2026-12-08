@@ -3,9 +3,11 @@ use std::{
     env,
     ffi::{c_int, CString},
     fs::{self, File},
+    hash::{DefaultHasher, Hash, Hasher},
     io::{self, Read, Write},
     os::fd::{AsRawFd, FromRawFd},
     path::{Path, PathBuf},
+    process::Command,
     time::SystemTime,
 };
 
@@ -63,11 +65,67 @@ fn collect(
     Ok(())
 }
 
+// The filename includes the source revision so Qt can safely reuse decoded images.
+fn thumbnail_path(cache: &Path, path: &Path, modified: SystemTime) -> PathBuf {
+    let mut hash = DefaultHasher::new();
+    (path, modified).hash(&mut hash);
+    cache.join(format!("{:016x}.jpg", hash.finish()))
+}
+
+fn make_thumbnail(source: &Path, target: &Path) -> bool {
+    let tmp = target.with_extension(format!("{}.jpg", std::process::id()));
+    let ok = Command::new("magick")
+        .args(["-limit", "thread", "1", "-define", "jpeg:size=640x360"])
+        .arg(format!("{}[0]", source.display()))
+        .args([
+            "-auto-orient",
+            "-thumbnail",
+            "320x180^",
+            "-gravity",
+            "center",
+            "-extent",
+            "320x180",
+            "-strip",
+            "-quality",
+            "82",
+        ])
+        .arg(&tmp)
+        .status()
+        .is_ok_and(|s| s.success())
+        && fs::rename(&tmp, target).is_ok();
+    if !ok {
+        let _ = fs::remove_file(tmp);
+    }
+    ok
+}
+
 fn main() -> io::Result<()> {
     let dir = env::args_os()
         .nth(1)
         .map(PathBuf::from)
         .ok_or_else(|| io::Error::other("expected wallpaper directory"))?;
+    let mode = env::args_os().nth(2);
+    let mode = mode.as_ref().and_then(|v| v.to_str());
+    let eager = mode == Some("--thumbnails");
+    let thumbnails = matches!(
+        mode,
+        Some("--thumbnails" | "--cached-thumbnails" | "--thumbnail")
+    );
+    let cache = env::var_os("XDG_CACHE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".cache")))
+        .map(|p| p.join("kiroshi/thumbnails-v1"))
+        .filter(|p| thumbnails && fs::create_dir_all(p).is_ok());
+    if mode == Some("--thumbnail") {
+        let cache = cache.ok_or_else(|| io::Error::other("thumbnail cache unavailable"))?;
+        let target = thumbnail_path(&cache, &dir, fs::metadata(&dir)?.modified()?);
+        if !target.is_file() && !make_thumbnail(&dir, &target) {
+            return Err(io::Error::other("thumbnail generation failed"));
+        }
+        println!("{}", kiroshi_calc::quote_json(&target.to_string_lossy()));
+        return Ok(());
+    }
     let mut output = io::stdout().lock();
     let mut previous = None;
     loop {
@@ -95,8 +153,44 @@ fn main() -> io::Result<()> {
                 .map(kiroshi_calc::quote_json)
                 .collect::<Vec<_>>()
                 .join(",");
-            writeln!(output, "[{encoded}]")?;
-            output.flush()?;
+            if let Some(cache) = &cache {
+                let mut ready = Vec::new();
+                let mut pending = Vec::new();
+                for (modified, path) in &files {
+                    let target = thumbnail_path(cache, path, *modified);
+                    let key = kiroshi_calc::quote_json(&path.to_string_lossy());
+                    if target.is_file() {
+                        ready.push(format!(
+                            "{key}:{}",
+                            kiroshi_calc::quote_json(&target.to_string_lossy())
+                        ));
+                    } else if eager {
+                        pending.push((key, path, target));
+                    }
+                }
+                writeln!(
+                    output,
+                    "{{\"files\":[{encoded}],\"previews\":{{{}}}}}",
+                    ready.join(",")
+                )?;
+                output.flush()?;
+                for (key, path, target) in pending {
+                    let preview = if make_thumbnail(path, &target) {
+                        &target
+                    } else {
+                        path
+                    };
+                    writeln!(
+                        output,
+                        "{{\"key\":{key},\"preview\":{}}}",
+                        kiroshi_calc::quote_json(&preview.to_string_lossy())
+                    )?;
+                    output.flush()?;
+                }
+            } else {
+                writeln!(output, "[{encoded}]")?;
+                output.flush()?;
+            }
             previous = Some(files);
         }
         let mut fds = [

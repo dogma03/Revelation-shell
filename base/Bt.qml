@@ -13,24 +13,21 @@ QtObject {
     readonly property bool enabled: adapter ? adapter.enabled : false
     readonly property bool discovering: adapter ? adapter.discovering : false
 
-    property var devices: []
+    property bool panelOpen: false
+    readonly property var adapterDevices: adapter ? adapter.devices.values : []
 
     readonly property int connectedCount: {
         let n = 0
-        for (let i = 0; i < devices.length; i++)
-            if (devices[i].connected)
+        for (let i = 0; i < adapterDevices.length; i++)
+            if (adapterDevices[i].connected)
                 n++
         return n
     }
 
-    function refresh() {
-        const a = Bluetooth.defaultAdapter
-        if (!a) {
-            devices = []
-            return
-        }
-
-        const list = a.devices.values.slice()
+    readonly property var devices: {
+        if (!panelOpen)
+            return adapterDevices
+        const list = adapterDevices.slice()
         list.sort((x, y) => {
             if (x.connected !== y.connected)
                 return x.connected ? -1 : 1
@@ -38,11 +35,16 @@ QtObject {
                 return x.paired ? -1 : 1
             return (x.name || x.address || "").localeCompare(y.name || y.address || "")
         })
-        devices = list
+        return list
+    }
+
+    onAdapterChanged: {
+        if (adapter && panelOpen)
+            adapter.discovering = true
     }
 
     function setPanelOpen(open) {
-        refresh()
+        panelOpen = open
         if (!adapter)
             return
         adapter.discovering = open
@@ -102,14 +104,5 @@ QtObject {
         if (!d || !d.icon)
             return ""
         return Quickshell.iconPath(d.icon, true)
-    }
-
-    // ---- опрос ----------------------------------------------------
-    readonly property Timer poll: Timer {
-        interval: 2000
-        repeat: true
-        running: true
-        triggeredOnStart: true
-        onTriggered: root.refresh()
     }
 }

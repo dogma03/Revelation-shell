@@ -10,7 +10,40 @@ QtObject {
 
     property string current: ""
     property var files: []
+    property var previews: null
     property bool ready: false
+
+    property int previewStart: 0
+    property int previewEnd: 0
+    property int listRevision: 0
+
+    function requestPreview() {
+        if (!Ui.wallpaperOpen || !previews || thumbnail.running) return
+        const end = Math.min(files.length, previewEnd)
+        for (let i = previewStart; i < end; ++i) {
+            const path = files[i]
+            if (previews[path] !== undefined) continue
+            thumbnail.path = path
+            thumbnail.revision = listRevision
+            thumbnail.exec([Quickshell.shellPath("kiroshi-wallpaper-list"), path, "--thumbnail"])
+            return
+        }
+    }
+    onPreviewStartChanged: Qt.callLater(requestPreview)
+    onPreviewEndChanged: Qt.callLater(requestPreview)
+
+    readonly property Process thumbnail: Process {
+        property string path: ""
+        property int revision: 0
+        stdout: StdioCollector { id: thumbnailOutput }
+        onExited: code => {
+            if (revision === root.listRevision) {
+                const preview = code === 0 ? JSON.parse(thumbnailOutput.text) : path
+                root.previews = Object.assign({}, root.previews, { [path]: preview })
+            }
+            Qt.callLater(root.requestPreview)
+        }
+    }
 
     function refresh() {
         if (lister.running)
@@ -55,6 +88,7 @@ QtObject {
         enqueue(["bash", Quickshell.shellPath("scripts/apply-palette.sh"), preset])
     }
 
+    readonly property bool changingWallpaper: setter.running || restorer.running || pendingCommand !== null
     property var pendingCommand: null
     property string failure: ""
     function enqueue(command) {
@@ -106,12 +140,16 @@ QtObject {
     }
 
     readonly property Process lister: Process {
-        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), Quickshell.env("HOME") + "/Wallpapers"]
+        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), Quickshell.env("HOME") + "/Wallpapers", "--cached-thumbnails"]
         stdinEnabled: true
         stdout: SplitParser {
             onRead: line => {
-                root.files = JSON.parse(line)
+                const event = JSON.parse(line)
+                root.listRevision++
+                root.previews = event.previews || null
+                root.files = event.files || event
                 root.ready = true
+                Qt.callLater(root.requestPreview)
             }
         }
     }

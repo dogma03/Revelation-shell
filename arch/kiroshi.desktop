@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Kiroshi
+Comment=Kiroshi Shell on MangoWM
+Exec=/usr/local/bin/kiroshi-session
+TryExec=/usr/local/bin/kiroshi-session
+Type=Application
+DesktopNames=mango;wlroots

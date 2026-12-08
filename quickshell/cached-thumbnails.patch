@@ -1,0 +1,47 @@
+--- a/Wallpaper.qml
++++ b/Wallpaper.qml
+@@ -10,6 +10,7 @@
+ 
+     property string current: ""
+     property var files: []
++    property var previews: null
+     property bool ready: false
+ 
+     function refresh() {
+@@ -106,11 +107,17 @@
+     }
+ 
+     readonly property Process lister: Process {
+-        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), Quickshell.env("HOME") + "/Wallpapers"]
++        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), Quickshell.env("HOME") + "/Wallpapers", "--thumbnails"]
+         stdinEnabled: true
+         stdout: SplitParser {
+             onRead: line => {
+-                root.files = JSON.parse(line)
++                const event = JSON.parse(line)
++                if (event.key !== undefined) {
++                    root.previews = Object.assign({}, root.previews, { [event.key]: event.preview })
++                    return
++                }
++                root.previews = event.previews || null
++                root.files = event.files || event
+                 root.ready = true
+             }
+         }
+--- a/WallpaperContent.qml
++++ b/WallpaperContent.qml
+@@ -77,10 +77,12 @@
+ 
+             Image {
+                 anchors.fill: parent
+-                source: Wallpaper.fileUrl(tile.modelData)
++                readonly property string preview: Wallpaper.previews === null
++                    ? tile.modelData : (Wallpaper.previews[tile.modelData] || "")
++                source: preview ? Wallpaper.fileUrl(preview) : ""
+                 fillMode: Image.PreserveAspectCrop
+                 asynchronous: true
+-                cache: false
++                cache: true
+                 sourceSize.width: Math.round(root.cellW * 2)
+                 sourceSize.height: Math.round(root.cellH * 2)
+             }

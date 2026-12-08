@@ -134,6 +134,11 @@ fn scheme(style: &str, base: &[Rgb; 19], wall: &str) -> String {
             _ => c,
         };
     }
+    // Derived presets use a quieter version of their own accent for ANSI 8
+    // (the unfocused border in the Mango pywal template).
+    if style != "Auto" {
+        out[8] = mix(out[16], out[4], 0.55);
+    }
     let colors = (0..16)
         .map(|i| format!("\"color{i}\":{}", hex(out[i])))
         .collect::<Vec<_>>()
@@ -160,7 +165,7 @@ fn run() -> Result<(), String> {
         println!("{}", fixed_scheme(colors, wall));
         return Ok(());
     }
-    let proc = Command::new("python3")
+    let proc = Command::new(env::var_os("KIROSHI_PYWAL_PYTHON").unwrap_or_else(|| "python3".into()))
         .args(["-c", EXTRACT, wall])
         .output()
         .map_err(|e| e.to_string())?;

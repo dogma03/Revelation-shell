@@ -1,0 +1,33 @@
+--- a/Notif.qml
++++ b/Notif.qml
+@@ -16,11 +16,25 @@
+     property var toasts: []        // живые Notification: { n }
+     property var hoveredToasts: [] // уведомления, на которые наведён курсор на любом экране
+ 
+-    readonly property Timer trimHistory: Timer {
+-        interval: 1500
+-        repeat: true
+-        running: root.history.length >= 15
+-        onTriggered: root.history = root.history.slice(0, -1)
++    readonly property int historyLifetimeMs: 15 * 60 * 1000
++    readonly property Timer historyExpiry: Timer {
++        onTriggered: root.updateHistoryExpiry()
++    }
++    onHistoryChanged: updateHistoryExpiry()
++
++    function updateHistoryExpiry() {
++        if (!history.length) {
++            historyExpiry.stop()
++            return
++        }
++        const cutoff = Date.now() - historyLifetimeMs
++        const oldest = Math.min(...history.map(entry => entry.time))
++        if (oldest <= cutoff) {
++            history = history.filter(entry => entry.time > cutoff)
++            return
++        }
++        historyExpiry.interval = Math.min(oldest - cutoff, historyLifetimeMs)
++        historyExpiry.restart()
+     }
+ 
+     readonly property int historyMax: Theme.notifHistoryMax

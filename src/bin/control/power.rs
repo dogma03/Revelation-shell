@@ -3,7 +3,7 @@ use kiroshi_calc::quote_json;
 use std::{
     fs,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -12,7 +12,7 @@ const CHOICES: &str = "/sys/firmware/acpi/platform_profile_choices";
 
 fn target<'a>(mode: &str, choices: &'a str) -> Option<&'a str> {
     let preferred: &[&str] = match mode {
-        "eco" => &["low-power", "quiet", "cool"],
+        "ultra" | "eco" => &["low-power", "quiet", "cool"],
         "balanced" => &["balanced"],
         "performance" => &["performance", "balanced-performance"],
         _ => return None,
@@ -57,6 +57,58 @@ pub fn charge_set(name: &str, value: &str) -> io::Result<()> {
     write_setting(&Path::new(SUPPLIES).join(name).join(END_THRESHOLD), value)
 }
 
+const BOOST: &str = "/sys/devices/system/cpu/cpufreq/boost";
+
+fn boost_state_dir() -> io::Result<PathBuf> {
+    let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
+    Ok(super::xdg("XDG_STATE_HOME", ".local/state")?
+        .join("kiroshi")
+        .join(format!("cpu-boost-{}", boot.trim())))
+}
+
+pub fn boost(action: &str) -> io::Result<()> {
+    let dir = boost_state_dir()?;
+    fs::create_dir_all(&dir)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("lock"))?;
+    lock.lock()?;
+    change_boost(action, Path::new(BOOST), &dir.join("restore"))
+}
+
+fn change_boost(action: &str, path: &Path, marker: &Path) -> io::Result<()> {
+    match action {
+        "off" => {
+            match fs::read_to_string(path)?.trim() {
+                "0" => return Ok(()),
+                "1" => (),
+                _ => return Err(io::Error::other("Неизвестное состояние CPU Boost")),
+            }
+            // Record ownership before the privileged write so an interrupted request is recoverable.
+            let owned = marker.try_exists()?;
+            if !owned {
+                fs::File::create_new(marker)?;
+            }
+            if let Err(err) = write_setting(path, "0") {
+                if !owned && fs::read_to_string(path).is_ok_and(|v| v.trim() == "1") {
+                    fs::remove_file(marker)?;
+                }
+                return Err(err);
+            }
+        }
+        "restore" => {
+            if marker.try_exists()? {
+                write_setting(path, "1")?;
+                fs::remove_file(marker)?;
+            }
+        }
+        _ => return Err(io::Error::other("Неизвестная операция CPU Boost")),
+    }
+    Ok(())
+}
+
 pub fn status() {
     let batteries = battery_limits()
         .into_iter()
@@ -65,15 +117,21 @@ pub fn status() {
         .join(",");
     let choices = fs::read_to_string(CHOICES).unwrap_or_default();
     let current = fs::read_to_string(PROFILE).unwrap_or_default();
-    let mappings = ["eco", "balanced", "performance"]
+    let mappings = ["ultra", "eco", "balanced", "performance"]
         .iter()
         .filter_map(|key| {
             target(key, &choices).map(|v| format!("{}:{}", quote_json(key), quote_json(v)))
         })
         .collect::<Vec<_>>()
         .join(",");
+    let boost_enabled = match fs::read_to_string(BOOST).as_deref().map(str::trim) {
+        Ok("0") => "false",
+        Ok("1") => "true",
+        _ => "null",
+    };
+    let boost_managed = boost_state_dir().is_ok_and(|dir| dir.join("restore").is_file());
     println!(
-        "{{\"active\":{},\"targets\":{{{mappings}}},\"batteries\":[{batteries}]}}",
+        "{{\"active\":{},\"targets\":{{{mappings}}},\"batteries\":[{batteries}],\"boostEnabled\":{boost_enabled},\"boostManaged\":{boost_managed}}}",
         quote_json(current.trim())
     );
 }
@@ -118,6 +176,26 @@ fn write_setting(path: &Path, value: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn boost_restores_only_changes_made_by_kiroshi() {
+        let dir = std::env::temp_dir().join(format!("kiroshi-boost-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("boost");
+        let marker = dir.join("restore");
+        for original in ["0", "1"] {
+            fs::write(&path, original).unwrap();
+            for _ in 0..2 {
+                change_boost("off", &path, &marker).unwrap();
+                assert_eq!(fs::read_to_string(&path).unwrap().trim(), "0");
+                assert_eq!(marker.exists(), original == "1");
+            }
+            change_boost("restore", &path, &marker).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap().trim(), original);
+            assert!(!marker.exists());
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn supported_firmware_modes_only() {
         assert_eq!(target("eco", "quiet balanced performance"), Some("quiet"));

@@ -21,6 +21,11 @@ ColumnLayout {
         : 0
 
     property string selection: Wallpaper.current
+    function chooseWallpaper(path) {
+        if (!path) return
+        selection = path
+        picker.applyWallpaper(path)
+    }
     Runner { id: runner }
 
     // ---- шапка -----------------------------------------------------
@@ -49,6 +54,16 @@ ColumnLayout {
     // ---- сетка миниатюр -------------------------------------------
     GridView {
         id: grid
+        readonly property real scrollOffset: Math.max(0, contentY - originY)
+        Binding {
+            target: Wallpaper; property: "previewStart"
+            value: grid.cellHeight > 0 ? Math.floor(grid.scrollOffset / grid.cellHeight) * root.columns : 0
+        }
+        Binding {
+            target: Wallpaper; property: "previewEnd"
+            value: Ui.wallpaperOpen && grid.cellHeight > 0 && grid.height > 0
+                ? (Math.ceil((grid.scrollOffset + grid.height) / grid.cellHeight) + 1) * root.columns : 0
+        }
 
         Layout.fillWidth: true
         Layout.preferredHeight: root.gridH
@@ -77,10 +92,12 @@ ColumnLayout {
 
             Image {
                 anchors.fill: parent
-                source: Wallpaper.fileUrl(tile.modelData)
+                readonly property string preview: Wallpaper.previews === null
+                    ? tile.modelData : (Wallpaper.previews[tile.modelData] || "")
+                source: preview ? Wallpaper.fileUrl(preview) : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                cache: false
+                cache: true
                 sourceSize.width: Math.round(root.cellW * 2)
                 sourceSize.height: Math.round(root.cellH * 2)
             }
@@ -119,7 +136,7 @@ ColumnLayout {
             }
 
             TapHandler {
-                onTapped: root.selection = tile.modelData
+                onTapped: root.chooseWallpaper(tile.modelData)
             }
             HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
         }
@@ -147,6 +164,7 @@ ColumnLayout {
     }
 
     PalettePicker {
+        id: picker
         Layout.fillWidth: true
         imagePath: Wallpaper.files.includes(root.selection) ? root.selection : ""
     }
@@ -184,7 +202,7 @@ ColumnLayout {
             label: "random"
             onClicked: {
                 const choices = Wallpaper.files.filter(path => path !== root.selection)
-                root.selection = choices[Math.floor(Math.random() * choices.length)] || Wallpaper.files[0] || ""
+                root.chooseWallpaper(choices[Math.floor(Math.random() * choices.length)] || Wallpaper.files[0])
             }
         }
         SmallButton {

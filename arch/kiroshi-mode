@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+case ${1:-status} in
+    on) qs -c kiroshi kill 2>/dev/null || true; exec qs -n -d -c kiroshi ;;
+    off) exec qs -c kiroshi kill ;;
+    status) exec qs -c kiroshi list ;;
+    toggle) if qs -c kiroshi ipc show >/dev/null 2>&1; then exec qs -c kiroshi kill; else exec qs -n -d -c kiroshi; fi ;;
+    *) echo "kiroshi-mode on|off|toggle|status" >&2; exit 2 ;;
+esac

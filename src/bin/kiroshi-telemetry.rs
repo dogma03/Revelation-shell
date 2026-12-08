@@ -46,23 +46,67 @@ fn memory_percent(info: &str) -> Option<u64> {
     (100 * total.saturating_sub(field("MemAvailable:")?)).checked_div(total)
 }
 
-fn battery(supplies: &Path) -> Option<(u8, bool)> {
-    let mut batteries: Vec<_> = fs::read_dir(supplies)
-        .ok()?
+#[derive(Default)]
+struct Battery {
+    percent: Option<u8>,
+    state: String,
+    watts: Option<f64>,
+    watt_hours: Option<f64>,
+}
+
+fn battery_reading(event: &str) -> Battery {
+    let field = |key: &str| {
+        event.lines().find_map(|line| {
+            let (name, value) = line.strip_prefix("POWER_SUPPLY_")?.split_once('=')?;
+            (name == key).then_some(value)
+        })
+    };
+    let micro = |key| {
+        field(key)?
+            .parse::<i64>()
+            .ok()
+            .map(|n| n as f64 / 1_000_000.0)
+    };
+    let voltage = micro("VOLTAGE_NOW").filter(|v| *v > 0.0);
+    Battery {
+        percent: field("CAPACITY").and_then(|v| v.parse().ok()),
+        state: field("STATUS").unwrap_or("Unknown").to_owned(),
+        watts: micro("POWER_NOW")
+            .or_else(|| Some(micro("CURRENT_NOW")? * voltage?))
+            .map(f64::abs),
+        watt_hours: micro("ENERGY_NOW").or_else(|| Some(micro("CHARGE_NOW")? * voltage?)),
+    }
+}
+
+fn battery(supplies: &Path) -> Battery {
+    let Ok(entries) = fs::read_dir(supplies) else {
+        return Battery::default();
+    };
+    let mut batteries: Vec<_> = entries
         .flatten()
         .filter(|e| e.file_name().as_encoded_bytes().starts_with(b"BAT"))
         .map(|e| e.path())
         .collect();
     batteries.sort();
-    batteries.iter().find_map(|b| {
-        let capacity = fs::read_to_string(b.join("capacity"))
-            .ok()?
-            .trim()
-            .parse()
-            .ok()?;
-        let status = fs::read_to_string(b.join("status")).unwrap_or_default();
-        Some((capacity, matches!(status.trim(), "Charging" | "Full")))
-    })
+    batteries
+        .iter()
+        .find_map(|b| {
+            let mut sample =
+                battery_reading(&fs::read_to_string(b.join("uevent")).unwrap_or_default());
+            if sample.percent.is_none() {
+                sample.percent = fs::read_to_string(b.join("capacity"))
+                    .ok()?
+                    .trim()
+                    .parse()
+                    .ok();
+                sample.state = fs::read_to_string(b.join("status"))
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned();
+            }
+            sample.percent.map(|_| sample)
+        })
+        .unwrap_or_default()
 }
 
 // Kernel protocol counters use different units: TCP segments, UDP datagrams and ICMP messages.
@@ -132,14 +176,19 @@ fn main() -> io::Result<()> {
         let mem = memory_percent(&fs::read_to_string("/proc/meminfo")?).unwrap_or(0);
         let uptime = fs::read_to_string("/proc/uptime")?;
         let uptime = uptime.split('.').next().unwrap_or("0");
-        let (bat, charging) = battery(Path::new("/sys/class/power_supply"))
-            .map(|(level, charging)| (i16::from(level), charging))
-            .unwrap_or((-1, false));
+        let battery = battery(Path::new("/sys/class/power_supply"));
+        let bat = battery.percent.map(i16::from).unwrap_or(-1);
+        let charging = matches!(battery.state.as_str(), "Charging" | "Full");
+        let discharging = battery.state == "Discharging";
         let [tcp, udp, icmp] = outgoing_rates(&mut previous_network);
         writeln!(
             output,
-            "telemetry {cpu} {mem} {bat} {} {uptime} {tcp:.2} {udp:.2} {icmp:.2}",
-            u8::from(charging)
+            "telemetry {cpu} {mem} {bat} {} {uptime} {tcp:.2} {udp:.2} {icmp:.2} {} {:.4} {:.4} {}",
+            u8::from(charging),
+            u8::from(discharging),
+            battery.watts.unwrap_or(-1.0),
+            battery.watt_hours.unwrap_or(-1.0),
+            battery.state.replace(' ', "_")
         )?;
         if extra {
             writeln!(output, "widgets {}", widgets.sample())?;
@@ -168,6 +217,18 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn battery_units() {
+        let current = battery_reading("POWER_SUPPLY_CURRENT_NOW=-500000\nPOWER_SUPPLY_VOLTAGE_NOW=16000000\nPOWER_SUPPLY_CHARGE_NOW=2000000");
+        assert_eq!(current.watts, Some(8.0));
+        assert_eq!(current.watt_hours, Some(32.0));
+        let direct =
+            battery_reading("POWER_SUPPLY_POWER_NOW=8500000\nPOWER_SUPPLY_ENERGY_NOW=12000000");
+        assert_eq!(direct.watts, Some(8.5));
+        assert_eq!(direct.watt_hours, Some(12.0));
+        assert_eq!(battery_reading("").watts, None);
+    }
+
     #[test]
     fn protocol_counters_follow_column_names() {
         let sample = "Tcp: InSegs OutSegs\nTcp: 19 31\nUdp: OutDatagrams InDatagrams\nUdp: 17 2\nIcmp: OutErrors OutMsgs\nIcmp: 0 3\n";

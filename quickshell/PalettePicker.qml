@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -33,6 +32,17 @@ ColumnLayout {
         Glacier: "От стального синего до ледяной бирюзы",
         Amber: "От медного до светлого янтаря"
     })
+    function applyWallpaper(path) {
+        Wallpaper.setWallpaper(path, preset, filterEditor.effect, filterEditor.strength)
+    }
+    function choosePreset(value) {
+        preset = value
+        if ((!imagePath && fixedMode) ||
+                (imagePath === Wallpaper.current && imagePath && !Wallpaper.changingWallpaper))
+            Wallpaper.setPalette(value)
+        else if (imagePath)
+            applyWallpaper(imagePath)
+    }
     function load() {
         if (!lookupKey || worker.running) return
         error = ""
@@ -59,7 +69,7 @@ ColumnLayout {
             else if (code !== 0) picker.error = "Не удалось извлечь цвета из картинки"
         }
     }
-    WallpaperFilter { id: filterEditor; Layout.fillWidth: true; visible: !picker.fixedMode; imagePath: visible ? picker.imagePath : "" }
+    WallpaperFilter { id: filterEditor; Layout.fillWidth: true; visible: !picker.fixedMode; imagePath: visible ? picker.imagePath : ""; onEdited: if (picker.imagePath) picker.applyWallpaper(picker.imagePath) }
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
@@ -70,7 +80,7 @@ ColumnLayout {
             currentIndex: picker.fixedMode ? 1 : 0
             onActivated: index => {
                 if (index !== (picker.fixedMode ? 1 : 0))
-                    picker.preset = index === 1 ? "Arasaka" : "Auto"
+                    picker.choosePreset(index === 1 ? "Arasaka" : "Auto")
             }
         }
         WallpaperComboBox {
@@ -78,7 +88,7 @@ ColumnLayout {
             Accessible.name: "Палитра"
             model: Object.keys(picker.fixedMode ? picker.cyberpunk : picker.descriptions)
             currentIndex: model.indexOf(picker.preset)
-            onActivated: index => picker.preset = model[index]
+            onActivated: index => picker.choosePreset(model[index])
         }
         Text {
             Layout.fillWidth: true
@@ -86,34 +96,6 @@ ColumnLayout {
             elide: Text.ElideRight
             font.family: Theme.mono
             color: picker.error ? Theme.warn : Theme.muted
-        }
-        Controls.Button {
-            id: applyButton
-            horizontalPadding: 9
-            verticalPadding: 0
-            hoverEnabled: true
-            background: Rectangle {
-                implicitHeight: 22
-                radius: Theme.radius
-                color: applyButton.enabled && applyButton.hovered ? Theme.line : "transparent"
-                border.color: applyButton.visualFocus ? Theme.accent : Theme.line
-            }
-            contentItem: Text {
-                font.family: Theme.mono
-                font.pixelSize: Theme.fontSize - 1
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                text: applyButton.text
-                horizontalAlignment: Text.AlignHCenter
-                color: !applyButton.enabled ? Theme.dim : applyButton.hovered ? Theme.fg : Theme.muted
-            }
-            text: picker.fixedMode ? "Только палитру" : "Применить"
-            enabled: !!picker.scheme && (picker.fixedMode || filterEditor.ready)
-            onClicked: {
-                if (picker.fixedMode) Wallpaper.setPalette(picker.preset)
-                else Wallpaper.setWallpaper(picker.imagePath, picker.preset, filterEditor.effect, filterEditor.strength)
-            }
         }
     }
     RowLayout {

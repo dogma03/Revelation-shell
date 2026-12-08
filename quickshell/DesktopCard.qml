@@ -86,7 +86,29 @@ Rectangle {
             }
         }
     }
-    Component { id: ram; Label { color: card.ink; text: "▰".repeat(Math.round(card.stats.mem/5)) + "▱".repeat(20-Math.round(card.stats.mem/5)) } }
+    Component {
+        id: ram
+        Item {
+            id: meter
+            width: card.width - 2 * body.x
+            height: 14
+            readonly property int segments: 20
+            readonly property int filled: Math.round(card.stats.mem * segments / 100)
+            Repeater {
+                model: meter.segments
+                Rectangle {
+                    required property int index
+                    x: Math.round(index * meter.width / meter.segments)
+                    width: Math.max(0, Math.round((index + 1) * meter.width / meter.segments) - x - 2)
+                    height: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: index < meter.filled ? card.ink : "transparent"
+                    border.color: card.ink
+                    border.width: 1
+                }
+            }
+        }
+    }
     Component { id: packets; Row {
         Repeater {
             model: ["TCP","UDP₄","ICMP₄"]

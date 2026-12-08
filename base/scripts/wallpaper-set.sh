@@ -44,8 +44,15 @@ desktop="${XDG_CURRENT_DESKTOP:-}"
 mango=false
 if [[ -n ${MANGO_INSTANCE_SIGNATURE:-} || :${desktop,,}: == *:mango:* ]]; then mango=true; fi
 if "$mango"; then
-    # pywal16 uses the Wayland wallpaper setter and exports the user's templates.
-    wal -q -i "$display" --theme "$work/theme.json"
+    if command -v swaybg >/dev/null && ! command -v swww >/dev/null && ! command -v awww >/dev/null; then
+        cache="${PYWAL_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/wal}"
+        previous=""
+        if [[ -s "$cache/wal" ]]; then previous=$(cat "$cache/wal"); fi
+        python3 "$(dirname "$helper")/scripts/swaybg-handoff.py" "$display" "$previous"
+        wal -q -n -i "$display" --theme "$work/theme.json"
+    else
+        wal -q -i "$display" --theme "$work/theme.json"
+    fi
 else
 
     # демон обоев
@@ -75,6 +82,7 @@ else
     wal -q -n -i "$display" --theme "$work/theme.json"
 fi
 
+python3 "$(dirname "$0")/mango-borders.py" "$work/theme.json" "$preset" || echo "Kiroshi: не удалось обновить рамку MangoWM" >&2
 printf '%s\n' "$preset" > "$work/preset"
 mv -f -- "$work/preset" "$STATE_DIR/wallpaper-preset"
 printf '%s %s %s\n' "$effect" "$strength" "$slot" > "$work/filter"
@@ -83,6 +91,3 @@ tmp="$work/wallpaper"
 printf '%s\n' "$wall" > "$tmp"
 mv -f -- "$tmp" "$STATE_DIR/wallpaper"
 printf '%s\n' "$wall"
-if "$mango"; then
-    mmsg dispatch reload_config >&2 || echo "Kiroshi: не удалось перечитать цвета Mango" >&2
-fi

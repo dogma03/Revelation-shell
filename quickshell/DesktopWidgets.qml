@@ -3,46 +3,52 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 
-Scope {
+PanelWindow {
     id: desktop
     required property var modelData
-    Variants {
-        model: [1,2,3,4]
-        PanelWindow {
-            id: corner
-            required property int modelData
-            readonly property var items: WidgetPrefs.catalog.filter(item=>WidgetPrefs.position(item)===modelData)
-            screen: desktop.modelData
-            visible: items.length > 0
-            anchors {
-                left: corner.modelData===1 || corner.modelData===3
-                right: corner.modelData===2 || corner.modelData===4
-                top: corner.modelData<=2
-                bottom: corner.modelData>2
-            }
-            margins { left: 16; right: 16; top: 44; bottom: 16 }
-            implicitWidth: cards.implicitWidth
-            implicitHeight: cards.implicitHeight
-            exclusiveZone: 0
-            color: "transparent"
-            mask: Region {}
-            WlrLayershell.layer: WlrLayer.Bottom
-            WlrLayershell.namespace: "kiroshi-desktop-widgets"
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-            Grid {
-                id: cards
-                columns: Math.min(corner.items.length || 1, Math.max(1, Math.ceil(corner.items.length / Math.max(1,Math.floor((desktop.modelData.height-80)/155)))))
-                spacing: 6
-                Repeater {
-                    model: corner.items
-                    DesktopCard {
-                        required property var modelData
-                        kind: modelData[0]
-                        caption: modelData[1]
-                        output: desktop.modelData.name
-                    }
-                }
+    screen: modelData
+
+    readonly property var corners: [1, 2, 3, 4].map(
+        position => WidgetPrefs.ultraSaving ? [] : WidgetPrefs.catalog.filter(entry => WidgetPrefs.position(entry) === position))
+    readonly property bool usesLeft: corners[0].length > 0 || corners[2].length > 0
+    readonly property bool usesRight: corners[1].length > 0 || corners[3].length > 0
+    readonly property bool usesTop: corners[0].length > 0 || corners[1].length > 0
+    readonly property bool usesBottom: corners[2].length > 0 || corners[3].length > 0
+
+    visible: usesLeft || usesRight
+    anchors { left: desktop.usesLeft; right: desktop.usesRight; top: desktop.usesTop; bottom: desktop.usesBottom }
+    margins { left: 16; right: 16; top: 44; bottom: 16 }
+    implicitWidth: Math.max(1, topLeft.implicitWidth, topRight.implicitWidth,
+                            bottomLeft.implicitWidth, bottomRight.implicitWidth)
+    implicitHeight: Math.max(1, topLeft.implicitHeight, topRight.implicitHeight,
+                             bottomLeft.implicitHeight, bottomRight.implicitHeight)
+    exclusiveZone: 0
+    color: "transparent"
+    mask: Region {}
+    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.namespace: "kiroshi-desktop-widgets"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    component CornerGrid: Grid {
+        id: grid
+        required property var items
+        required property var outputScreen
+        readonly property int rowsAvailable: Math.max(1, Math.floor((outputScreen.height - 80) / 155))
+        columns: Math.max(1, Math.ceil(items.length / rowsAvailable))
+        spacing: 6
+        Repeater {
+            model: grid.items
+            DesktopCard {
+                required property var modelData
+                kind: modelData[0]
+                caption: modelData[1]
+                output: grid.outputScreen.name
             }
         }
     }
+
+    CornerGrid { id: topLeft; anchors.top: parent.top; anchors.left: parent.left; items: desktop.corners[0]; outputScreen: desktop.modelData }
+    CornerGrid { id: topRight; anchors.top: parent.top; anchors.right: parent.right; items: desktop.corners[1]; outputScreen: desktop.modelData }
+    CornerGrid { id: bottomLeft; anchors.bottom: parent.bottom; anchors.left: parent.left; items: desktop.corners[2]; outputScreen: desktop.modelData }
+    CornerGrid { id: bottomRight; anchors.bottom: parent.bottom; anchors.right: parent.right; items: desktop.corners[3]; outputScreen: desktop.modelData }
 }

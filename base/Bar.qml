@@ -301,6 +301,7 @@ PanelWindow {
             Layout.alignment: Qt.AlignVCenter
             tag: "bat"
             val: Sys.telemetry.bat + "%" + (Sys.telemetry.charging ? "⚡" : "")
+            onClicked: Ui.toggleBattery(bar.screen)
             valColor: Sys.telemetry.bat < 15 && !Sys.telemetry.charging ? Theme.alert
                     : Sys.telemetry.bat < 35 && !Sys.telemetry.charging ? Theme.warn
                     : Theme.fg

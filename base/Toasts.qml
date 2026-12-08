@@ -62,6 +62,12 @@ Variants {
                 border.width: 1
                 border.color: toastHover.hovered ? Theme.muted : Theme.line
 
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Notif.openSender(toast.n)
+                }
+
                 // цветная кромка по важности
                 Rectangle {
                     anchors.left: parent.left
@@ -117,7 +123,11 @@ Variants {
                             font.family: Theme.mono
                             font.pixelSize: Theme.fontSize + 2
 
-                            TapHandler { onTapped: Notif.dismiss(toast.n) }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Notif.dismiss(toast.n)
+                            }
                             HoverHandler { id: closeHover; cursorShape: Qt.PointingHandCursor }
                         }
                     }
@@ -134,8 +144,6 @@ Variants {
                         font.family: Theme.mono
                         font.pixelSize: Theme.fontSize + 3
                         font.bold: true
-
-                        TapHandler { onTapped: Notif.dismiss(toast.n) }
                     }
 
                     Text {
@@ -150,8 +158,6 @@ Variants {
                         font.family: Theme.mono
                         font.pixelSize: Theme.fontSize + 1
                         lineHeight: 1.15
-
-                        TapHandler { onTapped: Notif.dismiss(toast.n) }
                     }
 
                     RowLayout {
@@ -182,8 +188,10 @@ Variants {
                                     font.pixelSize: Theme.fontSize
                                 }
 
-                                TapHandler {
-                                    onTapped: Notif.invoke(toast.n, actionBtn.modelData)
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Notif.invoke(toast.n, actionBtn.modelData)
                                 }
                                 HoverHandler { id: actionHover; cursorShape: Qt.PointingHandCursor }
                             }

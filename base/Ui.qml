@@ -13,6 +13,7 @@ QtObject {
     property bool launcherOpen: false
     property bool sysOpen: false
     property bool calendarOpen: false
+    property bool batteryOpen: false
     property bool powerOpen: false
     property var wallpaperOrigin: null
     property bool wallpaperOpen: false
@@ -38,6 +39,7 @@ QtObject {
         sysOpen = false
         calendarOpen = false
         powerOpen = false
+        batteryOpen = false
         wallpaperOpen = false
         notifyOpen = false
         wifiOpen = false
@@ -84,6 +86,15 @@ QtObject {
         closeAll()
         audioScreen = origin
         audioOpen = open
+    }
+
+    function toggleBattery(origin) {
+        const open = !batteryOpen || origin !== panelOrigin
+        closeAll()
+        if (open) {
+            panelOrigin = origin
+            batteryOpen = true
+        }
     }
 
     function togglePower(origin) {

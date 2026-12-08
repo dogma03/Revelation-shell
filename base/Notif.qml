@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
 import Quickshell.Io
 import Quickshell.Services.Notifications
 
@@ -15,10 +16,31 @@ QtObject {
     property var toasts: []        // живые Notification: { n }
     property var hoveredToasts: [] // уведомления, на которые наведён курсор на любом экране
 
-    readonly property Timer trimHistory: Timer {
-        interval: 1500
+    readonly property int historyLifetimeMs: 15 * 60 * 1000
+    readonly property Timer historyExpiry: Timer {
+        onTriggered: root.updateHistoryExpiry()
+    }
+    onHistoryChanged: updateHistoryExpiry()
+
+    function updateHistoryExpiry() {
+        if (!history.length) {
+            historyExpiry.stop()
+            return
+        }
+        const cutoff = Date.now() - historyLifetimeMs
+        const oldest = Math.min(...history.map(entry => entry.time))
+        if (oldest <= cutoff) {
+            history = history.filter(entry => entry.time > cutoff)
+            return
+        }
+        historyExpiry.interval = Math.min(oldest - cutoff, historyLifetimeMs)
+        historyExpiry.restart()
+    }
+
+    readonly property Timer overflowTimer: Timer {
+        interval: 60 * 1000
         repeat: true
-        running: root.history.length >= 15
+        running: root.history.length > 15
         onTriggered: root.history = root.history.slice(0, -1)
     }
 
@@ -53,9 +75,13 @@ QtObject {
             .replace(/^telegramdesktop$/, "telegram")
     }
 
-    function muteKeys(id, title) {
-        const entry = (id && DesktopEntries.heuristicLookup(id))
+    function desktopEntryFor(id, title) {
+        return (id && DesktopEntries.heuristicLookup(id))
                    || (title && DesktopEntries.heuristicLookup(title))
+    }
+
+    function muteKeys(id, title) {
+        const entry = desktopEntryFor(id, title)
         const tokens = [id, title, entry?.id, entry?.name].map(appToken).filter(Boolean)
         return [...new Set(tokens)].map(token => "tray:" + token)
     }
@@ -169,6 +195,31 @@ QtObject {
 
     function hasActions(n) {
         return n && n.actions && n.actions.length > 0
+    }
+
+    function openSender(n) {
+        if (!n || !n.tracked)
+            return
+        const action = n.actions.find(a => a.identifier === "default")
+        if (action) {
+            invoke(n, action)
+            return
+        }
+
+        const entry = desktopEntryFor(n.desktopEntry, n.appName)
+        const sender = appToken(entry?.id || n.desktopEntry || n.appName)
+        if (!sender)
+            return
+        const window = ToplevelManager.toplevels.values.find(w => appToken(w.appId) === sender)
+        if (window)
+            window.activate()
+        else if (entry)
+            entry.execute()
+        else
+            return
+
+        if (!n.resident)
+            dismiss(n)
     }
 
     function invoke(n, action) {

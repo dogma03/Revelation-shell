@@ -5,14 +5,15 @@ patch_file := $(abspath quickshell/calculator.patch)
 fix-popup-media:
 	@if grep -Fq 'Ui.toggleSys(bar.screen)' "$(config_dir)/Bar.qml" && \
 	    grep -Fq 'function toggleSys(origin)' "$(config_dir)/Ui.qml" && \
-	    grep -Fq 'visible: anyOpen && panelOutput.ready' "$(config_dir)/Panels.qml"; then exit 0; fi; \
+	    grep -Eq 'visible: anyOpen && panelOutput.ready|sourceComponent: motion.shownPanel' "$(config_dir)/Panels.qml"; then exit 0; fi; \
 	  patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/popup-media-fix.patch >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/popup-media-fix.patch && \
 	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/popup-media-fix.patch; }
 
 .PHONY: fix-mem-focus fix-notification-monitors fix-panel-layout fix-panel-visible fix-ui
 fix-mem-focus:
-	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/mem-no-focus.patch >/dev/null 2>&1 || \
+	@grep -Fq 'sourceComponent: motion.shownPanel' "$(config_dir)/Panels.qml" && exit 0; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/mem-no-focus.patch >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/mem-no-focus.patch && \
 	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/mem-no-focus.patch; }
 
@@ -22,12 +23,14 @@ fix-notification-monitors:
 	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/notification-monitors.patch; }
 
 fix-panel-layout:
-	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/panels-height-fix.patch >/dev/null 2>&1 || \
+	@grep -Fq 'sourceComponent: motion.shownPanel' "$(config_dir)/Panels.qml" && exit 0; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/panels-height-fix.patch >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/panels-height-fix.patch && \
 	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/panels-height-fix.patch; }
 
 fix-panel-visible:
-	@patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/panels-visible-fix.patch >/dev/null 2>&1 || \
+	@grep -Fq 'sourceComponent: motion.shownPanel' "$(config_dir)/Panels.qml" && exit 0; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < quickshell/panels-visible-fix.patch >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/panels-visible-fix.patch && \
 	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/panels-visible-fix.patch; }
 
@@ -247,6 +250,7 @@ install-palettes:
 	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
 	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+	install -m755 base/scripts/wallpaper-set.sh base/scripts/swaybg-handoff.py base/scripts/mango-borders.py "$(config_dir)/scripts/"
 
 .PHONY: install-notification-rules
 install update-shell: install-notification-rules
@@ -291,6 +295,11 @@ ifeq ($(tray_close_binary),target/release/kiroshi-tray-close)
 endif
 	install -m755 "$(tray_close_binary)" "$(config_dir)/kiroshi-tray-close"
 
+.PHONY: install-network-services
+install update-shell install-desktop-widgets: install-network-services
+install-network-services:
+	install -m644 base/Net.qml base/Bt.qml "$(config_dir)/"
+
 .PHONY: install-desktop-widgets
 install: install-desktop-widgets
 clip_binary ?= target/release/kiroshi-clip-entry
@@ -304,6 +313,10 @@ endif
 	@grep -Fq '(?:clip|клип)' "$(config_dir)/Launcher.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/clip-command.patch
 
 install-desktop-widgets: install-telemetry install-tray-close install-clipboard
+	install -m644 quickshell/PanelEntrance.qml quickshell/AppMixer.qml quickshell/AudioPanel.qml quickshell/MediaPanel.qml "$(config_dir)/"
+	@sed -i '/^[[:space:]]*transform: PanelEntrance { openedPanel: root.requestedScreen; offset: -6 }$$/d' "$(config_dir)/Launcher.qml"
+	@grep -Fq 'transform: PanelEntrance' "$(config_dir)/Panels.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/entrance-panels.patch
+	@grep -Fq 'sourceComponent: motion.shownPanel' "$(config_dir)/Panels.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/panel-close.patch
 	install -m644 quickshell/NotificationRules.qml quickshell/TrayAction.qml control/WidgetPrefs.qml quickshell/DesktopWidgets.qml quickshell/DesktopCard.qml quickshell/WidgetFeeds.qml quickshell/WidgetArt.js quickshell/widget-spectrum.conf "$(config_dir)/"
 	@if ! grep -q 'delegate: DesktopWidgets {}' "$(config_dir)/shell.qml" || ! grep -q 'property var cpuHistory:' "$(config_dir)/Telemetry.qml"; then \
 	  p=quickshell/desktop-widgets.patch; \
@@ -319,6 +332,9 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	@p=quickshell/power-cadence.patch; \
 	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+	@grep -Fq 'function checkBatteryAlert(' "$(config_dir)/Telemetry.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/battery-alerts.patch
+	install -m644 quickshell/BatteryContent.qml "$(config_dir)/"
+	@grep -Fq 'function toggleBattery(' "$(config_dir)/Ui.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/battery-panel.patch
 	@if grep -Fq 'property real musicIntensity:' "$(config_dir)/Theme.qml"; then \
 	  patch --forward --batch -p1 -d "$(config_dir)" < quickshell/static-theme.patch; \
 	elif grep -Fq 'property color baseAccent:' "$(config_dir)/Theme.qml"; then \
@@ -329,9 +345,11 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	@grep -Fq 'id: trayContext' "$(config_dir)/Bar.qml" && exit 0; p=quickshell/tray-close.patch; \
 	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
-	@set -e; for name in raise-toasts trim-history; do \
+	@set -e; for name in raise-toasts trim-history history-expiry; do \
+	  if test "$$name" != raise-toasts && grep -Fq "readonly property Timer historyExpiry:" "$(config_dir)/Notif.qml"; then continue; fi; \
 	  p=quickshell/$$name.patch; \
 	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; done
+	@grep -Fq 'readonly property Timer overflowTimer:' "$(config_dir)/Notif.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/history-overflow.patch
 	@set -e; if ! grep -Fq 'id: closeProcessItem' "$(config_dir)/Bar.qml"; then \
 	  if ! grep -Fq 'popupType: C.Popup.Window' "$(config_dir)/Bar.qml"; then \
 	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-popup.patch; fi; \
@@ -340,9 +358,28 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	@grep -Fq 'trayContext.visible = true' "$(config_dir)/Bar.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-window.patch
 
 	@grep -Fq 'id: muteItem' "$(config_dir)/Bar.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-mute.patch
+	@p=quickshell/notification-open-sender.patch; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
+
 
 	@if grep -Fq "component TrayAction:" "$(config_dir)/Bar.qml"; then patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-action-file.patch; fi
+	@grep -Fq 'pragma DefaultEnv QT_QUICK_BACKEND' "$(config_dir)/shell.qml" || sed -i '1i//@ pragma DefaultEnv QT_QUICK_BACKEND = software' "$(config_dir)/shell.qml"
+ifeq ($(wall_list_binary),)
+	cargo build --offline --release --bin kiroshi-wallpaper-list
+endif
+	install -m755 "$(if $(wall_list_binary),$(wall_list_binary),target/release/kiroshi-wallpaper-list)" "$(config_dir)/"
+	@grep -Fq 'property var previews:' "$(config_dir)/Wallpaper.qml" || patch --batch --forward -p1 -d "$(config_dir)" < quickshell/cached-thumbnails.patch
+
+	install -m644 quickshell/WallpaperFilter.qml quickshell/PalettePicker.qml "$(config_dir)/"
+	@grep -Fq 'function chooseWallpaper(' "$(config_dir)/WallpaperContent.qml" || patch --batch --forward -p1 -d "$(config_dir)" < quickshell/instant-selection.patch
+	@grep -Fq -- '--cached-thumbnails' "$(config_dir)/Wallpaper.qml" || patch --batch --forward -p1 -d "$(config_dir)" < quickshell/visible-thumbnails.patch
 
 .PHONY: control-bundle
 control-bundle:
 	python3 -B control/bundle.py
+
+.PHONY: install-mango-logout
+install-desktop-widgets: install-mango-logout
+install-mango-logout:
+	@grep -Fq '"mmsg", "dispatch", "quit"' "$(config_dir)/PowerContent.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/mango-logout.patch

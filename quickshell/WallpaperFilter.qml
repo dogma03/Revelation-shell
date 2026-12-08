@@ -6,6 +6,7 @@ import Quickshell.Io
 
 RowLayout {
     id: editor
+    signal edited()
     required property string imagePath
     property string effect: Wallpaper.filterSettings[0]
     property int strength: Number(Wallpaper.filterSettings[1])
@@ -53,6 +54,7 @@ RowLayout {
             anchors.margins: 1
             source: editor.original && editor.imagePath ? Wallpaper.fileUrl(editor.imagePath)
                   : editor.ready ? editor.rendered : ""
+            asynchronous: true
             sourceSize.width: 310
             fillMode: Image.PreserveAspectFit
             cache: false
@@ -72,7 +74,7 @@ RowLayout {
             Accessible.name: "Фильтр обоев"
             model: editor.options.map(option => option[1])
             currentIndex: editor.options.findIndex(option => option[0] === editor.effect)
-            onActivated: index => editor.effect = editor.options[index][0]
+            onActivated: index => { editor.effect = editor.options[index][0]; editor.edited() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -83,7 +85,11 @@ RowLayout {
                 Layout.fillWidth: true
                 from: 0; to: 100; stepSize: 1
                 value: editor.strength
-                onMoved: editor.strength = Math.round(value)
+                onMoved: {
+                    editor.strength = Math.round(value)
+                    if (!pressed) editor.edited()
+                }
+                onPressedChanged: if (!pressed) editor.edited()
                 background: Rectangle {
                     x: amount.leftPadding; y: (amount.height - height) / 2
                     width: amount.availableWidth; height: 3; color: Theme.line

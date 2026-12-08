@@ -9,7 +9,7 @@ PanelWindow {
 
     readonly property bool anyOpen: Ui.sysOpen || Ui.calendarOpen || Ui.powerOpen
                                    || Ui.wallpaperOpen || Ui.notifyOpen
-                                   || Ui.wifiOpen || Ui.btOpen
+                                   || Ui.wifiOpen || Ui.btOpen || Ui.batteryOpen
 
     ActiveOutput {
         id: panelOutput
@@ -18,9 +18,12 @@ PanelWindow {
     readonly property var panelScreen: Ui.wallpaperOpen
         ? (Ui.wallpaperOrigin || panelOutput.target)
         : (Ui.panelOrigin || panelOutput.target)
-    visible: anyOpen && panelOutput.ready
-    screen: panelScreen
-    focusable: !Ui.sysOpen
+    readonly property bool interactivePanel: anyOpen && panelOutput.ready && !!panelScreen
+    visible: !!motion.shownPanel && !!motion.shownScreen
+    screen: motion.shownScreen
+    mask: interactivePanel ? null : emptyInput
+    Region { id: emptyInput }
+    focusable: interactivePanel && !Ui.sysOpen
     color: "transparent"
     exclusiveZone: 0
 
@@ -31,7 +34,7 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "kiroshi-panels"
-    WlrLayershell.keyboardFocus: anyOpen && !Ui.sysOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: interactivePanel && !Ui.sysOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     Item {
         anchors.fill: parent
@@ -52,6 +55,18 @@ PanelWindow {
 
         Rectangle {
             id: card
+            transform: PanelEntrance {
+                id: motion
+                requestedScreen: root.interactivePanel ? root.panelScreen : null
+                requestedPanel: Ui.sysOpen ? sysComponent
+                              : Ui.wallpaperOpen ? wallpaperComponent
+                              : Ui.notifyOpen ? notifyComponent
+                              : Ui.wifiOpen ? wifiComponent
+                              : Ui.batteryOpen ? batteryComponent
+                              : Ui.btOpen ? btComponent
+                              : Ui.calendarOpen ? calendarComponent
+                              : Ui.powerOpen ? powerComponent : null
+            }
 
             anchors.top: Theme.barPosition === "top" ? parent.top : undefined
             anchors.bottom: Theme.barPosition === "bottom" ? parent.bottom : undefined
@@ -60,13 +75,10 @@ PanelWindow {
             anchors.bottomMargin: 6
             anchors.rightMargin: 12
 
-            width: Ui.sysOpen ? 440
-                 : Ui.wallpaperOpen ? 620
-                 : Ui.notifyOpen ? Theme.panelWidth
-                 : Ui.wifiOpen ? Theme.panelWidth
-                 : Ui.btOpen ? Theme.panelWidth
-                 : Ui.calendarOpen ? 320
-                 : 240
+            width: motion.shownPanel === sysComponent ? 440
+                 : motion.shownPanel === wallpaperComponent ? 620
+                 : motion.shownPanel === calendarComponent ? 320
+                 : motion.shownPanel === powerComponent ? 240 : Theme.panelWidth
             height: loader.height + 28
 
             color: Theme.surface
@@ -94,13 +106,7 @@ PanelWindow {
                 anchors.rightMargin: 14
                 anchors.topMargin: 14
                 height: item ? item.implicitHeight : 0
-                sourceComponent: Ui.sysOpen ? sysComponent
-                               : Ui.wallpaperOpen ? wallpaperComponent
-                               : Ui.notifyOpen ? notifyComponent
-                               : Ui.wifiOpen ? wifiComponent
-                               : Ui.btOpen ? btComponent
-                               : Ui.calendarOpen ? calendarComponent
-                               : powerComponent
+                sourceComponent: motion.shownPanel
             }
         }
     }
@@ -111,5 +117,6 @@ PanelWindow {
     Component { id: wifiComponent; WifiContent {} }
     Component { id: btComponent; BtContent {} }
     Component { id: calendarComponent; CalendarContent {} }
+    Component { id: batteryComponent; BatteryContent {} }
     Component { id: powerComponent; PowerContent {} }
 }

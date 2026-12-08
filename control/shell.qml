@@ -66,6 +66,27 @@ ShellRoot {
                 probe.running = true
             }
         }
+        function selectPower(mode) {
+            powerError = ""
+            const limit = mode === "ultra" && firmware.boostEnabled === true
+            if (limit || (mode !== "ultra" && firmware.boostManaged)) {
+                boostWriter.mode = mode
+                boostWriter.exec([Quickshell.env("KIROSHI_CONTROL_BIN"), "power-boost",
+                                  limit ? "off" : "restore"])
+            } else {
+                WidgetPrefs.save("powerMode", mode)
+            }
+        }
+        Process {
+            id: boostWriter
+            property string mode: ""
+            stderr: SplitParser { onRead: line => win.powerError = line }
+            onExited: code => {
+                if (code === 0) WidgetPrefs.save("powerMode", mode)
+                else if (!win.powerError) win.powerError = "Не удалось изменить CPU Boost"
+                probe.running = true
+            }
+        }
         Process {
             id: chargeWriter
             stderr: SplitParser { onRead: line => win.powerError = line }
@@ -369,6 +390,7 @@ ShellRoot {
                         spacing: 12
                         Repeater {
                             model: [
+                                ["ultra","Макс. экономия","Отключает CPU Boost при поддержке драйвером и убирает виджеты рабочего стола. Метрики раз в минуту, в открытой панели — раз в 5 с."],
                                 ["eco","Экономия","Метрики раз в 30 с, в открытой панели — раз в 3 с. Музыкальный спектр отключён, заставка блокировки статична."],
                                 ["balanced","Баланс","Обычный ритм оболочки: по умолчанию 8 с на рабочем столе и 1 с в открытой панели. Спектр и анимации включены."],
                                 ["performance","Производительность","Более частое обновление графиков: раз в 2 с на рабочем столе и раз в 1 с в панели."]
@@ -381,13 +403,20 @@ ShellRoot {
                                     Layout.preferredWidth: 162
                                     text: powerRow.modelData[1]
                                     marked: WidgetPrefs.powerMode === powerRow.modelData[0]
-                                    enabled: !switchPower.running
-                                    onClicked: { win.powerError = ""; WidgetPrefs.save("powerMode", powerRow.modelData[0]) }
+                                    enabled: !switchPower.running && !boostWriter.running && !probe.running
+                                    onClicked: win.selectPower(powerRow.modelData[0])
                                 }
                                 Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: powerRow.modelData[2]; color: win.muted }
                             }
                         }
                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#34443b" }
+                        Label {
+                            Layout.fillWidth: true; wrapMode: Text.Wrap
+                            visible: WidgetPrefs.ultraSaving || !!win.firmware.boostManaged
+                            text: win.firmware.boostEnabled === false ? "CPU Boost отключён."
+                                : win.firmware.boostEnabled === true ? "CPU Boost включён. Выбери «Макс. экономия», чтобы отключить его."
+                                : "Драйвер не предоставляет общий переключатель CPU Boost."
+                        }
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.Wrap
                             text: win.firmware.active ? "Текущий профиль ноутбука: " + win.firmware.active
@@ -402,7 +431,7 @@ ShellRoot {
                         Action {
                             visible: !!win.firmwareTarget
                             text: switchPower.running ? "Применяется…" : "Применить к ноутбуку · " + win.firmwareTarget
-                            enabled: !switchPower.running && !probe.running && win.firmware.active !== win.firmwareTarget
+                            enabled: !switchPower.running && !boostWriter.running && !probe.running && win.firmware.active !== win.firmwareTarget
                             onClicked: { win.powerError = ""; switchPower.running = true }
                         }
                         Section { text: "Предел заряда" }

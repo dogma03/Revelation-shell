@@ -9,20 +9,22 @@ flock 9
 work=$(mktemp -d "$state/palette.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 display=""
-if [[ -s "$cache/wal" ]]; then
-    display=$(cat "$cache/wal")
-elif [[ -s "$state/wallpaper" ]]; then
-    display=$(cat "$state/wallpaper")
+source_wall=""
+if [[ -s "$state/wallpaper" ]]; then
+    source_wall=$(cat "$state/wallpaper")
+    display="$source_wall"
     if [[ -s "$state/wallpaper-filter" ]]; then
         read -r effect strength slot < "$state/wallpaper-filter"
         if [[ $effect != none && $strength != 0 ]]; then display="$state/filtered-$slot.png"; fi
     fi
+elif [[ -s "$cache/wal" ]]; then
+    display=$(cat "$cache/wal")
+    source_wall="$display"
 fi
-"$(dirname "$0")/../kiroshi-palette" "$display" "$1" > "$work/theme.json"
-wal -q -n --theme "$work/theme.json"
+"$(dirname "$0")/../kiroshi-palette" "$source_wall" "$1" > "$work/theme.json"
+image_args=()
+if [[ -n $display ]]; then image_args=(-i "$display"); fi
+wal -q -n "${image_args[@]}" --theme "$work/theme.json"
+python3 "$(dirname "$0")/mango-borders.py" "$work/theme.json" "$1" || echo "Kiroshi: не удалось обновить рамку MangoWM" >&2
 printf '%s\n' "$1" > "$work/preset"
 mv -f -- "$work/preset" "$state/wallpaper-preset"
-desktop="${XDG_CURRENT_DESKTOP:-}"
-if [[ -n ${MANGO_INSTANCE_SIGNATURE:-} || :${desktop,,}: == *:mango:* ]]; then
-    mmsg dispatch reload_config >&2 || echo "Kiroshi: не удалось перечитать цвета Mango" >&2
-fi

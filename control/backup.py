@@ -63,7 +63,7 @@ def validate(sections):
                 import re
                 ok = isinstance(value, str) and (value == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", value))
             else:
-                ok = value in ("eco", "balanced", "performance")
+                ok = value in ("ultra", "eco", "balanced", "performance")
             if not ok:
                 raise ValueError("Недопустимое значение в разделе " + group)
 

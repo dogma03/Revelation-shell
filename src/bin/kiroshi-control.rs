@@ -25,8 +25,13 @@ const HELPERS: &[&str] = &[
     "wallpaper-list",
 ];
 const CONFIG_FILES: &[&str] = &[
+    "Ui.qml",
+    "Panels.qml",
+    "PowerContent.qml",
     "Bar.qml",
     "Launcher.qml",
+    "Wallpaper.qml",
+    "WallpaperContent.qml",
     "Telemetry.qml",
     "Theme.qml",
     "SysContent.qml",
@@ -35,8 +40,18 @@ const CONFIG_FILES: &[&str] = &[
     "shell.qml",
 ];
 const WIDGETS: &[&str] = &[
+    "BatteryContent.qml",
+    "PanelEntrance.qml",
+    "MediaPanel.qml",
+    "AppMixer.qml",
+    "AudioPanel.qml",
+    "Net.qml",
+    "Bt.qml",
+    "kiroshi-wallpaper-list",
     "kiroshi-palette",
     "PalettePicker.qml",
+    "WallpaperFilter.qml",
+    "WalPalette.qml",
     "NotificationRules.qml",
     "TrayAction.qml",
     "WidgetPrefs.qml",
@@ -214,8 +229,13 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     if root.join("bin").is_dir() {
         make.arg(format!("clip_binary={}", root.join("bin/kiroshi-clip-entry").display()));
     }
+    if root.join("bin").is_dir() {
+        make.arg(format!("wall_list_binary={}", root.join("bin/kiroshi-wallpaper-list").display()));
+    }
     run(&mut make)?;
     copy(&helpers(root)?.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
+    copy(&root.join("quickshell/WalPalette.qml"), &stage.join("WalPalette.qml"))?;
+    copy(&root.join("quickshell/WallpaperFilter.qml"), &stage.join("WallpaperFilter.qml"))?;
     copy(&root.join("quickshell/PalettePicker.qml"), &stage.join("PalettePicker.qml"))?;
     let installed_locker = dest.join("kiroshi-lock");
     let staged_locker = stage.join("kiroshi-lock");
@@ -228,6 +248,16 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
             &bin.join("kiroshi-layout"),
             &dest.join("KbLayout.qml"),
         )?;
+    }
+    let scripts = stage.join("scripts");
+    fs::create_dir_all(&scripts)?;
+    let base_scripts = ["swaybg-handoff.py", "mango-borders.py", "wallpaper-set.sh"];
+    for name in base_scripts {
+        copy(&root.join("base/scripts").join(name), &scripts.join(name))?;
+    }
+    copy(&root.join("quickshell/apply-palette.sh"), &scripts.join("apply-palette.sh"))?;
+    for name in base_scripts.into_iter().chain(["apply-palette.sh"]) {
+        publish(&scripts.join(name), &dest.join("scripts").join(name))?;
     }
     for name in WIDGETS.iter().chain(CONFIG_FILES) {
         publish(&stage.join(name), &dest.join(name))?;
@@ -310,6 +340,7 @@ fn main() -> io::Result<()> {
             power::status();
             Ok(())
         }
+        Some("power-boost") => power::boost(&env::args().nth(2).unwrap_or_default()),
         Some("power-set") => power::apply(&env::args().nth(2).unwrap_or_default()),
         Some("install") => install(&root),
         None => {

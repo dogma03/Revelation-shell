@@ -5,12 +5,11 @@ import Quickshell.Networking
 import Quickshell.Io
 
 // Wi-Fi через нативный NetworkManager-бэкенд Quickshell.
-// Список сетей обновляется опросом: ObjectModel надёжнее читать целиком.
 QtObject {
     id: root
 
-    property var wifi: null
-    property var networks: []
+    readonly property var wifi: Networking.devices.values.find(d => d.type === DeviceType.Wifi) ?? null
+    readonly property var visibleNetworks: wifi ? wifi.networks.values : []
     property string pending: ""     // SSID, к которому подключаемся
     property string error: ""
     property bool panelOpen: false
@@ -24,29 +23,13 @@ QtObject {
         : 0
 
     readonly property var connectedNetwork: {
-        for (let i = 0; i < networks.length; i++)
-            if (networks[i].connected)
-                return networks[i]
-        return null
+        return visibleNetworks.find(n => n.connected && n.name !== "") ?? null
     }
 
-    function refresh() {
-        const devs = Networking.devices.values
-        let w = null
-        for (let i = 0; i < devs.length; i++) {
-            if (devs[i].type === DeviceType.Wifi) {
-                w = devs[i]
-                break
-            }
-        }
-        wifi = w
-
-        if (!w) {
-            networks = []
-            return
-        }
-
-        const list = w.networks.values.filter(n => n.name !== "")
+    readonly property var networks: {
+        if (!panelOpen)
+            return []
+        const list = visibleNetworks.filter(n => n.name !== "")
         list.sort((a, b) => {
             if (a.connected !== b.connected)
                 return a.connected ? -1 : 1
@@ -56,15 +39,19 @@ QtObject {
                 return b.signalStrength - a.signalStrength
             return (a.name || "").localeCompare(b.name || "")
         })
-        networks = list
+        return list
+    }
 
-        if (pending !== "") {
-            const p = list.find(n => n.name === pending)
-            if (p && p.connected) {
-                pending = ""
-                error = ""
-            }
+    onConnectedNameChanged: {
+        if (pending !== "" && pending === connectedName) {
+            pending = ""
+            error = ""
         }
+    }
+
+    onWifiChanged: {
+        if (wifi && panelOpen)
+            wifi.scannerEnabled = true
     }
 
     function setPanelOpen(open) {
@@ -73,7 +60,6 @@ QtObject {
             wifi.scannerEnabled = open
         if (open) {
             error = ""
-            refresh()
             rescan()
         }
     }
@@ -81,15 +67,12 @@ QtObject {
     function rescan() {
         if (!wifi)
             return
-        wifi.scannerEnabled = true
         if (!scanProc.running)
             scanProc.running = true
-        refreshTimer.restart()
     }
 
     function toggleRadio() {
         Networking.wifiEnabled = !Networking.wifiEnabled
-        refreshTimer.restart()
     }
 
     function isOpen(n) {
@@ -121,7 +104,6 @@ QtObject {
             return
         pending = ""
         n.disconnect()
-        refreshTimer.restart()
     }
 
     function securityLabel(n) {
@@ -142,20 +124,6 @@ QtObject {
         }
     }
 
-    // ---- опрос ----------------------------------------------------
-    readonly property Timer poll: Timer {
-        interval: 2000
-        repeat: true
-        running: true
-        triggeredOnStart: true
-        onTriggered: root.refresh()
-    }
-
-    readonly property Timer refreshTimer: Timer {
-        interval: 2500
-        onTriggered: root.refresh()
-    }
-
     readonly property Timer pendingTimer: Timer {
         interval: 15000
         running: root.pending !== ""
@@ -169,9 +137,5 @@ QtObject {
 
     readonly property Process scanProc: Process {
         command: ["nmcli", "device", "wifi", "rescan"]
-        onRunningChanged: {
-            if (!running)
-                root.refreshTimer.restart()
-        }
     }
 }

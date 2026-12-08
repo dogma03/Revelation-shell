@@ -1,3 +1,4 @@
+//@ pragma DefaultEnv QT_QUICK_BACKEND = software
 import Quickshell
 
 // Точка входа:  qs -c kiroshi
