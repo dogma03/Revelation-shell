@@ -86,12 +86,12 @@ QtObject {
         if (!d)
             return ""
         if (d.connected)
-            return "connected"
+            return WidgetPrefs.label("подключено", "connected")
         if (d.pairing)
-            return "pairing…"
+            return WidgetPrefs.label("сопряжение…", "pairing\u2026")
         if (d.paired)
-            return "saved"
-        return "new"
+            return WidgetPrefs.label("сохранено", "saved")
+        return WidgetPrefs.label("новое", "new")
     }
 
     function batteryText(d) {

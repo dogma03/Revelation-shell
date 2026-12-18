@@ -13,7 +13,7 @@ ColumnLayout {
     readonly property int vMonth: viewDate.getMonth()
 
     readonly property var cells: {
-        const first = new Date(vYear, vMonth, 1).getDay()
+        const first = (new Date(vYear, vMonth, 1).getDay() - WidgetPrefs.locale.firstDayOfWeek + 7) % 7
         const days = new Date(vYear, vMonth + 1, 0).getDate()
         const out = []
         for (let i = 0; i < first; i++)
@@ -25,11 +25,11 @@ ColumnLayout {
         return out
     }
 
-    readonly property var weekdays: ["日", "月", "火", "水", "木", "金", "土"]
+    readonly property var weekdays: [0,1,2,3,4,5,6].map(day => WidgetPrefs.locale.dayName((day + WidgetPrefs.locale.firstDayOfWeek) % 7, Locale.ShortFormat))
 
     readonly property var monthNames: [
-        "ЯНВАРЬ", "ФЕВРАЛЬ", "МАРТ", "АПРЕЛЬ", "МАЙ", "ИЮНЬ",
-        "ИЮЛЬ", "АВГУСТ", "СЕНТЯБРЬ", "ОКТЯБРЬ", "НОЯБРЬ", "ДЕКАБРЬ"
+        WidgetPrefs.label("ЯНВАРЬ", "JANUARY"), WidgetPrefs.label("ФЕВРАЛЬ", "FEBRUARY"), WidgetPrefs.label("МАРТ", "MARCH"), WidgetPrefs.label("АПРЕЛЬ", "APRIL"), WidgetPrefs.label("МАЙ", "MAY"), WidgetPrefs.label("ИЮНЬ", "JUNE"),
+        WidgetPrefs.label("ИЮЛЬ", "JULY"), WidgetPrefs.label("АВГУСТ", "AUGUST"), WidgetPrefs.label("СЕНТЯБРЬ", "SEPTEMBER"), WidgetPrefs.label("ОКТЯБРЬ", "OCTOBER"), WidgetPrefs.label("НОЯБРЬ", "NOVEMBER"), WidgetPrefs.label("ДЕКАБРЬ", "DECEMBER")
     ]
 
     function shift(delta) {
@@ -153,7 +153,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         Text {
-            text: Qt.formatDateTime(root.today, "dd.MM.yyyy")
+            text: root.today.toLocaleDateString(WidgetPrefs.locale, Locale.ShortFormat)
             color: Theme.muted
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize - 1

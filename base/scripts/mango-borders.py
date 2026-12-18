@@ -27,6 +27,9 @@ def borders(theme, preset, template):
     focus = colors["color4"].lstrip("#")
     inactive = colors["color8"].lstrip("#")
     values = {"focus_color": focus + "ff", "border_color": inactive + "ff"}
+    if preset.startswith("custom:"):
+        values["focus_color"] = theme["ui"]["accent"][1:] + "ff"
+        return values
     for match in SETTING.finditer(template):
         values[match[2]] = match[4].lower()
 

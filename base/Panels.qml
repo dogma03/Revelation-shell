@@ -71,8 +71,8 @@ PanelWindow {
             anchors.top: Theme.barPosition === "top" ? parent.top : undefined
             anchors.bottom: Theme.barPosition === "bottom" ? parent.bottom : undefined
             anchors.right: parent.right
-            anchors.topMargin: 6
-            anchors.bottomMargin: 6
+            anchors.topMargin: 6 + (WidgetPrefs.autoHideBar ? Theme.barHeight : 0)
+            anchors.bottomMargin: anchors.topMargin
             anchors.rightMargin: 12
 
             width: motion.shownPanel === sysComponent ? 440

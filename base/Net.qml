@@ -110,7 +110,7 @@ QtObject {
         if (!n)
             return ""
         switch (n.security) {
-        case WifiSecurityType.Open: return "open"
+        case WifiSecurityType.Open: return WidgetPrefs.label("открытая", "open")
         case WifiSecurityType.Owe: return "owe"
         case WifiSecurityType.Wpa3SuiteB192: return "wpa3"
         case WifiSecurityType.Sae: return "wpa3"
@@ -129,7 +129,7 @@ QtObject {
         running: root.pending !== ""
         onTriggered: {
             if (root.pending !== "") {
-                root.error = "не удалось подключиться: " + root.pending
+                root.error = WidgetPrefs.label("не удалось подключиться: ", "Could not connect: ") + root.pending
                 root.pending = ""
             }
         }

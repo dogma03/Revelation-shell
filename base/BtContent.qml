@@ -38,7 +38,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
-            text: "BLUETOOTH // DEVICES"
+            text: WidgetPrefs.label("BLUETOOTH // УСТРОЙСТВА", "BLUETOOTH // DEVICES")
             color: Theme.accent
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize
@@ -57,7 +57,7 @@ ColumnLayout {
             Text {
                 id: btLabel
                 anchors.centerIn: parent
-                text: Bt.enabled ? "bt: on" : "bt: off"
+                text: Bt.enabled ? WidgetPrefs.label("BT: вкл", "bt: on") : WidgetPrefs.label("BT: выкл", "bt: off")
                 color: Bt.enabled ? Theme.accent : Theme.dim
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1
@@ -88,7 +88,7 @@ ColumnLayout {
 
             Text {
                 Layout.fillWidth: true
-                text: "BlueZ не установлен или служба выключена"
+                text: WidgetPrefs.label("BlueZ не установлен или служба выключена", "BlueZ is missing or its service is disabled")
                 color: Theme.warn
                 wrapMode: Text.Wrap
                 font.family: Theme.mono
@@ -115,7 +115,7 @@ ColumnLayout {
 
             Text {
                 Layout.fillWidth: true
-                text: "После установки перезапусти оболочку:\nkiroshi-mode toggle"
+                text: WidgetPrefs.label("После установки перезапусти оболочку:\nkiroshi-mode toggle", "After installation restart the shell:\nkiroshi-mode toggle")
                 color: Theme.dim
                 wrapMode: Text.Wrap
                 font.family: Theme.mono
@@ -143,9 +143,9 @@ ColumnLayout {
         Text {
             Layout.fillWidth: true
             elide: Text.ElideRight
-            text: !Bt.enabled ? "Bluetooth выключен"
-                : Bt.connectedCount > 0 ? "подключено: " + Bt.connectedCount
-                : "нет подключённых устройств"
+            text: !Bt.enabled ? WidgetPrefs.label("Bluetooth выключен", "Bluetooth is off")
+                : Bt.connectedCount > 0 ? WidgetPrefs.label("подключено: ", "Connected: ") + Bt.connectedCount
+                : WidgetPrefs.label("нет подключённых устройств", "No connected devices")
             color: Bt.enabled ? Theme.fg : Theme.dim
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize - 1
@@ -162,7 +162,7 @@ ColumnLayout {
             Text {
                 id: scanLabel
                 anchors.centerIn: parent
-                text: Bt.discovering ? "stop" : "scan"
+                text: Bt.discovering ? WidgetPrefs.label("стоп", "stop") : WidgetPrefs.label("поиск", "scan")
                 color: Bt.discovering ? Theme.warn : (scanHover.hovered ? Theme.fg : Theme.muted)
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1
@@ -284,7 +284,7 @@ ColumnLayout {
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 visible: row.modelData.paired
-                text: root.forgetAddr === row.modelData.address ? "sure?" : "×"
+                text: root.forgetAddr === row.modelData.address ? WidgetPrefs.label("точно?", "sure?") : "×"
                 color: root.forgetAddr === row.modelData.address ? Theme.alert : Theme.dim
                 font.family: Theme.mono
                 font.pixelSize: root.forgetAddr === row.modelData.address
@@ -302,7 +302,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 36
         visible: Bt.available && Bt.enabled && Bt.devices.length === 0
-        text: Bt.discovering ? "— поиск устройств… —" : "— устройств нет —"
+        text: Bt.discovering ? WidgetPrefs.label("— поиск устройств… —", "— Searching for devices… —") : WidgetPrefs.label("— устройств нет —", "— No devices —")
         color: Theme.dim
         font.family: Theme.mono
         font.pixelSize: Theme.fontSize - 1
@@ -323,7 +323,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
-            text: "клик: подключить / отключить   ·   ×: забыть"
+            text: WidgetPrefs.label("клик: подключить / отключить   ·   ×: забыть", "Click to connect or disconnect · × to forget")
             color: Theme.dim
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize - 2

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import Quickshell
 
@@ -12,11 +13,11 @@ ColumnLayout {
     readonly property var items: [
         { label: "lock",       hint: "Kiroshi",  danger: false,
           cmd: [Quickshell.shellPath("kiroshi-lock/lock")] },
-        { label: "screenshot", hint: "region",    danger: false,
+        { label: "screenshot", hint: WidgetPrefs.label("область", "region"),    danger: false,
           cmd: ["bash", "-c", "mkdir -p ~/Pictures/Screenshots && f=~/Pictures/Screenshots/$(date +%F_%H-%M-%S).png && grim -g \"$(slurp)\" \"$f\" && wl-copy < \"$f\""] },
         { label: "logout",     hint: Quickshell.env("MANGO_INSTANCE_SIGNATURE") ? "MangoWM" : "Hyprland",  danger: false,
           cmd: Quickshell.env("MANGO_INSTANCE_SIGNATURE") ? ["mmsg", "dispatch", "quit"] : ["hyprctl", "dispatch", "exit"] },
-        { label: "suspend",    hint: "ram",       danger: false,
+        { label: "suspend",    hint: WidgetPrefs.label("ОЗУ", "ram"),       danger: false,
           cmd: ["systemctl", "suspend"] },
         { label: "reboot",     hint: "systemctl", danger: true,
           cmd: ["systemctl", "reboot"] },
@@ -29,13 +30,14 @@ ColumnLayout {
         Layout.bottomMargin: 2
 
         Text {
-            text: "SESSION // POWER"
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            text: WidgetPrefs.label("СЕАНС // ПИТАНИЕ", "SESSION // POWER")
             color: Theme.accent
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize
             font.letterSpacing: 2
         }
-        Item { Layout.fillWidth: true }
         Text {
             text: "esc"
             color: Theme.dim
@@ -45,6 +47,35 @@ ColumnLayout {
     }
 
     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+    Controls.Button {
+        id: minimalAction
+        Layout.fillWidth: true
+        implicitHeight: 26
+        leftPadding: 10
+        rightPadding: 8
+        text: WidgetPrefs.minimalBar
+            ? WidgetPrefs.label("Выключить минимализм", "Disable minimal mode")
+            : WidgetPrefs.label("Включить минимализм", "Enable minimal mode")
+        onClicked: WidgetPrefs.save("minimalBar", !WidgetPrefs.minimalBar)
+        contentItem: Text {
+            text: minimalAction.text
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize - 1
+            color: Theme.fg
+        }
+        background: Rectangle {
+            color: minimalAction.hovered || minimalAction.visualFocus ? Theme.line : "transparent"
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 2; height: 14
+                color: Theme.accent
+                visible: minimalAction.hovered || minimalAction.visualFocus
+            }
+        }
+    }
 
     Repeater {
         model: root.items
@@ -68,15 +99,19 @@ ColumnLayout {
 
             Text {
                 anchors.left: parent.left
+                anchors.right: hint.left
+                anchors.rightMargin: 8
                 anchors.leftMargin: 10
+                elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
-                text: row.modelData.label
+                text: WidgetPrefs.language === "en" ? row.modelData.label : ({lock:"блокировка", screenshot:"снимок экрана", logout:"выйти", suspend:"сон", reboot:"перезагрузка", shutdown:"выключение"})[row.modelData.label]
                 color: row.modelData.danger ? Theme.alert : Theme.fg
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1
             }
 
             Text {
+                id: hint
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter

@@ -23,23 +23,20 @@ QtObject {
     readonly property color alert:    "#e60000"   // ошибка, критично
 
     // ---- типографика ---------------------------------------------
-    // Терминальный вид: всё моноширинным.
-    // Если поставишь шрифты из kiroshi-shell — можно выставить
-    //   ui: "Rajdhani"   text: "Tektur"
-    readonly property string mono: "JetBrainsMono Nerd Font Mono"
-    readonly property string ui:   "JetBrainsMono Nerd Font Mono"
-    readonly property string text: "JetBrainsMono Nerd Font Mono"
+    readonly property string mono: WidgetPrefs.interfaceFont
+    readonly property string ui: mono
+    readonly property string text: mono
     readonly property int fontSize: 12
     readonly property int letterSpacing: 1
 
     // ---- геометрия ------------------------------------------------
-    readonly property int barHeight: 30
+    readonly property int barHeight: WidgetPrefs.barStyle === "compact" ? 24 : WidgetPrefs.barStyle === "spacious" ? 40 : 30
     readonly property int pad: 10
     readonly property int gap: 6
     readonly property int radius: 0        // 0 = строго терминально, без скруглений
 
     // ---- поведение ------------------------------------------------
-    readonly property string barPosition: "top"     // "top" или "bottom"
+    readonly property string barPosition: WidgetPrefs.values.barEdge === "bottom" ? "bottom" : "top"     // "top" или "bottom"
     readonly property string brand: "KIROSHI"       // "" — скрыть логотип
     readonly property bool kanjiWeekday: true       // 金 вместо Fri
     readonly property bool blinkCursor: false        // мигающий блок в конце бара

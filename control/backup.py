@@ -9,11 +9,15 @@ from urllib.parse import urlsplit, unquote
 CONFIG = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "kiroshi-control.json"
 RULES = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "kiroshi/notification-rules.json"
 GROUPS = {
-    "widgets": "cpu packets ram radar heat disk tags moon music events".split(),
-    "appearance": ["accent", "opacity"],
+    "widgets": "cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week storage swatches nowPlaying uptime inbox yearDots widgetOrder".split(),
+    "appearance": ["interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper", "asciiWallpaper"],
     "power": ["powerMode"],
 }
 SECTIONS = {*GROUPS, "notifications"}
+
+
+def label(ru, en):
+    return en if os.environ.get("KIROSHI_LANGUAGE") == "en" else ru
 
 
 def read(path, optional=False):
@@ -25,10 +29,10 @@ def read(path, optional=False):
             return {}
         raise
     if len(raw) > 2_000_000:
-        raise ValueError("Файл слишком большой")
+        raise ValueError(label("Файл слишком большой", "File is too large"))
     data = json.loads(raw)
     if not isinstance(data, dict):
-        raise ValueError("Ожидался объект JSON")
+        raise ValueError(label("Ожидался объект JSON", "Expected a JSON object"))
     return data
 
 
@@ -46,17 +50,42 @@ def write(path, data):
 
 def validate(sections):
     if not isinstance(sections, dict) or not sections or sections.keys() - SECTIONS:
-        raise ValueError("Неизвестные разделы копии")
+        raise ValueError(label("Неизвестные разделы копии", "Unknown backup sections"))
     for group, entries in sections.items():
         if not isinstance(entries, dict):
-            raise ValueError("Повреждён раздел " + group)
+            raise ValueError(label("Повреждён раздел ", "Damaged section: ") + group)
         for key, value in entries.items():
             if group == "notifications":
                 ok = key.startswith(("name:", "desktop:", "tray:")) and value in ("silent", "history", "sound")
             elif key not in GROUPS[group]:
                 ok = False
+            elif key == "widgetOrder":
+                ok = (isinstance(value, list)
+                      and all(isinstance(item, str) and item != key and item in GROUPS["widgets"] for item in value)
+                      and len(set(value)) == len(value))
             elif group == "widgets":
                 ok = type(value) is int and 0 <= value <= 4
+            elif key == "conditionalModules":
+                ok = isinstance(value, list) and all(item in ("battery", "mic", "updates") for item in value)
+            elif key == "barEdge":
+                ok = value in ("top", "bottom")
+            elif key == "barFrame":
+                ok = value in ("flat", "outline", "rounded")
+            elif key == "barStyle":
+                ok = value in ("compact", "classic", "spacious")
+            elif key == "barGroups":
+                ok = (isinstance(value, list) and len(value) == 4
+                      and all(isinstance(group, list) and all(isinstance(item, str) for item in group)
+                              for group in value))
+                if ok:
+                    items = [item for group in value for item in group]
+                    ok = len(items) == len(set(items))
+            elif key in ("minimalBar", "autoHideBar", "rotateWallpaper", "asciiWallpaper"):
+                ok = type(value) is bool
+            elif key == "interfaceFont":
+                ok = isinstance(value, str) and len(value) <= 512 and not any(ord(c) < 32 for c in value)
+            elif key == "language":
+                ok = value in ("ru", "en")
             elif key == "opacity":
                 ok = type(value) in (int, float) and value in (0.6, 0.8, 1)
             elif key == "accent":
@@ -65,16 +94,16 @@ def validate(sections):
             else:
                 ok = value in ("ultra", "eco", "balanced", "performance")
             if not ok:
-                raise ValueError("Недопустимое значение в разделе " + group)
+                raise ValueError(label("Недопустимое значение в разделе ", "Invalid value in section: ") + group)
 
 
 def main(action, url, *selected):
     location = urlsplit(url)
     if location.scheme != "file" or location.netloc not in ("", "localhost"):
-        raise ValueError("Выберите локальный файл")
+        raise ValueError(label("Выберите локальный файл", "Select a local file"))
     path = Path(unquote(location.path))
     if path.resolve() in (CONFIG.resolve(), RULES.resolve()):
-        raise ValueError("Выберите отдельный файл для резервной копии")
+        raise ValueError(label("Выберите отдельный файл для резервной копии", "Choose a separate file for the backup"))
     if action == "save":
         prefs = read(CONFIG, optional=True)
         sections = {group: {k: prefs[k] for k in keys if k in prefs} for group, keys in GROUPS.items()}
@@ -84,14 +113,14 @@ def main(action, url, *selected):
         return
     data = read(path)
     if data.get("format") != "kiroshi-settings" or data.get("version") != 1:
-        raise ValueError("Неизвестный формат копии Kiroshi")
+        raise ValueError(label("Неизвестный формат копии Kiroshi", "Unknown Kiroshi backup format"))
     sections = data.get("sections")
     validate(sections)
     if action == "inspect":
         print(json.dumps({key: len(entries) for key, entries in sections.items()}))
         return
     if action != "restore" or not selected or set(selected) - sections.keys():
-        raise ValueError("Выберите разделы для восстановления")
+        raise ValueError(label("Выберите разделы для восстановления", "Select sections to restore"))
     if any(group in GROUPS for group in selected):
         prefs = read(CONFIG, optional=True)
         for group in selected:

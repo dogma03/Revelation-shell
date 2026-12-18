@@ -34,7 +34,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
-            text: "WALLPAPER // SELECT"
+            text: WidgetPrefs.label("ОБОИ // ВЫБОР", "WALLPAPER // SELECT")
             color: Theme.accent
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize
@@ -42,7 +42,7 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         Text {
-            text: Wallpaper.files.length + " файлов"
+            text: WidgetPrefs.label("Файлов: ", "Files: ") + Wallpaper.files.length
             color: Theme.dim
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize - 1
@@ -146,7 +146,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 40
         visible: Wallpaper.files.length === 0
-        text: "нет картинок в ~/Wallpapers"
+        text: WidgetPrefs.label("нет картинок в ~/Wallpapers", "No images in ~/Wallpapers")
         color: Theme.dim
         font.family: Theme.mono
         font.pixelSize: Theme.fontSize - 1
@@ -199,18 +199,18 @@ ColumnLayout {
         }
 
         SmallButton {
-            label: "random"
+            label: WidgetPrefs.label("Случайные", "random")
             onClicked: {
                 const choices = Wallpaper.files.filter(path => path !== root.selection)
                 root.chooseWallpaper(choices[Math.floor(Math.random() * choices.length)] || Wallpaper.files[0])
             }
         }
         SmallButton {
-            label: "refresh"
+            label: WidgetPrefs.label("Обновить", "refresh")
             onClicked: Wallpaper.refresh()
         }
         SmallButton {
-            label: "open folder"
+            label: WidgetPrefs.label("Открыть папку", "open folder")
             onClicked: runner.run(["bash", "-lc", "xdg-open ~/Wallpapers"])
         }
 

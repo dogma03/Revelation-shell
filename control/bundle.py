@@ -23,7 +23,7 @@ def main():
         payload = Path(tmp) / "control.tar.gz"
         with tarfile.open(payload, "w:gz") as archive:
             for name in ("kiroshi-control", "Makefile", "base", "quickshell", "lock",
-                         "control/backup.py", "control/shell.qml", "control/WidgetPrefs.qml", "control/ActiveOutput.qml"):
+                         "control/backup.py", "control/shell.qml", "control/WidgetPrefs.qml", "control/ActiveOutput.qml", "control/BarPreview.qml", "control/WidgetPreview.qml", "control/kiroshi-control.svg"):
                 archive.add(PROJECT / name, arcname=name)
             for name in BINS:
                 archive.add(compiled / name, arcname="bin/" + name)

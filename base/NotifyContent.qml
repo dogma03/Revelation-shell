@@ -31,7 +31,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
-            text: "NOTIFICATIONS // LOG"
+            text: WidgetPrefs.label("УВЕДОМЛЕНИЯ // ЖУРНАЛ", "NOTIFICATIONS // LOG")
             color: Theme.accent
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize
@@ -50,7 +50,7 @@ ColumnLayout {
             Text {
                 id: dndLabel
                 anchors.centerIn: parent
-                text: Notif.dnd ? "dnd: on" : "dnd: off"
+                text: Notif.dnd ? WidgetPrefs.label("не беспокоить: вкл", "dnd: on") : WidgetPrefs.label("не беспокоить: выкл", "dnd: off")
                 color: Notif.dnd ? Theme.warn : Theme.muted
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1
@@ -66,7 +66,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
-            text: Notif.unread > 0 ? Notif.unread + " новых" : "все прочитаны"
+            text: Notif.unread > 0 ? WidgetPrefs.label("Новые: ", "New: ") + Notif.unread : WidgetPrefs.label("все прочитаны", "All read")
             color: Notif.unread > 0 ? Theme.warn : Theme.dim
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize - 1
@@ -89,7 +89,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Text {
             Layout.fillWidth: true
-            text: root.editingName
+            text: root.editingName || WidgetPrefs.label("Система", "System")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Theme.accent
@@ -100,7 +100,7 @@ ColumnLayout {
             Layout.preferredHeight: childrenRect.height
             spacing: 4
             Repeater {
-                model: [["sound", "Со звуком"], ["silent", "Без звука"], ["history", "Только в истории"]]
+                model: [["sound", WidgetPrefs.label("Со звуком", "With sound")], ["silent", WidgetPrefs.label("Без звука", "Silent")], ["history", WidgetPrefs.label("Только в истории", "History only")]]
                 delegate: Rectangle {
                     id: choice
                     required property var modelData
@@ -172,12 +172,12 @@ ColumnLayout {
 
                     Text {
                         Layout.fillWidth: true
-                        text: row.modelData.app + " ▾"
+                        text: (row.modelData.app || WidgetPrefs.label("Система", "System")) + " ▾"
                         textFormat: Text.PlainText
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         TapHandler {
                             onTapped: {
-                                const key = row.modelData.appKey || ("name:" + row.modelData.app)
+                                const key = row.modelData.appKey || ("name:" + (row.modelData.app || "system"))
                                 root.editingName = row.modelData.app
                                 root.editingKey = root.editingKey === key ? "" : key
                             }
@@ -241,7 +241,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 48
         visible: Notif.history.length === 0
-        text: "— уведомлений нет —"
+        text: WidgetPrefs.label("— уведомлений нет —", "— No notifications —")
         color: Theme.dim
         font.family: Theme.mono
         font.pixelSize: Theme.fontSize - 1
@@ -266,7 +266,7 @@ ColumnLayout {
             Text {
                 id: clearLabel
                 anchors.centerIn: parent
-                text: "clear all"
+                text: WidgetPrefs.label("очистить всё", "clear all")
                 color: clearHover.hovered ? Theme.fg : Theme.muted
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1

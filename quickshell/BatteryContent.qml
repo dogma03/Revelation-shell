@@ -11,19 +11,19 @@ Column {
         font.family: Theme.mono
         font.pixelSize: Theme.fontSize
     }
-    Label { text: "Батарея · " + (panel.stats.bat >= 0 ? panel.stats.bat + "%" : "нет данных"); color: Theme.accent }
+    Label { text: WidgetPrefs.label("Батарея · ", "Battery · ") + (panel.stats.bat >= 0 ? panel.stats.bat + "%" : WidgetPrefs.label("нет данных", "No data")); color: Theme.accent }
     Label {
         text: panel.draining ? (panel.stats.batteryWatts >= 0
-            ? "Расход: " + panel.stats.batteryWatts.toLocaleString(Qt.locale(), 'f', 1) + " Вт"
-            : "Расход неизвестен")
-            : ({"Charging":"Идёт зарядка", "Full":"Полностью заряжена",
-                "Not_charging":"Зарядка приостановлена"})[panel.stats.batteryState] || "Состояние неизвестно"
+            ? WidgetPrefs.label("Расход: ", "Power draw: ") + panel.stats.batteryWatts.toLocaleString(WidgetPrefs.locale, 'f', 1) + WidgetPrefs.label(" Вт", " W")
+            : WidgetPrefs.label("Расход неизвестен", "Power draw unknown"))
+            : ({"Charging":WidgetPrefs.label("Идёт зарядка", "Charging"), "Full":WidgetPrefs.label("Полностью заряжена", "Fully charged"),
+                "Not_charging":WidgetPrefs.label("Зарядка приостановлена", "Charging paused")})[panel.stats.batteryState] || WidgetPrefs.label("Состояние неизвестно", "Unknown state")
     }
     Label {
         visible: panel.draining
         readonly property int minutes: panel.stats.remainingMinutes
-        text: minutes < 0 ? "Время работы неизвестно"
-            : minutes === 0 ? "Осталось менее минуты"
-            : "Осталось примерно " + (minutes >= 60 ? Math.floor(minutes / 60) + " ч " : "") + minutes % 60 + " мин"
+        text: minutes < 0 ? WidgetPrefs.label("Время работы неизвестно", "Runtime unknown")
+            : minutes === 0 ? WidgetPrefs.label("Осталось менее минуты", "Less than a minute left")
+            : WidgetPrefs.label("Осталось примерно ", "About ") + (minutes >= 60 ? Math.floor(minutes / 60) + WidgetPrefs.label(" ч ", " h ") : "") + minutes % 60 + WidgetPrefs.label(" мин", " min")
     }
 }

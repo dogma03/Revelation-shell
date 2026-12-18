@@ -9,7 +9,9 @@ QtObject {
     readonly property string cache: Quickshell.env("PYWAL_CACHE_DIR")
         || (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/wal"
     readonly property FileView colors: FileView {
-        path: palette.cache + "/colors.json"
+        path: Wallpaper.savedPreset.startsWith("custom:")
+            ? (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/kiroshi/interface-colors.json"
+            : palette.cache + "/colors.json"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
@@ -23,6 +25,7 @@ QtObject {
                                 data.colors.color4, data.colors.color8]
                 if (values.every(v => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v))) {
                     palette.loadedJson = json
+                    if (data.ui?.accent) data.colors.color4 = data.ui.accent
                     palette.scheme = data
                 }
             } catch (e) {}

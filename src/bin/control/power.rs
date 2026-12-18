@@ -52,7 +52,7 @@ fn battery_limits() -> Vec<(String, u8)> {
 
 pub fn charge_set(name: &str, value: &str) -> io::Result<()> {
     if !matches!(value, "60" | "80" | "100") || !battery_limits().iter().any(|(id, _)| id == name) {
-        return Err(io::Error::other("Батарея или порог недоступны"));
+        return Err(io::Error::other(super::ui_text("Батарея или порог недоступны", "Battery or charge threshold unavailable")));
     }
     write_setting(&Path::new(SUPPLIES).join(name).join(END_THRESHOLD), value)
 }
@@ -84,7 +84,7 @@ fn change_boost(action: &str, path: &Path, marker: &Path) -> io::Result<()> {
             match fs::read_to_string(path)?.trim() {
                 "0" => return Ok(()),
                 "1" => (),
-                _ => return Err(io::Error::other("Неизвестное состояние CPU Boost")),
+                _ => return Err(io::Error::other(super::ui_text("Неизвестное состояние CPU Boost", "Unknown CPU boost state"))),
             }
             // Record ownership before the privileged write so an interrupted request is recoverable.
             let owned = marker.try_exists()?;
@@ -104,7 +104,7 @@ fn change_boost(action: &str, path: &Path, marker: &Path) -> io::Result<()> {
                 fs::remove_file(marker)?;
             }
         }
-        _ => return Err(io::Error::other("Неизвестная операция CPU Boost")),
+        _ => return Err(io::Error::other(super::ui_text("Неизвестная операция CPU Boost", "Unknown CPU boost action"))),
     }
     Ok(())
 }
@@ -139,7 +139,7 @@ pub fn status() {
 pub fn apply(mode: &str) -> io::Result<()> {
     let choices = fs::read_to_string(CHOICES)?;
     let value = target(mode, &choices)
-        .ok_or_else(|| io::Error::other("Этот режим недоступен на устройстве"))?;
+        .ok_or_else(|| io::Error::other(super::ui_text("Этот режим недоступен на устройстве", "This profile is unavailable on this device")))?;
     write_setting(Path::new(PROFILE), value)
 }
 
@@ -160,7 +160,7 @@ fn write_setting(path: &Path, value: &str) -> io::Result<()> {
             let write_result = child.stdin.take().unwrap().write_all(data.as_bytes());
             if !child.wait()?.success() {
                 return Err(io::Error::other(
-                    "Настройка не применена. Проверьте авторизацию polkit.",
+                    super::ui_text("Настройка не применена. Проверьте авторизацию polkit.", "Setting not applied. Check polkit authorization."),
                 ));
             }
             write_result?;
@@ -168,7 +168,7 @@ fn write_setting(path: &Path, value: &str) -> io::Result<()> {
         result => result?,
     }
     if fs::read_to_string(path)?.trim() != value {
-        return Err(io::Error::other("Устройство не подтвердило новое значение"));
+        return Err(io::Error::other(super::ui_text("Устройство не подтвердило новое значение", "The device did not confirm the new value")));
     }
     Ok(())
 }

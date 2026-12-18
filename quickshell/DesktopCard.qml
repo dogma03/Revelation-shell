@@ -46,13 +46,237 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 color: card.ink
                 font.bold: true
-                text: card.kind==="cpu" ? "2 мин · "+card.stats.cpu+"%" :
-                      card.kind==="ram" ? card.stats.mem+"%" : card.kind==="packets" ? "/с" : ""
+                text: card.kind==="cpu" ? WidgetPrefs.label("2 мин · ", "2 min · ")+card.stats.cpu+"%" :
+                      card.kind==="ram" ? card.stats.mem+"%" : card.kind==="packets" ? WidgetPrefs.label("/с", "/s") : ""
             }
         }
         Loader {
-            sourceComponent: ({cpu:cpu,ram:ram,packets:packets,radar:radar,heat:heat,disk:disk,
-                tags:tags,moon:moon,music:music,events:events})[card.kind]
+            sourceComponent: ({nowPlaying:nowPlaying, uptime:uptime, inbox:inbox, yearDots:yearDots,
+                dayClock:dayClock, week:week, storage:storage, swatches:swatches,
+                cpu:cpu,ram:ram,packets:packets,radar:radar,heat:heat,disk:disk,
+                tags:tags,moon:moon,music:music,events:events,battery:battery,wifi:wifi,updates:updates})[card.kind]
+        }
+    }
+    Component {
+        id: nowPlaying
+        Row {
+            spacing: 10
+            Rectangle {
+                width: 64
+                height: 64
+                color: Theme.line
+                Label {
+                    anchors.centerIn: parent
+                    visible: artwork.status !== Image.Ready
+                    text: "♫"
+                    font.pixelSize: 30
+                    color: card.ink
+                }
+                Image {
+                    id: artwork
+                    anchors.fill: parent
+                    readonly property string url: Sys.media.player?.trackArtUrl || ""
+                    source: url.startsWith("file:") || url.startsWith("data:image/") ? url : ""
+                    asynchronous: true
+                    sourceSize: Qt.size(128, 128)
+                    fillMode: Image.PreserveAspectCrop
+                }
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 3
+                Label {
+                    width: 154
+                    elide: Text.ElideRight
+                    text: Sys.media.title || WidgetPrefs.label("Нет трека", "No track")
+                    font.bold: true
+                }
+                Label {
+                    width: 154
+                    visible: !!text
+                    elide: Text.ElideRight
+                    text: Sys.media.artist
+                    color: Theme.muted
+                }
+                Label {
+                    visible: Sys.media.active
+                    text: Sys.media.playing ? WidgetPrefs.label("▶ Воспроизведение", "▶ Playing") : WidgetPrefs.label("Ⅱ Пауза", "Ⅱ Paused")
+                    color: card.ink
+                }
+            }
+        }
+    }
+    Component {
+        id: uptime
+        Label {
+            readonly property int minutes: Math.floor(card.stats.uptime / 60)
+            font.pixelSize: 20
+            color: card.ink
+            text: Math.floor(minutes / 1440) + WidgetPrefs.label(" д ", " d ")
+                + String(Math.floor(minutes / 60) % 24).padStart(2, "0") + WidgetPrefs.label(" ч ", " h ")
+                + String(minutes % 60).padStart(2, "0") + WidgetPrefs.label(" мин", " min")
+        }
+    }
+    Component {
+        id: inbox
+        Column {
+            id: summary
+            spacing: 4
+            readonly property var groups: {
+                const counts = new Map()
+                for (const entry of Notif.history) {
+                    if (entry.read) continue
+                    const name = entry.app || WidgetPrefs.label("Прочие", "Other")
+                    counts.set(name, (counts.get(name) || 0) + 1)
+                }
+                const rows = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
+                if (rows.length <= 4) return rows
+                return rows.slice(0, 3).concat([[WidgetPrefs.label("Остальные", "Others"),
+                    rows.slice(3).reduce((total, row) => total + row[1], 0)]])
+            }
+            Label {
+                visible: !summary.groups.length
+                text: WidgetPrefs.label("Всё прочитано", "All caught up")
+                color: Theme.muted
+            }
+            Repeater {
+                model: summary.groups
+                Row {
+                    id: appRow
+                    required property var modelData
+                    Label { width: 190; elide: Text.ElideRight; text: appRow.modelData[0] }
+                    Label { width: 38; horizontalAlignment: Text.AlignRight; color: card.ink; text: appRow.modelData[1] }
+                }
+            }
+        }
+    }
+    Component {
+        id: yearDots
+        Column {
+            id: year
+            spacing: 5
+            SystemClock { id: calendar; precision: SystemClock.Hours }
+            readonly property int number: calendar.date.getFullYear()
+            readonly property real start: Date.UTC(number, 0, 1)
+            readonly property int days: (Date.UTC(number + 1, 0, 1) - start) / 86400000
+            readonly property int indexToday: (Date.UTC(number, calendar.date.getMonth(), calendar.date.getDate()) - start) / 86400000
+            Label {
+                text: year.number + "  ·  " + (year.indexToday + 1) + " / " + year.days
+                color: card.ink
+            }
+            Canvas {
+                width: 228
+                height: 65
+                readonly property int today: year.indexToday
+                readonly property color past: card.ink
+                readonly property color future: Theme.line
+                readonly property color current: Theme.fg
+                onTodayChanged: requestPaint()
+                onPastChanged: requestPaint()
+                onFutureChanged: requestPaint()
+                onCurrentChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    for (let i = 0; i < year.days; ++i) {
+                        ctx.fillStyle = i === today ? current : i < today ? past : future
+                        ctx.beginPath()
+                        ctx.arc(3 + (i % 38) * 6, 3 + Math.floor(i / 38) * 6.5, i === today ? 3 : 2, 0, Math.PI * 2)
+                        ctx.fill()
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: dayClock
+        Column {
+            spacing: 5
+            SystemClock { id: now; precision: SystemClock.Minutes }
+            Row {
+                spacing: 12
+                Label { text: Qt.formatTime(now.date, "hh:mm"); font.pixelSize: 32; color: card.ink }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: now.date.toLocaleDateString(WidgetPrefs.locale, "dddd\nd MMM")
+                }
+            }
+            LevelBar { percent: 100 * (now.date.getHours() * 60 + now.date.getMinutes()) / 1440 }
+        }
+    }
+    Component {
+        id: week
+        Row {
+            id: days
+            SystemClock { id: today; precision: SystemClock.Hours }
+            readonly property int weekday: (today.date.getDay() + 6) % 7
+            spacing: 3
+            Repeater {
+                model: 7
+                Column {
+                    id: day
+                    required property int index
+                    readonly property bool selected: index === days.weekday
+                    readonly property date dateValue: {
+                        const date = new Date(today.date.getTime())
+                        date.setDate(date.getDate() + index - days.weekday)
+                        return date
+                    }
+                    spacing: 4
+                    Label {
+                        width: 30
+                        horizontalAlignment: Text.AlignHCenter
+                        text: day.dateValue.toLocaleDateString(WidgetPrefs.locale, "ddd")
+                        color: day.selected ? card.ink : Theme.muted
+                    }
+                    Rectangle {
+                        width: 30
+                        height: 26
+                        color: day.selected ? card.ink : Theme.line
+                        Label {
+                            anchors.centerIn: parent
+                            text: day.dateValue.getDate()
+                            color: day.selected ? Theme.bg : Theme.fg
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: storage
+        Column {
+            id: space
+            readonly property var capacity: WidgetFeeds.storage
+            spacing: 7
+            Label {
+                text: space.capacity ? WidgetPrefs.label("Свободно ", "Free ")
+                    + (space.capacity.free / 1073741824).toLocaleString(WidgetPrefs.locale, "f", 1)
+                    + " / " + (space.capacity.total / 1073741824).toLocaleString(WidgetPrefs.locale, "f", 1) + WidgetPrefs.label(" ГиБ", " GiB") : "—"
+                width: 228
+                wrapMode: Text.Wrap
+            }
+            LevelBar { percent: space.capacity ? 100 * space.capacity.free / space.capacity.total : 0 }
+        }
+    }
+    Component {
+        id: swatches
+        Column {
+            spacing: 6
+            Grid {
+                columns: 8
+                spacing: 4
+                Repeater {
+                    model: 16
+                    Rectangle {
+                        required property int index
+                        width: 25
+                        height: 16
+                        color: Theme.wal.scheme?.colors["color" + index] ?? (index % 2 ? Theme.line : card.ink)
+                    }
+                }
+            }
+            Label { text: WidgetPrefs.label("Акцент  ", "Accent  ") + card.ink.toString().toUpperCase(); color: card.ink }
         }
     }
     Component {
@@ -119,7 +343,7 @@ Rectangle {
                 Label { text: parent.modelData; color: Theme.muted; font.pixelSize: 10 }
                 Label {
                     readonly property real rate: card.stats.outgoing[parent.index]
-                    text: rate >= 0 ? rate.toFixed(1) : "—"
+                    text: rate >= 0 ? rate.toLocaleString(WidgetPrefs.locale, "f", 1) : "—"
                     color: card.ink
                 }
             }
@@ -128,22 +352,49 @@ Rectangle {
     Component { id: radar; Row {
         spacing: 10
         Label { color: card.ink; text: Art.radar(WidgetFeeds.traffic); font.pixelSize: 11; lineHeight: 0.85 }
-        Label { anchors.verticalCenter: parent.verticalCenter; text: "↓ "+Art.rate(card.sample.net?.[0])+"\n↑ "+Art.rate(card.sample.net?.[1]) }
+        Label { anchors.verticalCenter: parent.verticalCenter; text: "↓ "+Art.rate(card.sample.net?.[0], WidgetPrefs.language)+"\n↑ "+Art.rate(card.sample.net?.[1], WidgetPrefs.language) }
     } }
-    Component { id: heat; Label {
-        width: 228; wrapMode: Text.Wrap
-        text: (card.sample.temps || []).map(row=>row[0]+" "+"░▒▓█"[Math.min(3,Math.max(0,Math.floor((row[1]-30)/16)))]+row[1]+"°").join("  ") || "Нет показаний датчиков"
-    } }
+    Component {
+        id: heat
+        Flow {
+            width: 228
+            spacing: 8
+            Repeater {
+                id: sensors
+                model: card.sample.temps || []
+                Row {
+                    id: sensor
+                    required property var modelData
+                    spacing: 6
+                    Label {
+                        text: sensor.modelData[0]
+                        color: card.ink
+                        width: Math.min(implicitWidth, 228 - readingValue.width - sensor.spacing)
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        id: readingValue
+                        readonly property real degrees: sensor.modelData[1]
+                        text: "░▒▓█"[Math.min(3, Math.max(0, Math.floor((degrees - 30) / 16)))] + degrees + "°"
+                    }
+                }
+            }
+            Label {
+                visible: sensors.count === 0
+                text: WidgetPrefs.label("Нет показаний датчиков", "No sensor readings")
+            }
+        }
+    }
     Component { id: disk; Column {
-        Label { text: "R "+Art.strip(WidgetFeeds.disks.map(d=>d[0])); color: card.ink }
-        Label { text: "W "+Art.strip(WidgetFeeds.disks.map(d=>d[1])); color: Theme.warn }
-        Label { text: Art.rate(card.sample.disk?.[0])+"  /  "+Art.rate(card.sample.disk?.[1]) }
+        Label { text: WidgetPrefs.label("Чт ", "R ")+Art.strip(WidgetFeeds.disks.map(d=>d[0])); color: card.ink }
+        Label { text: WidgetPrefs.label("Зп ", "W ")+Art.strip(WidgetFeeds.disks.map(d=>d[1])); color: Theme.warn }
+        Label { text: Art.rate(card.sample.disk?.[0], WidgetPrefs.language)+"  /  "+Art.rate(card.sample.disk?.[1], WidgetPrefs.language) }
     } }
     Component { id: tags; Item {
         id: orbit
         width: 228; height: entries.length ? 96 : 20
         readonly property var entries: MangoTags.forOutput(card.output)
-        Label { visible: !orbit.entries.length; text: "Нет тегов на этом выходе" }
+        Label { visible: !orbit.entries.length; text: WidgetPrefs.label("Нет тегов на этом выходе", "No tags on this output") }
         Repeater {
             model: orbit.entries
             Row {
@@ -175,18 +426,79 @@ Rectangle {
     Component { id: moon; Row {
         id: lunar
         SystemClock { id: clock; precision: SystemClock.Hours }
-        readonly property var phase: Art.moon(clock.date)
+        readonly property var phase: Art.moon(clock.date, WidgetPrefs.language)
         spacing: 8
         Label { color: card.ink; text:lunar.phase.art; font.pixelSize:10; lineHeight:0.82 }
-        Label { text: Qt.formatDate(clock.date,"dd.MM.yyyy")+"\n"+lunar.phase.name+"\n"+lunar.phase.percent+"%"; anchors.verticalCenter: parent.verticalCenter }
+        Label { text: clock.date.toLocaleDateString(WidgetPrefs.locale, Locale.ShortFormat)+"\n"+lunar.phase.name+"\n"+lunar.phase.percent+"%"; anchors.verticalCenter: parent.verticalCenter }
     } }
     Component { id: music; Column {
-        Label { width: 228; elide: Text.ElideRight; text: Sys.media.title || "Нет воспроизведения" }
-        Label { color: card.ink; text: WidgetPrefs.savingPower ? "Спектр выключен · экономия" : !Sys.media.playing ? "Пауза" : WidgetFeeds.spectrum || "Нет сигнала CAVA" }
+        Label { width: 228; elide: Text.ElideRight; text: Sys.media.title || WidgetPrefs.label("Нет воспроизведения", "Nothing playing") }
+        Label { color: card.ink; text: WidgetPrefs.savingPower ? WidgetPrefs.label("Спектр выключен · экономия", "Spectrum off · power saving") : !Sys.media.playing ? WidgetPrefs.label("Пауза", "Pause") : WidgetFeeds.spectrum || WidgetPrefs.label("Нет сигнала CAVA", "No CAVA signal") }
     } }
+    component LevelBar: Rectangle {
+        required property real percent
+        width: 228
+        height: 4
+        color: Theme.line
+        Rectangle {
+            width: parent.width * Math.max(0, Math.min(100, parent.percent)) / 100
+            height: parent.height
+            color: card.ink
+        }
+    }
+    Component {
+        id: battery
+        Column {
+            spacing: 6
+            LevelBar { visible: card.stats.bat >= 0; percent: card.stats.bat }
+            BatteryContent { visible: card.stats.bat >= 0 }
+            Label {
+                visible: card.stats.bat < 0
+                text: WidgetPrefs.label("Нет данных о батарее", "No battery data")
+            }
+        }
+    }
+    Component {
+        id: wifi
+        Column {
+            spacing: 6
+            Label {
+                width: 228
+                elide: Text.ElideRight
+                text: !Net.available ? WidgetPrefs.label("Нет Wi-Fi адаптера", "No Wi-Fi adapter")
+                    : !Net.enabled ? WidgetPrefs.label("Wi-Fi выключен", "Wi-Fi is off")
+                    : Net.connected ? Net.connectedName : WidgetPrefs.label("Нет подключения", "Disconnected")
+            }
+            LevelBar { visible: Net.connected && Net.enabled; percent: Net.signalPct }
+            Label {
+                visible: Net.connected && Net.enabled
+                text: WidgetPrefs.label("Уровень сигнала · ", "Signal strength · ") + Net.signalPct + "%"
+            }
+        }
+    }
+    Component {
+        id: updates
+        Column {
+            spacing: 4
+            Label {
+                text: WidgetFeeds.pendingUpdates < 0 ? "—" : String(WidgetFeeds.pendingUpdates)
+                color: card.ink
+                font.pixelSize: 22
+            }
+            Label {
+                width: 228
+                wrapMode: Text.Wrap
+                text: WidgetFeeds.updateError === "missing" ? WidgetPrefs.label("Нужен pacman-contrib", "Install pacman-contrib")
+                    : WidgetFeeds.updateError ? WidgetPrefs.label("Не удалось обновить данные", "Could not refresh count")
+                    : WidgetFeeds.updateCheck.running ? WidgetPrefs.label("Проверка…", "Checking…")
+                    : WidgetFeeds.pendingUpdates === 0 ? WidgetPrefs.label("Всё актуально", "Up to date")
+                    : WidgetPrefs.label("Доступно в репозиториях", "Available in repositories")
+            }
+        }
+    }
     Component { id: events; Column {
         SystemClock { id: eventClock; precision: SystemClock.Minutes }
-        Label { visible: !WidgetFeeds.events.length; text:"Ожидание событий" }
+        Label { visible: !WidgetFeeds.events.length; text:WidgetPrefs.label("Ожидание событий", "Waiting for events") }
         Repeater {
             model: WidgetFeeds.events
             Label {

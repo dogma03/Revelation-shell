@@ -16,7 +16,7 @@ QtObject {
         atomicWrites: true
         blockWrites: true
         printErrors: false
-        onSaveFailed: rules.error = "Не удалось сохранить режим уведомлений"
+        onSaveFailed: rules.error = WidgetPrefs.label("Не удалось сохранить режим уведомлений", "Could not save notification mode")
         onSaved: rules.error = ""
     }
 
@@ -42,7 +42,7 @@ QtObject {
     function setMode(key, mode) {
         if (!key || !["sound", "silent", "history"].includes(mode)) return
         if (modes === null) {
-            error = "Не удалось прочитать файл режимов уведомлений"
+            error = WidgetPrefs.label("Не удалось прочитать файл режимов уведомлений", "Could not read notification rules")
             return
         }
         const next = Object.assign({}, modes)

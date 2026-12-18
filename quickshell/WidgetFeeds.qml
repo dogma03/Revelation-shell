@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 
 QtObject {
     id: feeds
@@ -18,6 +19,53 @@ QtObject {
         sample = data
         if (data.disk) disks = disks.slice(-23).concat([data.disk])
         if (data.net) traffic = traffic.slice(-5).concat([data.net])
+    }
+    readonly property var captureLinks: WidgetPrefs.conditional("mic") && WidgetPrefs.moduleAssigned("mic")
+        ? Pipewire.links.values.filter(link => link.target?.type === PwNodeType.AudioInStream
+            && (link.source?.type === PwNodeType.AudioSource || link.source?.type === PwNodeType.AudioDuplex)) : []
+    readonly property PwObjectTracker captureTracker: PwObjectTracker { objects: feeds.captureLinks }
+    readonly property bool recording: captureLinks.some(link => link.state === PwLinkState.Active)
+    property var storage: null
+    readonly property Timer storageTimer: Timer {
+        running: WidgetPrefs.enabled("storage")
+        repeat: true
+        triggeredOnStart: true
+        interval: WidgetPrefs.savingPower ? 300000 : 60000
+        onTriggered: if (!feeds.storageCheck.running) feeds.storageCheck.running = true
+    }
+    readonly property Process storageCheck: Process {
+        command: ["df", "-B1", "--output=size,avail", "--", Quickshell.env("HOME")]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const match = text.trim().match(/(\d+)\s+(\d+)$/)
+                feeds.storage = match && Number(match[1]) > 0
+                    ? { total: Number(match[1]), free: Number(match[2]) } : null
+            }
+        }
+        onExited: code => { if (code !== 0) feeds.storage = null }
+    }
+    property int pendingUpdates: -1
+    property string updateError: ""
+    readonly property Timer updateTimer: Timer {
+        interval: WidgetPrefs.savingPower ? 7200000 : 3600000
+        repeat: true
+        triggeredOnStart: true
+        running: WidgetPrefs.enabled("updates") || (WidgetPrefs.moduleAssigned("updates")
+            && (!WidgetPrefs.minimalBar || WidgetPrefs.conditional("updates")))
+        onTriggered: if (!feeds.updateCheck.running) {
+            feeds.updateError = ""
+            feeds.updateCheck.running = true
+        }
+    }
+    readonly property Process updateCheck: Process {
+        command: ["bash", Quickshell.shellPath("scripts/count-updates.sh")]
+        stdout: SplitParser {
+            onRead: line => {
+                if (/^\d+$/.test(line)) feeds.pendingUpdates = Number(line)
+                else feeds.updateError = line === "missing" ? "missing" : "error"
+            }
+        }
+        onExited: code => { if (code !== 0) feeds.updateError = "error" }
     }
     property string spectrum: ""
     readonly property bool needsAudio: !WidgetPrefs.savingPower && WidgetPrefs.enabled("music") && Sys.media.playing

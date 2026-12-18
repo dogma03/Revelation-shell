@@ -23,9 +23,36 @@ PanelWindow {
     anchors.left: true
     anchors.right: true
 
-    implicitHeight: Theme.barHeight
-    exclusiveZone: Theme.barHeight
+    // A collapsed layer surface only receives input within its two-pixel edge.
+    readonly property int edgeHeight: 2
+    implicitHeight: expanded ? Theme.barHeight : edgeHeight
+    Behavior on implicitHeight {
+        enabled: WidgetPrefs.autoHideBar && !WidgetPrefs.ultraSaving
+        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+    }
+    exclusiveZone: expanded ? Theme.barHeight : 0
     color: "transparent"
+
+    property bool revealed: false
+    property var openTrayItem: null
+    readonly property bool keepOpen: edgeHover.hovered || !!openTrayItem
+        || (Ui.audioOpen && Ui.audioScreen === bar.screen)
+        || (!!Ui.mediaScreen && Ui.mediaScreen === bar.screen)
+        || (!!Ui.panelOrigin && Ui.panelOrigin === bar.screen)
+        || (Ui.wallpaperOpen && Ui.wallpaperOrigin === bar.screen)
+        || (revealed && Ui.launcherOpen)
+    onKeepOpenChanged: {
+        if (keepOpen) {
+            dismiss.stop()
+            revealed = true
+        } else dismiss.restart()
+    }
+    Timer { id: dismiss; interval: 180; onTriggered: bar.revealed = bar.keepOpen }
+    readonly property bool expanded: !WidgetPrefs.autoHideBar || revealed
+    HoverHandler {
+        id: edgeHover
+        parent: bar.contentItem
+    }
 
     SystemClock {
         id: clock
@@ -33,32 +60,36 @@ PanelWindow {
     }
 
     LazyLoader {
-        active: Sys.media.active && Ui.mediaScreen === bar.modelData
+        active: modules.shown("media") && !WidgetPrefs.minimalBar && Sys.media.active && Ui.mediaScreen === bar.modelData
         MediaPanel { origin: bar.modelData; titleX: Ui.mediaX }
     }
 
     function weekdayKanji(d) {
-        return ["日", "月", "火", "水", "木", "金", "土"][d.getDay()]
+        return d.toLocaleDateString(WidgetPrefs.locale, "ddd")
     }
 
     function clockText(d) {
         const time = Qt.formatDateTime(d, "hh:mm")
-        const date = Qt.formatDateTime(d, "dd.MM")
-        return Theme.kanjiWeekday ? weekdayKanji(d) + "  " + date + "  " + time
-                                  : date + "  " + time
+        const date = d.toLocaleDateString(WidgetPrefs.locale, WidgetPrefs.label("dd.MM", "MMM d"))
+        return Theme.kanjiWeekday ? weekdayKanji(d) + " " + date + " " + time
+                                  : date + " " + time
     }
 
     // фон-пластина + волосяная линия со стороны рабочего стола
     Rectangle {
         anchors.fill: parent
-        color: Theme.bg
+        anchors.margins: WidgetPrefs.barFrame === "rounded" ? 2 : 0
+        radius: WidgetPrefs.barFrame === "rounded" ? height / 2 : 0
+        border.width: WidgetPrefs.barFrame === "flat" ? 0 : Theme.edgeWidth
+        border.color: Theme.line
+        color: "#000000"
     }
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         height: Theme.edgeWidth
         color: Theme.line
-        visible: Theme.barPosition === "top"
+        visible: WidgetPrefs.barFrame === "flat" && Theme.barPosition === "top"
         anchors.bottom: parent.bottom
     }
     Rectangle {
@@ -66,7 +97,7 @@ PanelWindow {
         anchors.right: parent.right
         height: Theme.edgeWidth
         color: Theme.line
-        visible: Theme.barPosition === "bottom"
+        visible: WidgetPrefs.barFrame === "flat" && Theme.barPosition === "bottom"
         anchors.top: parent.top
     }
 
@@ -96,15 +127,27 @@ PanelWindow {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
     }
 
-    RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: Theme.pad
-        anchors.rightMargin: Theme.pad
-        spacing: Theme.gap
+    GridLayout {
+        // Retain the full layout height while the window slides over its contents.
+        height: Theme.barHeight
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: Theme.barPosition === "top" ? parent.bottom : undefined
+        anchors.top: Theme.barPosition === "bottom" ? parent.top : undefined
+        anchors.leftMargin: Theme.pad + (WidgetPrefs.barFrame === "rounded" ? 6 : 0)
+        anchors.rightMargin: Theme.pad + (WidgetPrefs.barFrame === "rounded" ? 6 : 0)
+        id: modules
+        columnSpacing: WidgetPrefs.barStyle === "compact" ? 3 : WidgetPrefs.barStyle === "spacious" ? 10 : Theme.gap
+        rowSpacing: 0
+        function shown(key) { return WidgetPrefs.barSlots[key] < WidgetPrefs.zoneStride * 3 }
+        Item { Layout.row: 0; Layout.column: WidgetPrefs.zoneStride - 1; Layout.fillWidth: true }
+        Item { Layout.row: 0; Layout.column: WidgetPrefs.zoneStride * 2 - 1; Layout.fillWidth: true }
 
         // ---- логотип: клик открывает лаунчер --------------------------
         Text {
-            visible: Theme.brand !== ""
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.brand
+            visible: modules.shown("brand") && !WidgetPrefs.minimalBar && Theme.brand !== ""
             Layout.alignment: Qt.AlignVCenter
             text: Theme.brand
             color: brandHover.hovered ? Theme.fg : Theme.accent
@@ -118,7 +161,9 @@ PanelWindow {
         }
 
         Rectangle {
-            visible: Theme.brand !== ""
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.brand + 1
+            visible: modules.shown("brand") && !WidgetPrefs.minimalBar && Theme.brand !== ""
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 1
             Layout.preferredHeight: 13
@@ -127,13 +172,17 @@ PanelWindow {
 
         // ---- воркспейсы ---------------------------------------------
         MangoTagRow {
-            visible: MangoTags.enabled
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.tags
+            visible: modules.shown("tags") && !WidgetPrefs.minimalBar && MangoTags.enabled
             Layout.alignment: Qt.AlignVCenter
             Layout.maximumWidth: 500
             tags: MangoTags.forOutput(bar.screen?.name || "")
         }
         Row {
-            visible: !MangoTags.enabled
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.tags
+            visible: modules.shown("tags") && !WidgetPrefs.minimalBar && !MangoTags.enabled
             Layout.alignment: Qt.AlignVCenter
             spacing: 2
 
@@ -165,6 +214,9 @@ PanelWindow {
         }
 
         Rectangle {
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.tags + 1
+            visible: modules.shown("tags") && !WidgetPrefs.minimalBar
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 1
             Layout.preferredHeight: 13
@@ -173,12 +225,17 @@ PanelWindow {
 
         // ---- заголовок активного окна --------------------------------
         Text {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 40
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.title
+            visible: modules.shown("title") && !WidgetPrefs.minimalBar
+            Layout.preferredWidth: Math.min(implicitWidth, 240)
+            Layout.maximumWidth: 240
+            Layout.minimumWidth: 0
             Layout.alignment: Qt.AlignVCenter
             elide: Text.ElideRight
             textFormat: Text.PlainText
             text: {
+                if (WidgetPrefs.minimalBar) return ""
                 if (!bar.onFocusedScreen)
                     return bar.mon ? bar.mon.name : ""
                 const t = Hyprland.activeToplevel ? Hyprland.activeToplevel.title : ""
@@ -191,7 +248,9 @@ PanelWindow {
 
         // ---- сейчас играет (MPRIS) --------------------------------
         Row {
-            visible: Theme.showMedia && Sys.media.active
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.media
+            visible: modules.shown("media") && !WidgetPrefs.minimalBar && Theme.showMedia && Sys.media.active
             Layout.alignment: Qt.AlignVCenter
             Layout.maximumWidth: Theme.mediaMaxWidth
             spacing: 6
@@ -240,7 +299,9 @@ PanelWindow {
 
         // Регулятор звука принимает прокрутку на всей высоте бара.
         Item {
-            visible: Theme.showVolume && Sys.volume.pct >= 0
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.volume
+            visible: modules.shown("volume") && !WidgetPrefs.minimalBar && Theme.showVolume && Sys.volume.pct >= 0
             Layout.fillHeight: true
             implicitWidth: volumeLabel.implicitWidth + 8
             Row {
@@ -248,7 +309,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 4
                 Text {
-                    text: Sys.volume.muted ? "mute" : "vol"
+                    text: Sys.volume.muted ? WidgetPrefs.label("тихо", "mute") : WidgetPrefs.label("звук", "vol")
                     color: Sys.volume.muted ? Theme.warn : Theme.dim
                     font.family: Theme.mono
                     font.pixelSize: Theme.fontSize
@@ -268,8 +329,10 @@ PanelWindow {
         }
 
         Text {
-            visible: Theme.showVolume && Sys.volume.microphone !== null
-            text: Sys.volume.microphone ? "mic off" : "mic"
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.mic
+            visible: modules.shown("mic") && WidgetPrefs.showWhen("mic", WidgetFeeds.recording) && Theme.showVolume && Sys.volume.microphone !== null
+            text: Sys.volume.microphone ? WidgetPrefs.label("мик выкл", "mic off") : WidgetPrefs.label("мик", "mic")
             color: Sys.volume.microphone ? Theme.warn : Theme.muted
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize
@@ -279,27 +342,34 @@ PanelWindow {
 
         // ---- телеметрия: клик = мини-монитор процессов ----------------
         Stat {
-            visible: Theme.showCpu
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.cpu
+            visible: modules.shown("cpu") && !WidgetPrefs.minimalBar && Theme.showCpu
             Layout.alignment: Qt.AlignVCenter
-            tag: "cpu"
+            tag: WidgetPrefs.label("ЦП", "cpu")
             val: Sys.telemetry.cpu + "%"
             valColor: Sys.telemetry.cpu > 80 ? Theme.warn : Theme.fg
             onClicked: Ui.toggleSys(bar.screen)
         }
 
         Stat {
-            visible: Theme.showMem
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.mem
+            visible: modules.shown("mem") && !WidgetPrefs.minimalBar && Theme.showMem
             Layout.alignment: Qt.AlignVCenter
-            tag: "mem"
+            tag: WidgetPrefs.label("ОЗУ", "mem")
             val: Sys.telemetry.mem + "%"
             valColor: Sys.telemetry.mem > 85 ? Theme.warn : Theme.fg
-            onClicked: Ui.toggleSys()
+            onClicked: Ui.toggleSys(bar.screen)
         }
 
         Stat {
-            visible: Theme.showBat && Sys.telemetry.bat >= 0
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.battery
+            visible: modules.shown("battery") && WidgetPrefs.showWhen("battery",
+                Sys.telemetry.bat <= 20 && Sys.telemetry.batteryState === "Discharging") && Theme.showBat && Sys.telemetry.bat >= 0
             Layout.alignment: Qt.AlignVCenter
-            tag: "bat"
+            tag: WidgetPrefs.label("АКБ", "bat")
             val: Sys.telemetry.bat + "%" + (Sys.telemetry.charging ? "⚡" : "")
             onClicked: Ui.toggleBattery(bar.screen)
             valColor: Sys.telemetry.bat < 15 && !Sys.telemetry.charging ? Theme.alert
@@ -307,9 +377,26 @@ PanelWindow {
                     : Theme.fg
         }
 
+        Text {
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.updates
+            Layout.alignment: Qt.AlignVCenter
+            visible: modules.shown("updates") && WidgetPrefs.showWhen("updates", WidgetFeeds.pendingUpdates > 0)
+            text: "↑ " + (WidgetFeeds.pendingUpdates >= 0 ? WidgetFeeds.pendingUpdates : WidgetFeeds.updateError ? "?" : "…")
+            color: Theme.muted
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize
+            C.ToolTip.visible: updatesHover.hovered
+            C.ToolTip.text: WidgetFeeds.updateError ? WidgetPrefs.label("Не удалось проверить обновления", "Could not check for updates")
+                : WidgetPrefs.barNames.updates
+            HoverHandler { id: updatesHover }
+        }
+
         // ---- системный трей -------------------------------------------
         Row {
-            visible: Theme.showTray && SystemTray.items.values.length > 0
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.tray
+            visible: modules.shown("tray") && !WidgetPrefs.minimalBar && Theme.showTray && SystemTray.items.values.length > 0
             Layout.alignment: Qt.AlignVCenter
             spacing: 5
 
@@ -318,6 +405,11 @@ PanelWindow {
 
                 delegate: Item {
                     id: trayItem
+                    readonly property bool menuOpen: trayMenu.visible || trayContext.visible
+                    onMenuOpenChanged: {
+                        if (menuOpen) bar.openTrayItem = trayItem
+                        else if (bar.openTrayItem === trayItem) bar.openTrayItem = null
+                    }
 
                     required property var modelData
 
@@ -335,8 +427,8 @@ PanelWindow {
                         id: trayMenu
                         menu: trayItem.modelData.menu
                         anchor.item: trayItem
-                        anchor.edges: Edges.Bottom
-                        anchor.gravity: Edges.Bottom
+                        anchor.edges: Theme.barPosition === "top" ? Edges.Bottom : Edges.Top
+                        anchor.gravity: anchor.edges
                     }
 
                     Process {
@@ -366,7 +458,7 @@ PanelWindow {
                             onDismissMenu: trayContext.visible = false
                             y: 1
                             focus: true
-                            text: trayContext.muted ? "Включить уведомления" : "Заглушить уведомления"
+                            text: trayContext.muted ? WidgetPrefs.label("Включить уведомления", "Enable notifications") : WidgetPrefs.label("Заглушить уведомления", "Mute notifications")
                             enabled: trayContext.muteKeys.length > 0
                             onClicked: {
                                 const mode = trayContext.muted ? "sound" : "history"
@@ -378,7 +470,7 @@ PanelWindow {
                             id: closeProcessItem
                             onDismissMenu: trayContext.visible = false
                             y: 32
-                            text: closeTrayProcess.running ? "Закрывается…" : "Закрыть процесс"
+                            text: closeTrayProcess.running ? WidgetPrefs.label("Закрывается…", "Closing…") : WidgetPrefs.label("Закрыть процесс", "Close process")
                             enabled: !closeTrayProcess.running
                             onClicked: {
                                 trayContext.visible = false
@@ -411,7 +503,9 @@ PanelWindow {
 
         // ---- раскладка: клик = следующая ------------------------------
         Row {
-            visible: Theme.showLayout && KbLayout.layouts.length > 0
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.layout
+            visible: modules.shown("layout") && Theme.showLayout && KbLayout.layouts.length > 0
             Layout.alignment: Qt.AlignVCenter
             spacing: 4
 
@@ -446,7 +540,9 @@ PanelWindow {
 
         // ---- wi-fi: клик = панель сетей -------------------------------
         Text {
-            visible: Theme.showWifi
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.wifi
+            visible: modules.shown("wifi") && !WidgetPrefs.minimalBar && Theme.showWifi
             Layout.alignment: Qt.AlignVCenter
             text: "\uf1eb"
             color: wifiHover.hovered ? Theme.fg
@@ -454,7 +550,7 @@ PanelWindow {
                  : !Net.enabled ? Theme.dim
                  : Net.connected ? (Net.signalPct < 30 ? Theme.warn : Theme.accent)
                  : Theme.muted
-            font.family: Theme.mono
+            font.family: WidgetPrefs.defaultFont
             font.pixelSize: Theme.fontSize
 
             TapHandler { onTapped: Ui.toggleWifi(bar.screen) }
@@ -463,7 +559,9 @@ PanelWindow {
 
         // ---- bluetooth: клик = панель устройств -----------------------
         Text {
-            visible: Theme.showBluetooth
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.bluetooth
+            visible: modules.shown("bluetooth") && !WidgetPrefs.minimalBar && Theme.showBluetooth
             Layout.alignment: Qt.AlignVCenter
             text: "\uf293"
             color: btHover.hovered ? Theme.fg
@@ -471,7 +569,7 @@ PanelWindow {
                  : !Bt.enabled ? Theme.dim
                  : Bt.connectedCount > 0 ? Theme.accent
                  : Theme.muted
-            font.family: Theme.mono
+            font.family: WidgetPrefs.defaultFont
             font.pixelSize: Theme.fontSize
 
             TapHandler { onTapped: Ui.toggleBt(bar.screen) }
@@ -480,7 +578,9 @@ PanelWindow {
 
         // ---- уведомления: клик = история ------------------------------
         Row {
-            visible: Theme.showNotifications
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.notifications
+            visible: modules.shown("notifications") && Theme.showNotifications
             Layout.alignment: Qt.AlignVCenter
             spacing: 3
 
@@ -490,7 +590,7 @@ PanelWindow {
                 color: Notif.unread > 0 ? Theme.warn
                      : notifHover.hovered ? Theme.fg
                      : Theme.dim
-                font.family: Theme.mono
+                font.family: WidgetPrefs.defaultFont
                 font.pixelSize: Theme.fontSize
 
                 TapHandler { onTapped: Ui.toggleNotify(bar.screen) }
@@ -508,6 +608,9 @@ PanelWindow {
         }
 
         Rectangle {
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.clock - 1
+            visible: modules.shown("clock") && !WidgetPrefs.minimalBar
             Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 1
             Layout.preferredHeight: 13
@@ -516,6 +619,9 @@ PanelWindow {
 
         // ---- часы: клик = календарь ----------------------------------
         Text {
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.clock
+            visible: modules.shown("clock")
             Layout.alignment: Qt.AlignVCenter
             text: bar.clockText(clock.date)
             color: clockHover.hovered ? Theme.accent : Theme.fg
@@ -529,11 +635,13 @@ PanelWindow {
 
         // ---- обои -----------------------------------------------------
         Text {
-            visible: Theme.showWallpaper
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.wallpaper
+            visible: modules.shown("wallpaper") && !WidgetPrefs.minimalBar && Theme.showWallpaper
             Layout.alignment: Qt.AlignVCenter
             text: "▦"
             color: wallpaperHover.hovered ? Theme.accent : Theme.dim
-            font.family: Theme.mono
+            font.family: WidgetPrefs.defaultFont
             font.pixelSize: Theme.fontSize
 
             TapHandler { onTapped: Ui.toggleWallpaper(bar.screen) }
@@ -542,11 +650,13 @@ PanelWindow {
 
         // ---- питание --------------------------------------------------
         Text {
-            visible: Theme.showPower
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.power
+            visible: modules.shown("power") && Theme.showPower
             Layout.alignment: Qt.AlignVCenter
             text: "⏻"
             color: powerHover.hovered ? Theme.alert : Theme.dim
-            font.family: Theme.mono
+            font.family: WidgetPrefs.defaultFont
             font.pixelSize: Theme.fontSize
 
             TapHandler { onTapped: Ui.togglePower(bar.screen) }
@@ -555,8 +665,11 @@ PanelWindow {
 
         // ---- мигающий терминальный курсор ----------------------------
         Text {
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.cursor
             id: cursor
-            visible: Theme.blinkCursor
+            property bool lit: true
+            visible: modules.shown("cursor") && !WidgetPrefs.minimalBar && lit
             Layout.alignment: Qt.AlignVCenter
             text: "█"
             color: Theme.accent
@@ -565,9 +678,9 @@ PanelWindow {
 
             Timer {
                 interval: 620
-                running: Theme.blinkCursor
+                running: !WidgetPrefs.minimalBar && modules.shown("cursor")
                 repeat: true
-                onTriggered: cursor.visible = !cursor.visible
+                onTriggered: cursor.lit = !cursor.lit
             }
         }
     }

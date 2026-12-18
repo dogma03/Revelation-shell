@@ -11,7 +11,7 @@ if (( EUID == 0 )); then echo "Запусти установку от обычн
 
 if "$system"; then
     [[ -f /etc/arch-release ]] || { echo "Системная установка рассчитана на Arch Linux." >&2; exit 1; }
-    packages=(base-devel python python-pip python-pillow json-c libpulse quickshell mangowm
+    packages=(base-devel pacman-contrib python python-pip python-pillow json-c libpulse quickshell mangowm
         greetd cage qt6-svg qt6-wayland qt6-multimedia kitty ttf-jetbrains-mono-nerd inter-font
         imagemagick swaybg swayidle hyprlock networkmanager bluez bluez-utils polkit-gnome
         pipewire-pulse pipewire-audio wireplumber wl-clipboard grim slurp libnotify

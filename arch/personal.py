@@ -11,6 +11,7 @@ gallery = home / "Wallpapers"
 state = Path(os.getenv("XDG_STATE_HOME") or home / ".local/state") / "kiroshi"
 config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config")
 files = {"preferences.json": config / "kiroshi-control.json"}
+files["custom-palettes.json"] = config / "kiroshi-palettes.json"
 for name in ("notification-rules.json", "wallpaper-filter", "wallpaper-preset"):
     files[name] = state / name
 images = {".png", ".jpeg", ".jpg", ".webp"}

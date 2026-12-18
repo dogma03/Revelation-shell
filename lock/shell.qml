@@ -10,15 +10,15 @@ ShellRoot {
     property bool awake: false
     property bool prompting: false
     property bool retry: false
-    property string status: "Ожидание запроса входа…"
+    property string status: WidgetPrefs.label("Ожидание запроса входа…", "Waiting for login prompt…")
     function begin() {
         if (!lock.secure || pam.active) return
         retry = false
         prompting = false
-        status = "Проверка…"
+        status = WidgetPrefs.label("Проверка…", "Checking…")
         if (!pam.start()) {
             retry = true
-            status = "Не удалось начать проверку. Повторить?"
+            status = WidgetPrefs.label("Не удалось начать проверку. Повторить?", "Could not start authentication. Retry?")
         }
     }
     IpcHandler {
@@ -38,7 +38,7 @@ ShellRoot {
                 lock.locked = false
                 Qt.quit()
             } else {
-                app.status = result === PamResult.Failed ? "Ответ не принят" : "Проверка не завершена"
+                app.status = result === PamResult.Failed ? WidgetPrefs.label("Ответ не принят", "Response rejected") : WidgetPrefs.label("Проверка не завершена", "Authentication incomplete")
                 app.retry = true
             }
         }
@@ -64,7 +64,7 @@ ShellRoot {
                 onSubmitted: answer => {
                     if (!lock.secure || !pam.responseRequired || !app.prompting) return
                     app.prompting = false
-                    app.status = "Проверка…"
+                    app.status = WidgetPrefs.label("Проверка…", "Checking…")
                     pam.respond(answer)
                 }
             }

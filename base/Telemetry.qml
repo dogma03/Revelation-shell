@@ -45,7 +45,7 @@ QtObject {
         if (threshold >= lastBatteryAlert) return
         lastBatteryAlert = threshold
         Quickshell.execDetached(["notify-send", "-a", "Kiroshi Shell", "-i", "battery-low",
-                                 "Низкий заряд батареи", "Осталось " + bat + "% заряда."])
+                                 WidgetPrefs.label("Низкий заряд батареи", "Low battery"), WidgetPrefs.label("Осталось ", "Remaining: ") + bat + WidgetPrefs.label("% заряда.", "%.")])
     }
 
     readonly property Timer cadence: Timer {

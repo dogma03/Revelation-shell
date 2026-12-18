@@ -17,9 +17,9 @@ ColumnLayout {
         const d = Math.floor(s / 86400)
         const h = Math.floor((s % 86400) / 3600)
         const m = Math.floor((s % 3600) / 60)
-        if (d > 0) return d + "d " + h + "h"
-        if (h > 0) return h + "h " + m + "m"
-        return m + "m"
+        if (d > 0) return d + WidgetPrefs.label(" д ", "d ") + h + WidgetPrefs.label(" ч", "h")
+        if (h > 0) return h + WidgetPrefs.label(" ч ", "h ") + m + WidgetPrefs.label(" мин", "m")
+        return m + WidgetPrefs.label(" мин", "m")
     }
 
     Process {
@@ -57,7 +57,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
-            text: "SYSTEM // TOP"
+            text: WidgetPrefs.label("СИСТЕМА // ПРОЦЕССЫ", "SYSTEM // TOP")
             color: Theme.accent
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize
@@ -65,7 +65,7 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         Text {
-            text: "up " + root.uptimeText()
+            text: WidgetPrefs.label("в работе ", "up ") + root.uptimeText()
             color: Theme.dim
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize - 1
@@ -79,9 +79,9 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         Text { Layout.preferredWidth: 22; text: "#"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
-        Text { Layout.fillWidth: true; text: "process"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
-        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: "cpu"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
-        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: "mem"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+        Text { Layout.fillWidth: true; text: WidgetPrefs.label("процесс", "process"); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: WidgetPrefs.label("ЦП", "cpu"); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: WidgetPrefs.label("ОЗУ", "mem"); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
     }
 
     // ---- процессы --------------------------------------------------
@@ -172,7 +172,7 @@ ColumnLayout {
             Text {
                 id: htopLbl
                 anchors.centerIn: parent
-                text: "kill heaviest"
+                text: WidgetPrefs.label("завершить самый нагруженный", "kill heaviest")
                 color: killerHover.hovered ? Theme.fg : Theme.muted
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1

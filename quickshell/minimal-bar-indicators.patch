@@ -1,0 +1,51 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -105,5 +105,5 @@
+         // ---- логотип: клик открывает лаунчер --------------------------
+         Text {
+-            visible: Theme.brand !== ""
++            visible: !WidgetPrefs.minimalBar && Theme.brand !== ""
+             Layout.alignment: Qt.AlignVCenter
+             text: Theme.brand
+@@ -119,5 +119,5 @@
+ 
+         Rectangle {
+-            visible: Theme.brand !== ""
++            visible: !WidgetPrefs.minimalBar && Theme.brand !== ""
+             Layout.alignment: Qt.AlignVCenter
+             Layout.preferredWidth: 1
+@@ -128,5 +128,5 @@
+         // ---- воркспейсы ---------------------------------------------
+         MangoTagRow {
+-            visible: MangoTags.enabled
++            visible: !WidgetPrefs.minimalBar && MangoTags.enabled
+             Layout.alignment: Qt.AlignVCenter
+             Layout.maximumWidth: 500
+@@ -134,5 +134,5 @@
+         }
+         Row {
+-            visible: !MangoTags.enabled
++            visible: !WidgetPrefs.minimalBar && !MangoTags.enabled
+             Layout.alignment: Qt.AlignVCenter
+             spacing: 2
+@@ -243,5 +243,5 @@
+         // Регулятор звука принимает прокрутку на всей высоте бара.
+         Item {
+-            visible: Theme.showVolume && Sys.volume.pct >= 0
++            visible: !WidgetPrefs.minimalBar && Theme.showVolume && Sys.volume.pct >= 0
+             Layout.fillHeight: true
+             implicitWidth: volumeLabel.implicitWidth + 8
+@@ -300,5 +300,5 @@
+ 
+         Stat {
+-            visible: Theme.showBat && Sys.telemetry.bat >= 0
++            visible: !WidgetPrefs.minimalBar && Theme.showBat && Sys.telemetry.bat >= 0
+             Layout.alignment: Qt.AlignVCenter
+             tag: WidgetPrefs.label("АКБ", "bat")
+@@ -449,5 +449,5 @@
+         // ---- wi-fi: клик = панель сетей -------------------------------
+         Text {
+-            visible: Theme.showWifi
++            visible: !WidgetPrefs.minimalBar && Theme.showWifi
+             Layout.alignment: Qt.AlignVCenter
+             text: "\uf1eb"

@@ -95,22 +95,40 @@ QtObject {
         pendingCommand = command
         applyPending()
     }
+    property bool redrawRequested: false
+    readonly property Connections asciiChanges: Connections {
+        target: WidgetPrefs
+        function onAsciiWallpaperChanged() {
+            root.redrawRequested = true
+            Qt.callLater(root.applyPending)
+        }
+    }
     function applyPending() {
-        if (!pendingCommand || restorer.running || setter.running)
+        if (restorer.running || setter.running)
             return
+        if (!pendingCommand) {
+            if (!redrawRequested || !current) return
+            redrawRequested = false
+            setWallpaper(current)
+            return
+        }
         failure = ""
         const command = pendingCommand
         pendingCommand = null
         setter.exec(command)
     }
 
+    readonly property Timer rotationTimer: Timer {
+        interval: 10 * 60 * 1000
+        repeat: true
+        running: WidgetPrefs.rotateWallpaper && root.ready && !root.changingWallpaper
+        onTriggered: root.random()
+    }
+
     function random() {
-        if (files.length === 0)
-            return
-        let pick = files[Math.floor(Math.random() * files.length)]
-        if (files.length > 1 && pick === current)
-            pick = files[(files.indexOf(pick) + 1) % files.length]
-        setWallpaper(pick)
+        const choices = files.filter(path => path !== current)
+        if (choices.length)
+            setWallpaper(choices[Math.floor(Math.random() * choices.length)])
     }
 
     function baseName(path) {
@@ -171,7 +189,7 @@ QtObject {
         onExited: code => {
             if (code === 0) Theme.wal.colors.reload()
             else
-                root.failure = "Не удалось применить обои и палитру pywal"
+                root.failure = WidgetPrefs.label("Не удалось применить обои и палитру pywal", "Could not apply wallpaper and pywal palette")
             Qt.callLater(root.applyPending)
         }
     }

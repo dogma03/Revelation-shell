@@ -122,8 +122,8 @@ PanelWindow {
         }
         if (root.isCommand) {
             return [{
-                name: root.commandText === "" ? "(введите команду)" : root.commandText,
-                comment: "shell  ⏎",
+                name: root.commandText === "" ? WidgetPrefs.label("(введите команду)", "(enter a command)") : root.commandText,
+                comment: WidgetPrefs.label("команда  ⏎", "shell  \u23ce"),
                 icon: "utilities-terminal",
                 isCommand: true
             }]
@@ -133,7 +133,7 @@ PanelWindow {
             return root.apps
         const apps = rankedApps(root.apps, q)
         if (root.mathQuery && root.answerFor === root.query)
-            return [{ name: root.answer, comment: "Калькулятор", icon: "accessories-calculator",
+            return [{ name: root.answer, comment: WidgetPrefs.label("Калькулятор", "Calculator"), icon: "accessories-calculator",
                       isCalculator: true }].concat(apps)
         return apps
     }
@@ -265,7 +265,7 @@ PanelWindow {
                 spacing: 8
 
                 Text {
-                    text: root.clipMode ? "CLIPBOARD" : "LAUNCHER"
+                    text: root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER")
                     color: Theme.accent
                     font.family: Theme.mono
                     font.pixelSize: Theme.fontSize - 1
@@ -345,7 +345,7 @@ PanelWindow {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
                         visible: input.text === ""
-                        text: "приложение   ·   2+2   ·   клип   ·   > команда"
+                        text: WidgetPrefs.label("приложение   ·   2+2   ·   клип   ·   > команда", "app   ·   2+2   ·   clip   ·   > command")
                         color: Theme.dim
                         font.family: Theme.mono
                         font.pixelSize: Theme.fontSize + 2
@@ -448,9 +448,9 @@ PanelWindow {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 visible: root.matches.length === 0
-                text: root.clipMode && !clipWatcher.running ? "История недоступна · проверь wl-paste"
-                    : root.clipMode && !root.clipHistory.length ? "Скопируй текст, чтобы он появился здесь"
-                    : "— нет совпадений —"
+                text: root.clipMode && !clipWatcher.running ? WidgetPrefs.label("История недоступна · проверь wl-paste", "History unavailable · check wl-paste")
+                    : root.clipMode && !root.clipHistory.length ? WidgetPrefs.label("Скопируй текст, чтобы он появился здесь", "Copy text to see it here")
+                    : WidgetPrefs.label("— нет совпадений —", "— No matches —")
                 color: Theme.dim
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize
@@ -472,10 +472,10 @@ PanelWindow {
                 spacing: 14
 
                 Repeater {
-                    model: root.clipMode ? [["↑ ↓", "выбор"], ["⏎", "скопировать"], ["del", "удалить"], ["esc", "закрыть"]] : [
-                        ["↑ ↓", "выбор"],
-                        ["⏎", root.matches[root.selected]?.isCalculator ? "подставить" : "запуск"],
-                        ["esc", "закрыть"]
+                    model: root.clipMode ? [["↑ ↓", WidgetPrefs.label("выбор", "select")], ["⏎", WidgetPrefs.label("скопировать", "copy")], ["del", WidgetPrefs.label("удалить", "delete")], ["esc", WidgetPrefs.label("закрыть", "close")]] : [
+                        ["↑ ↓", WidgetPrefs.label("выбор", "select")],
+                        ["⏎", root.matches[root.selected]?.isCalculator ? WidgetPrefs.label("подставить", "complete") : WidgetPrefs.label("запуск", "launch")],
+                        ["esc", WidgetPrefs.label("закрыть", "close")]
                     ]
 
                     delegate: RowLayout {

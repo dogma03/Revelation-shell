@@ -1,0 +1,47 @@
+--- a/PowerContent.qml
++++ b/PowerContent.qml
+@@ -1,3 +1,4 @@
+ import QtQuick
++import QtQuick.Controls.Basic as Controls
+ import QtQuick.Layouts
+ import Quickshell
+@@ -47,4 +48,39 @@
+ 
+     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++
++    Controls.Switch {
++        id: minimalSwitch
++        Layout.fillWidth: true
++        implicitHeight: 26
++        leftPadding: 10
++        rightPadding: 8
++        text: WidgetPrefs.label("Минимализм", "Minimal mode")
++        checked: WidgetPrefs.minimalBar
++        onClicked: WidgetPrefs.save("minimalBar", !WidgetPrefs.minimalBar)
++        contentItem: Text {
++            text: minimalSwitch.text
++            rightPadding: minimalSwitch.indicator.width + 8
++            verticalAlignment: Text.AlignVCenter
++            elide: Text.ElideRight
++            font.family: Theme.mono
++            font.pixelSize: Theme.fontSize - 1
++            color: Theme.fg
++        }
++        indicator: Rectangle {
++            x: minimalSwitch.width - width - minimalSwitch.rightPadding
++            anchors.verticalCenter: parent.verticalCenter
++            width: 28; height: 14; radius: 7
++            color: minimalSwitch.checked ? Theme.accent : Theme.line
++            Rectangle {
++                x: minimalSwitch.checked ? parent.width - width - 2 : 2
++                anchors.verticalCenter: parent.verticalCenter
++                width: 10; height: 10; radius: 5
++                color: minimalSwitch.checked ? Theme.bg : Theme.fg
++            }
++        }
++        background: Rectangle {
++            color: minimalSwitch.hovered || minimalSwitch.visualFocus ? Theme.line : "transparent"
++        }
++    }
+ 
+     Repeater {

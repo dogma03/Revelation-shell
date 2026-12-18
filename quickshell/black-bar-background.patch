@@ -1,0 +1,11 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -51,7 +51,7 @@
+     // фон-пластина + волосяная линия со стороны рабочего стола
+     Rectangle {
+         anchors.fill: parent
+-        color: Theme.bg
++        color: "#000000"
+     }
+     Rectangle {
+         anchors.left: parent.left

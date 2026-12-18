@@ -1,8 +1,8 @@
-function rate(n) {
+function rate(n, language) {
     if (!Number.isFinite(n)) return "—"
-    if (n < 1024) return Math.round(n) + " Б/с"
-    if (n < 1048576) return (n/1024).toFixed(1) + " КиБ/с"
-    return (n/1048576).toFixed(1) + " МиБ/с"
+    if (n < 1024) return Math.round(n) + (language === "en" ? " B/s" : " Б/с")
+    if (n < 1048576) return (n/1024).toFixed(1) + (language === "en" ? " KiB/s" : " КиБ/с")
+    return (n/1048576).toFixed(1) + (language === "en" ? " MiB/s" : " МиБ/с")
 }
 function strip(values) {
     return values.map(n=>"▁▂▃▄▅▆▇█"[Math.min(7,Math.floor(Math.log2(1+n/1024)/1.9))]).join("")
@@ -25,7 +25,7 @@ function radar(history) {
     }
     return Array.from({length:5},(_,y)=>String.fromCharCode(...cells.slice(y*11,y*11+11).map(n=>0x2800+n))).join("\n")
 }
-function moon(date) {
+function moon(date, language) {
     const cycle=29.530588853
     const days=(date.getTime()-Date.UTC(2000,0,6,18,14))/86400000
     const phase=((days%cycle)+cycle)%cycle/cycle, angle=2*Math.PI*phase
@@ -40,6 +40,6 @@ function moon(date) {
         }
         rows.push(line)
     }
-    const names=["Новолуние","Растущий серп","Первая четверть","Растущая Луна","Полнолуние","Убывающая Луна","Последняя четверть","Убывающий серп"]
+    const names=language === "en" ? ["New moon","Waxing crescent","First quarter","Waxing gibbous","Full moon","Waning gibbous","Last quarter","Waning crescent"] : ["Новолуние","Растущий серп","Первая четверть","Растущая Луна","Полнолуние","Убывающая Луна","Последняя четверть","Убывающий серп"]
     return {art:rows.join("\n"),name:names[Math.round(phase*8)%8],percent:Math.round((1-Math.cos(angle))*50)}
 }

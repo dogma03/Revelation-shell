@@ -1,0 +1,94 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -34,5 +34,5 @@
+ 
+     LazyLoader {
+-        active: Sys.media.active && Ui.mediaScreen === bar.modelData
++        active: !WidgetPrefs.minimalBar && Sys.media.active && Ui.mediaScreen === bar.modelData
+         MediaPanel { origin: bar.modelData; titleX: Ui.mediaX }
+     }
+@@ -166,4 +166,5 @@
+ 
+         Rectangle {
++            visible: !WidgetPrefs.minimalBar
+             Layout.alignment: Qt.AlignVCenter
+             Layout.preferredWidth: 1
+@@ -180,4 +181,5 @@
+             textFormat: Text.PlainText
+             text: {
++                if (WidgetPrefs.minimalBar) return ""
+                 if (!bar.onFocusedScreen)
+                     return bar.mon ? bar.mon.name : ""
+@@ -192,5 +194,5 @@
+         // ---- сейчас играет (MPRIS) --------------------------------
+         Row {
+-            visible: Theme.showMedia && Sys.media.active
++            visible: !WidgetPrefs.minimalBar && Theme.showMedia && Sys.media.active
+             Layout.alignment: Qt.AlignVCenter
+             Layout.maximumWidth: Theme.mediaMaxWidth
+@@ -269,5 +271,5 @@
+ 
+         Text {
+-            visible: Theme.showVolume && Sys.volume.microphone !== null
++            visible: !WidgetPrefs.minimalBar && Theme.showVolume && Sys.volume.microphone !== null
+             text: Sys.volume.microphone ? WidgetPrefs.label("мик выкл", "mic off") : WidgetPrefs.label("мик", "mic")
+             color: Sys.volume.microphone ? Theme.warn : Theme.muted
+@@ -280,5 +282,5 @@
+         // ---- телеметрия: клик = мини-монитор процессов ----------------
+         Stat {
+-            visible: Theme.showCpu
++            visible: !WidgetPrefs.minimalBar && Theme.showCpu
+             Layout.alignment: Qt.AlignVCenter
+             tag: WidgetPrefs.label("ЦП", "cpu")
+@@ -289,5 +291,5 @@
+ 
+         Stat {
+-            visible: Theme.showMem
++            visible: !WidgetPrefs.minimalBar && Theme.showMem
+             Layout.alignment: Qt.AlignVCenter
+             tag: WidgetPrefs.label("ОЗУ", "mem")
+@@ -310,5 +312,5 @@
+         // ---- системный трей -------------------------------------------
+         Row {
+-            visible: Theme.showTray && SystemTray.items.values.length > 0
++            visible: !WidgetPrefs.minimalBar && Theme.showTray && SystemTray.items.values.length > 0
+             Layout.alignment: Qt.AlignVCenter
+             spacing: 5
+@@ -464,5 +466,5 @@
+         // ---- bluetooth: клик = панель устройств -----------------------
+         Text {
+-            visible: Theme.showBluetooth
++            visible: !WidgetPrefs.minimalBar && Theme.showBluetooth
+             Layout.alignment: Qt.AlignVCenter
+             text: "\uf293"
+@@ -509,4 +511,5 @@
+ 
+         Rectangle {
++            visible: !WidgetPrefs.minimalBar
+             Layout.alignment: Qt.AlignVCenter
+             Layout.preferredWidth: 1
+@@ -530,5 +533,5 @@
+         // ---- обои -----------------------------------------------------
+         Text {
+-            visible: Theme.showWallpaper
++            visible: !WidgetPrefs.minimalBar && Theme.showWallpaper
+             Layout.alignment: Qt.AlignVCenter
+             text: "▦"
+@@ -557,5 +560,6 @@
+         Text {
+             id: cursor
+-            visible: Theme.blinkCursor
++            property bool lit: true
++            visible: !WidgetPrefs.minimalBar && Theme.blinkCursor && lit
+             Layout.alignment: Qt.AlignVCenter
+             text: "█"
+@@ -566,7 +570,7 @@
+             Timer {
+                 interval: 620
+-                running: Theme.blinkCursor
++                running: !WidgetPrefs.minimalBar && Theme.blinkCursor
+                 repeat: true
+-                onTriggered: cursor.visible = !cursor.visible
++                onTriggered: cursor.lit = !cursor.lit
+             }
+         }

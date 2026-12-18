@@ -11,12 +11,12 @@ RowLayout {
     property string effect: Wallpaper.filterSettings[0]
     property int strength: Number(Wallpaper.filterSettings[1])
     readonly property var options: [
-        ["none", "Без фильтра"], ["dim", "Темнее"], ["blur", "Размытие"],
-        ["cyan", "Бирюза"], ["amber", "Янтарь"], ["violet", "Фиолет"],
-        ["negative", "Негатив"], ["mono", "Монохром"], ["sepia", "Сепия"]
+        ["none", WidgetPrefs.label("Без фильтра", "No filter")], ["dim", WidgetPrefs.label("Темнее", "Darker")], ["blur", WidgetPrefs.label("Размытие", "Blur")],
+        ["cyan", WidgetPrefs.label("Бирюза", "Turquoise")], ["amber", WidgetPrefs.label("Янтарь", "Amber")], ["violet", WidgetPrefs.label("Фиолет", "Violet")],
+        ["negative", WidgetPrefs.label("Негатив", "Negative")], ["mono", WidgetPrefs.label("Монохром", "Monochrome")], ["sepia", WidgetPrefs.label("Сепия", "Sepia")]
     ]
-    readonly property string request: JSON.stringify([imagePath, effect, strength])
-    readonly property bool original: effect === "none" || strength === 0
+    readonly property string request: JSON.stringify([imagePath, effect, strength, WidgetPrefs.asciiWallpaper])
+    readonly property bool original: !WidgetPrefs.asciiWallpaper && (effect === "none" || strength === 0)
     property string rendered: ""
     property string completed: ""
     property string failed: ""
@@ -29,7 +29,7 @@ RowLayout {
             if (editor.original || !editor.imagePath || worker.running || editor.ready) return
             worker.key = editor.request
             worker.exec(["bash", Quickshell.shellPath("scripts/wallpaper-render.sh"), "preview",
-                         editor.imagePath, editor.effect, String(editor.strength)])
+                         editor.imagePath, editor.effect, String(editor.strength), WidgetPrefs.asciiWallpaper ? "ascii" : "plain"])
         }
     }
     Process {
@@ -62,16 +62,38 @@ RowLayout {
         Text {
             anchors.centerIn: parent
             visible: !editor.ready && !!editor.imagePath
-            text: editor.failed === editor.request ? "Ошибка фильтра" : "Обработка…"
+            text: editor.failed === editor.request ? WidgetPrefs.label("Ошибка фильтра", "Filter error") : WidgetPrefs.label("Обработка…", "Processing…")
             color: Theme.muted
             font.family: Theme.mono
         }
     }
     ColumnLayout {
         Layout.fillWidth: true
+        Controls.Button {
+            id: ascii
+            text: "ASCII"
+            checkable: true
+            checked: WidgetPrefs.asciiWallpaper
+            onClicked: WidgetPrefs.save("asciiWallpaper", checked)
+            leftPadding: 9
+            rightPadding: 9
+            topPadding: 3
+            bottomPadding: 3
+            contentItem: Text {
+                text: ascii.text
+                color: ascii.checked ? Theme.bg : Theme.fg
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSize - 1
+                horizontalAlignment: Text.AlignHCenter
+            }
+            background: Rectangle {
+                color: ascii.checked ? Theme.accent : ascii.hovered ? Theme.line : Theme.bg
+                border.color: ascii.visualFocus ? Theme.fg : ascii.checked ? Theme.accent : Theme.line
+            }
+        }
         WallpaperComboBox {
-            widthSample: "Без фильтра"
-            Accessible.name: "Фильтр обоев"
+            widthSample: WidgetPrefs.label("Без фильтра", "No filter")
+            Accessible.name: WidgetPrefs.label("Фильтр обоев", "Wallpaper filter")
             model: editor.options.map(option => option[1])
             currentIndex: editor.options.findIndex(option => option[0] === editor.effect)
             onActivated: index => { editor.effect = editor.options[index][0]; editor.edited() }
@@ -81,7 +103,7 @@ RowLayout {
             visible: editor.effect !== "none"
             Controls.Slider {
                 id: amount
-                Accessible.name: "Сила фильтра"
+                Accessible.name: WidgetPrefs.label("Сила фильтра", "Filter strength")
                 Layout.fillWidth: true
                 from: 0; to: 100; stepSize: 1
                 value: editor.strength

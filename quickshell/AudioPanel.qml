@@ -1,12 +1,13 @@
 import QtQuick
+import QtQuick.Controls.Basic as C
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 
 PanelWindow {
     id: panel
-    property bool mixerOpen: false
-    onVisibleChanged: if (!visible) mixerOpen = false
+    property bool mixerOpen: true
+    onVisibleChanged: if (!visible) mixerOpen = true
     screen: Ui.audioScreen || Ui.focusedScreen
     visible: Ui.audioOpen && screen === (Ui.audioScreen || Ui.focusedScreen)
     anchors { top: true; bottom: true; left: true; right: true }
@@ -29,6 +30,8 @@ PanelWindow {
             anchors.top: Theme.barPosition === "top" ? parent.top : undefined
             anchors.bottom: Theme.barPosition === "bottom" ? parent.bottom : undefined
             anchors.margins: 8
+            anchors.topMargin: 8
+            anchors.bottomMargin: anchors.topMargin
             width: Math.min(400, panel.width - 16)
             height: body.implicitHeight + 24
             color: Theme.surface
@@ -42,18 +45,24 @@ PanelWindow {
                     Layout.fillWidth: true
                     Text {
                         Layout.fillWidth: true
-                        text: panel.mixerOpen ? "Микшер приложений" : "Аудиовыход"
+                        text: panel.mixerOpen ? WidgetPrefs.label("Микшер приложений", "App mixer") : WidgetPrefs.label("Аудиовыход", "Audio output")
                         font.family: Theme.mono
                         color: Theme.accent
                     }
-                    Text {
-                        text: panel.mixerOpen ? "‹ К выходам" : "Приложения ›"
-                        font.family: Theme.mono
-                        color: Theme.fg
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: panel.mixerOpen = !panel.mixerOpen }
+                    C.Button {
+                        id: switchPage
+                        text: panel.mixerOpen ? WidgetPrefs.label("Выходы ›", "Outputs ›") : WidgetPrefs.label("‹ Микшер", "‹ Mixer")
+                        leftPadding: 9
+                        rightPadding: 9
+                        onClicked: panel.mixerOpen = !panel.mixerOpen
+                        contentItem: Text { text: switchPage.text; font.family: Theme.mono; color: Theme.fg; font.pixelSize: Theme.fontSize }
+                        background: Rectangle {
+                            color: switchPage.hovered ? Theme.line : Theme.bg
+                            border.color: switchPage.visualFocus ? Theme.accent : Theme.line
+                        }
                     }
                 }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
                 Loader {
                     Layout.fillWidth: true
                     visible: active
@@ -89,13 +98,13 @@ PanelWindow {
                 }
                 Text {
                     visible: !panel.mixerOpen && !devices.count
-                    text: "Нет доступных выходов"
+                    text: WidgetPrefs.label("Нет доступных выходов", "No outputs available")
                     color: Theme.muted
                     font.family: Theme.mono
                 }
                 Text {
                     visible: !panel.mixerOpen && Sys.volume.failed
-                    text: "Не удалось изменить настройки звука"
+                    text: WidgetPrefs.label("Не удалось изменить настройки звука", "Could not change audio settings")
                     color: Theme.warn
                     font.family: Theme.mono
                 }

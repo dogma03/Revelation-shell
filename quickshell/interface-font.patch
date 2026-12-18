@@ -1,0 +1,65 @@
+--- a/base/Theme.qml
++++ b/base/Theme.qml
+@@ -23,12 +23,9 @@
+     readonly property color alert:    "#e60000"   // ошибка, критично
+ 
+     // ---- типографика ---------------------------------------------
+-    // Терминальный вид: всё моноширинным.
+-    // Если поставишь шрифты из kiroshi-shell — можно выставить
+-    //   ui: "Rajdhani"   text: "Tektur"
+-    readonly property string mono: "JetBrainsMono Nerd Font Mono"
+-    readonly property string ui:   "JetBrainsMono Nerd Font Mono"
+-    readonly property string text: "JetBrainsMono Nerd Font Mono"
++    readonly property string mono: WidgetPrefs.interfaceFont
++    readonly property string ui: mono
++    readonly property string text: mono
+     readonly property int fontSize: 12
+     readonly property int letterSpacing: 1
+ 
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -550,7 +550,7 @@
+                  : !Net.enabled ? Theme.dim
+                  : Net.connected ? (Net.signalPct < 30 ? Theme.warn : Theme.accent)
+                  : Theme.muted
+-            font.family: Theme.mono
++            font.family: WidgetPrefs.defaultFont
+             font.pixelSize: Theme.fontSize
+ 
+             TapHandler { onTapped: Ui.toggleWifi(bar.screen) }
+@@ -569,7 +569,7 @@
+                  : !Bt.enabled ? Theme.dim
+                  : Bt.connectedCount > 0 ? Theme.accent
+                  : Theme.muted
+-            font.family: Theme.mono
++            font.family: WidgetPrefs.defaultFont
+             font.pixelSize: Theme.fontSize
+ 
+             TapHandler { onTapped: Ui.toggleBt(bar.screen) }
+@@ -590,7 +590,7 @@
+                 color: Notif.unread > 0 ? Theme.warn
+                      : notifHover.hovered ? Theme.fg
+                      : Theme.dim
+-                font.family: Theme.mono
++                font.family: WidgetPrefs.defaultFont
+                 font.pixelSize: Theme.fontSize
+ 
+                 TapHandler { onTapped: Ui.toggleNotify(bar.screen) }
+@@ -641,7 +641,7 @@
+             Layout.alignment: Qt.AlignVCenter
+             text: "▦"
+             color: wallpaperHover.hovered ? Theme.accent : Theme.dim
+-            font.family: Theme.mono
++            font.family: WidgetPrefs.defaultFont
+             font.pixelSize: Theme.fontSize
+ 
+             TapHandler { onTapped: Ui.toggleWallpaper(bar.screen) }
+@@ -656,7 +656,7 @@
+             Layout.alignment: Qt.AlignVCenter
+             text: "⏻"
+             color: powerHover.hovered ? Theme.alert : Theme.dim
+-            font.family: Theme.mono
++            font.family: WidgetPrefs.defaultFont
+             font.pixelSize: Theme.fontSize
+ 
+             TapHandler { onTapped: Ui.togglePower(bar.screen) }

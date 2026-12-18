@@ -9,7 +9,8 @@ PanelWindow {
     screen: modelData
 
     readonly property var corners: [1, 2, 3, 4].map(
-        position => WidgetPrefs.ultraSaving ? [] : WidgetPrefs.catalog.filter(entry => WidgetPrefs.position(entry) === position))
+        position => WidgetPrefs.desktopWidgetsEnabled
+            ? WidgetPrefs.widgetZones[position] : [])
     readonly property bool usesLeft: corners[0].length > 0 || corners[2].length > 0
     readonly property bool usesRight: corners[1].length > 0 || corners[3].length > 0
     readonly property bool usesTop: corners[0].length > 0 || corners[1].length > 0
@@ -17,7 +18,11 @@ PanelWindow {
 
     visible: usesLeft || usesRight
     anchors { left: desktop.usesLeft; right: desktop.usesRight; top: desktop.usesTop; bottom: desktop.usesBottom }
-    margins { left: 16; right: 16; top: 44; bottom: 16 }
+    margins {
+        left: 16; right: 16
+        top: Theme.barPosition === "top" ? Theme.barHeight + 14 : 16
+        bottom: Theme.barPosition === "bottom" ? Theme.barHeight + 14 : 16
+    }
     implicitWidth: Math.max(1, topLeft.implicitWidth, topRight.implicitWidth,
                             bottomLeft.implicitWidth, bottomRight.implicitWidth)
     implicitHeight: Math.max(1, topLeft.implicitHeight, topRight.implicitHeight,

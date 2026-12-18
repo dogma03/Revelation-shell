@@ -9,6 +9,8 @@ import Quickshell.Services.Mpris
 Rectangle {
     id: face
     required property bool accepting
+    readonly property string promptText: /^(password|пароль)\s*:?$/i.test(prompt.trim())
+        ? WidgetPrefs.label("Пароль:", "Password:") : prompt
     required property string prompt
     property bool retryAvailable: false
     required property bool awake
@@ -73,15 +75,15 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             availableWidth: terminal.width
         }
-        Caption { color: "#97a09a"; text: clock.date.toLocaleString(Qt.locale(), "dd.MM.yyyy  HH:mm") }
+        Caption { color: "#97a09a"; text: clock.date.toLocaleDateString(WidgetPrefs.locale, Locale.ShortFormat) + "  " + Qt.formatTime(clock.date, "HH:mm") }
         RowLayout {
             Layout.fillWidth: true
-            Caption { Layout.fillWidth: true; text: face.here ? face.prompt : "Сеанс заблокирован"; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            Caption { Layout.fillWidth: true; text: face.here ? face.promptText : WidgetPrefs.label("Сеанс заблокирован", "Session locked"); wrapMode: Text.Wrap; elide: Text.ElideNone }
             Action {
-                text: KbLayout.activeCode || "Раскладка"
-                Accessible.name: "Сменить раскладку · " + text
+                text: KbLayout.activeCode || WidgetPrefs.label("Раскладка", "Layout")
+                Accessible.name: WidgetPrefs.label("Сменить раскладку · ", "Switch layout · ") + text
                 C.ToolTip.visible: hovered
-                C.ToolTip.text: "Сменить раскладку · Super + Пробел"
+                C.ToolTip.text: WidgetPrefs.label("Сменить раскладку · Super + Пробел", "Switch layout · Super + Space")
                 onClicked: KbLayout.next()
             }
         }
@@ -94,7 +96,7 @@ Rectangle {
                 Layout.fillWidth: true
                 clip: true
                 font.pixelSize: 14
-                Accessible.name: face.prompt
+                Accessible.name: face.promptText
                 echoMode: TextInput.Password
                 passwordCharacter: "*"
                 passwordMaskDelay: 0
@@ -116,12 +118,12 @@ Rectangle {
         }
         RowLayout {
             visible: face.here && face.accepting
-            Action { id: reveal; text: "Показать"; Accessible.description: "Удерживай, чтобы увидеть введённый текст" }
-            Action { text: "Войти"; onClicked: entry.accepted() }
+            Action { id: reveal; text: WidgetPrefs.label("Показать", "Show"); Accessible.description: WidgetPrefs.label("Удерживай, чтобы увидеть введённый текст", "Hold to reveal entered text") }
+            Action { text: WidgetPrefs.label("Войти", "Sign in"); onClicked: entry.accepted() }
         }
         Action {
             visible: face.here && face.retryAvailable
-            text: "Повторить"
+            text: WidgetPrefs.label("Повторить", "Retry")
             focusPolicy: Qt.StrongFocus
             onVisibleChanged: if (visible) forceActiveFocus()
             onClicked: face.retryRequested()
@@ -132,9 +134,9 @@ Rectangle {
             Caption { Layout.fillWidth: true; text: face.player?.trackTitle || face.player?.identity || "" }
             Caption { Layout.fillWidth: true; visible: !!text; text: face.player?.trackArtist || "" }
             RowLayout {
-                Action { text: "Пред."; enabled: !!face.player?.canGoPrevious; onClicked: face.player?.previous() }
-                Action { text: "Пауза"; enabled: !!face.player?.canPause; onClicked: face.player?.pause() }
-                Action { text: "След."; enabled: !!face.player?.canGoNext; onClicked: face.player?.next() }
+                Action { text: WidgetPrefs.label("Пред.", "Prev."); enabled: !!face.player?.canGoPrevious; onClicked: face.player?.previous() }
+                Action { text: WidgetPrefs.label("Пауза", "Pause"); enabled: !!face.player?.canPause; onClicked: face.player?.pause() }
+                Action { text: WidgetPrefs.label("След.", "Next"); enabled: !!face.player?.canGoNext; onClicked: face.player?.next() }
             }
         }
     }

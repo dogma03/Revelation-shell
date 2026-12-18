@@ -97,7 +97,7 @@ QtObject {
         const mode = rules.modeFor(key)
         const entry = {
             appKey: key,
-            app: n.appName || "system",
+            app: n.appName || "",
             summary: n.summary || "",
             body: n.body || "",
             urgency: n.urgency,
@@ -182,7 +182,7 @@ QtObject {
     }
 
     function appLabel(n) {
-        return n && n.appName ? n.appName : "system"
+        return n && n.appName ? n.appName : WidgetPrefs.label("Система", "System")
     }
 
     function iconSource(n) {

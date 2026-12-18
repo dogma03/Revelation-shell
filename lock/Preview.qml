@@ -4,7 +4,7 @@ import Quickshell
 
 ShellRoot {
     FloatingWindow {
-        title: "Kiroshi · предпросмотр блокировки"
+        title: WidgetPrefs.label("Kiroshi · предпросмотр блокировки", "Kiroshi · lock screen preview")
         implicitWidth: 840
         implicitHeight: 560
         visible: true
@@ -13,9 +13,9 @@ ShellRoot {
             awake: false
             onWakeRequested: awake = true
             accepting: true
-            property string hint: "Предпросмотр · введи пробный текст"
+            property string hint: WidgetPrefs.label("Предпросмотр · введи пробный текст", "Preview · enter sample text")
             prompt: hint
-            onSubmitted: hint = "Демонстрация завершена"
+            onSubmitted: hint = WidgetPrefs.label("Демонстрация завершена", "Demo complete")
         }
     }
 }

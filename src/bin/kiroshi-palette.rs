@@ -149,6 +149,20 @@ fn scheme(style: &str, base: &[Rgb; 19], wall: &str) -> String {
 fn run() -> Result<(), String> {
     let args: Vec<_> = env::args().skip(1).collect();
     let wall = args.first().ok_or("missing wallpaper")?;
+    let custom = args.get(1).and_then(|name| name.strip_prefix("custom:"));
+    if wall == "--custom" || custom.is_some() {
+        let exe = env::current_exe().map_err(|e| e.to_string())?;
+        let script = exe.with_file_name("scripts").join("custom-palettes.py");
+        let mut cmd = Command::new("python3");
+        cmd.arg(script);
+        if let Some(name) = custom {
+            cmd.args(["get", name, wall]);
+        } else {
+            cmd.arg("list");
+        }
+        return cmd.status().map_err(|e| e.to_string())?.success()
+            .then_some(()).ok_or_else(|| "Не удалось прочитать кастомные палитры".into());
+    }
     if wall == "--fixed" {
         let entries = FIXED
             .iter()

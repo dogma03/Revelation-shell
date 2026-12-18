@@ -29,29 +29,35 @@ helper="$(dirname "$(readlink -f "$0")")/../kiroshi-palette"
 # Keep the original as the source for the palette and the wallpaper browser.
 effect=none strength=45 slot=0
 if [[ -s "$STATE_DIR/wallpaper-filter" ]]; then
-    read -r effect strength slot < "$STATE_DIR/wallpaper-filter"
+    read -r effect strength slot _ < "$STATE_DIR/wallpaper-filter"
 fi
 effect="${3:-$effect}"
 strength="${4:-$strength}"
+ascii=plain
+if python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("asciiWallpaper") is not True)' "${XDG_CONFIG_HOME:-$HOME/.config}/kiroshi-control.json" >/dev/null 2>&1; then ascii=ascii; fi
 display="$wall"
-if [[ $effect != none && $strength != 0 ]]; then
+if [[ $ascii == ascii || ( $effect != none && $strength != 0 ) ]]; then
     if [[ $slot == 1 ]]; then slot=0; else slot=1; fi
     display="$STATE_DIR/filtered-$slot.png"
-    bash "$(dirname "$helper")/scripts/wallpaper-render.sh" apply "$wall" "$effect" "$strength" > "$work/image.png"
+    bash "$(dirname "$helper")/scripts/wallpaper-render.sh" apply "$wall" "$effect" "$strength" "$ascii" > "$work/image.png"
     mv -f -- "$work/image.png" "$display"
 fi
 desktop="${XDG_CURRENT_DESKTOP:-}"
 mango=false
 if [[ -n ${MANGO_INSTANCE_SIGNATURE:-} || :${desktop,,}: == *:mango:* ]]; then mango=true; fi
+applied=false
 if "$mango"; then
     if command -v swaybg >/dev/null && ! command -v swww >/dev/null && ! command -v awww >/dev/null; then
         cache="${PYWAL_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/wal}"
         previous=""
         if [[ -s "$cache/wal" ]]; then previous=$(cat "$cache/wal"); fi
         python3 "$(dirname "$helper")/scripts/swaybg-handoff.py" "$display" "$previous"
-        wal -q -n -i "$display" --theme "$work/theme.json"
+
+    elif [[ $preset == custom:* ]]; then
+        "${KIROSHI_PYWAL_PYTHON:-python3}" -c 'from pywal import wallpaper; import sys; wallpaper.change(sys.argv[1])' "$display"
     else
         wal -q -i "$display" --theme "$work/theme.json"
+        applied=true
     fi
 else
 
@@ -79,13 +85,16 @@ else
     for monitor in "${monitors[@]}"; do
         hyprctl hyprpaper wallpaper "$monitor,$display" >/dev/null
     done
+fi
+if [[ $preset != custom:* && $applied == false ]]; then
     wal -q -n -i "$display" --theme "$work/theme.json"
 fi
 
 python3 "$(dirname "$0")/mango-borders.py" "$work/theme.json" "$preset" || echo "Kiroshi: не удалось обновить рамку MangoWM" >&2
+if [[ $preset == custom:* ]]; then mv -f -- "$work/theme.json" "$STATE_DIR/interface-colors.json"; fi
 printf '%s\n' "$preset" > "$work/preset"
 mv -f -- "$work/preset" "$STATE_DIR/wallpaper-preset"
-printf '%s %s %s\n' "$effect" "$strength" "$slot" > "$work/filter"
+printf '%s %s %s %s\n' "$effect" "$strength" "$slot" "$ascii" > "$work/filter"
 mv -f -- "$work/filter" "$STATE_DIR/wallpaper-filter"
 tmp="$work/wallpaper"
 printf '%s\n' "$wall" > "$tmp"

@@ -28,6 +28,10 @@ const CONFIG_FILES: &[&str] = &[
     "Ui.qml",
     "Panels.qml",
     "PowerContent.qml",
+    "CalendarContent.qml",
+    "WifiContent.qml",
+    "BtContent.qml",
+    "NotifyContent.qml",
     "Bar.qml",
     "Launcher.qml",
     "Wallpaper.qml",
@@ -212,6 +216,55 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     for name in CONFIG_FILES {
         copy(&dest.join(name), &stage.join(name))?;
     }
+    // Legacy upgrades patch the original labels. Normalize the staged copy first.
+    let apply_patch = |file: &str, reverse: bool| -> io::Result<()> {
+        let mut patch = Command::new("patch");
+        patch.current_dir(stage).args(["--batch", "--force", "-p2", "-i"]).arg(root.join("quickshell").join(file));
+        if reverse { patch.arg("-R"); }
+        run(&mut patch)
+    };
+    if fs::read_to_string(stage.join("Theme.qml"))?.contains("mono: WidgetPrefs.interfaceFont") {
+        apply_patch("interface-font.patch", true)?;
+    }
+    let bar = fs::read_to_string(stage.join("Bar.qml"))?;
+    if bar.contains("exclusiveZone: expanded ? Theme.barHeight : 0") {
+        apply_patch("reveal-reserve-space.patch", true)?;
+    }
+    if bar.contains("readonly property int edgeHeight:") {
+        apply_patch("edge-reveal.patch", true)?;
+    } else if bar.contains("id: slidingSurface") {
+        apply_patch("auto-hide-bar.patch", true)?;
+    }
+    if bar.contains("Layout.column: WidgetPrefs.barSlots.updates") {
+        apply_patch("conditional-bar.patch", true)?;
+    }
+    if bar.contains("id: modules") {
+        apply_patch("modular-bar.patch", true)?;
+    }
+    if bar.contains("!WidgetPrefs.minimalBar && Theme.brand") {
+        apply_patch("minimal-bar-indicators.patch", true)?;
+    }
+    if bar.contains("WidgetPrefs.minimalBar") {
+        apply_patch("minimal-bar.patch", true)?;
+    }
+    let power = fs::read_to_string(stage.join("PowerContent.qml"))?;
+    if power.contains("WidgetPrefs.label(\"область\", \"region\")") {
+        apply_patch("interface-language-details.patch", true)?;
+    }
+    if power.contains("function toggleLanguage()") {
+        run(Command::new("patch").current_dir(stage)
+            .args(["--batch", "--forward", "-p2", "-i"])
+            .arg(root.join("quickshell/power-menu-layout.patch")))?;
+    }
+    if power.contains("WidgetPrefs.label(\"СЕАНС // ПИТАНИЕ\"") {
+        let file = stage.join("Bar.qml");
+        let localized = fs::read_to_string(&file)?;
+        let previous = r#"weekdayKanji(d) + "  " + date"#;
+        if localized.contains(previous) {
+            fs::write(file, localized.replace(previous, r#"weekdayKanji(d) + " " + date"#))?;
+        }
+        apply_patch("interface-language.patch", true)?;
+    }
     let mut make = Command::new("make");
     make.current_dir(root)
         .arg("install-desktop-widgets")
@@ -233,6 +286,21 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         make.arg(format!("wall_list_binary={}", root.join("bin/kiroshi-wallpaper-list").display()));
     }
     run(&mut make)?;
+    apply_patch("interface-language.patch", false)?;
+    apply_patch("interface-language-details.patch", false)?;
+    apply_patch("minimal-bar.patch", false)?;
+    apply_patch("minimal-bar-indicators.patch", false)?;
+    apply_patch("modular-bar.patch", false)?;
+    apply_patch("conditional-bar.patch", false)?;
+    if !fs::read_to_string(stage.join("Wallpaper.qml"))?.contains("property Connections asciiChanges:") {
+        apply_patch("ascii-wallpaper.patch", false)?;
+    }
+    apply_patch("edge-reveal.patch", false)?;
+    if !fs::read_to_string(stage.join("Wallpaper.qml"))?.contains("property Timer rotationTimer:") {
+        apply_patch("wallpaper-rotation.patch", false)?;
+    }
+    apply_patch("reveal-reserve-space.patch", false)?;
+    apply_patch("interface-font.patch", false)?;
     copy(&helpers(root)?.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
     copy(&root.join("quickshell/WalPalette.qml"), &stage.join("WalPalette.qml"))?;
     copy(&root.join("quickshell/WallpaperFilter.qml"), &stage.join("WallpaperFilter.qml"))?;
@@ -251,12 +319,13 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     }
     let scripts = stage.join("scripts");
     fs::create_dir_all(&scripts)?;
-    let base_scripts = ["swaybg-handoff.py", "mango-borders.py", "wallpaper-set.sh"];
+    let base_scripts = ["wallpaper-ascii.py", "count-updates.sh", "custom-palettes.py", "swaybg-handoff.py", "mango-borders.py", "wallpaper-set.sh"];
     for name in base_scripts {
         copy(&root.join("base/scripts").join(name), &scripts.join(name))?;
     }
     copy(&root.join("quickshell/apply-palette.sh"), &scripts.join("apply-palette.sh"))?;
-    for name in base_scripts.into_iter().chain(["apply-palette.sh"]) {
+    copy(&root.join("quickshell/wallpaper-render.sh"), &scripts.join("wallpaper-render.sh"))?;
+    for name in base_scripts.into_iter().chain(["apply-palette.sh", "wallpaper-render.sh"]) {
         publish(&scripts.join(name), &dest.join("scripts").join(name))?;
     }
     for name in WIDGETS.iter().chain(CONFIG_FILES) {
@@ -281,6 +350,12 @@ fn desktop_entry(root: &Path) -> io::Result<()> {
     let dir = xdg("XDG_DATA_HOME", ".local/share")?.join("applications");
     fs::create_dir_all(&dir)?;
     let stage = Stage::new(&dir)?;
+    let icons = xdg("XDG_DATA_HOME", ".local/share")?.join("icons/hicolor/scalable/apps");
+    fs::create_dir_all(&icons)?;
+    let icon_stage = Stage::new(&icons)?;
+    let icon = "kiroshi-control.svg";
+    copy(&root.join("control").join(icon), &icon_stage.0.join(icon))?;
+    publish(&icon_stage.0.join(icon), &icons.join(icon))?;
     let exe = root.join("kiroshi-control");
     let quoted = exe
         .to_str()
@@ -291,7 +366,7 @@ fn desktop_entry(root: &Path) -> io::Result<()> {
         .replace(char::from(96), "\\`")
         .replace('%', "%%")
         .replace('\\', "\\\\");
-    fs::write(stage.0.join("entry"),format!("[Desktop Entry]\nType=Application\nName=Kiroshi Control\nExec=\"{quoted}\"\nIcon=preferences-desktop\nCategories=Settings;\n"))?;
+    fs::write(stage.0.join("entry"),format!("[Desktop Entry]\nType=Application\nName=Kiroshi Control\nExec=\"{quoted}\"\nIcon=kiroshi-control\nCategories=Settings;\n"))?;
     fs::rename(stage.0.join("entry"), dir.join("kiroshi-control.desktop"))
 }
 
@@ -323,7 +398,7 @@ fn install(root: &Path) -> io::Result<()> {
         Err(e) => return Err(e),
     }
     desktop_entry(root)?;
-    println!("Готово · {}", dest.display());
+    println!("{} · {}", ui_text("Готово", "Done"), dest.display());
     Ok(())
 }
 
@@ -365,4 +440,9 @@ fn main() -> io::Result<()> {
         }
         _ => Err(io::Error::other("Неизвестная команда")),
     }
+}
+
+
+fn ui_text<'a>(ru: &'a str, en: &'a str) -> &'a str {
+    if std::env::var("KIROSHI_LANGUAGE").as_deref() == Ok("en") { en } else { ru }
 }

@@ -62,7 +62,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
-            text: "NETWORK // WIFI"
+            text: WidgetPrefs.label("СЕТЬ // WI-FI", "NETWORK // WIFI")
             color: Theme.accent
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize
@@ -81,7 +81,7 @@ ColumnLayout {
             Text {
                 id: radioLabel
                 anchors.centerIn: parent
-                text: Net.enabled ? "wifi: on" : "wifi: off"
+                text: Net.enabled ? WidgetPrefs.label("Wi-Fi: вкл", "wifi: on") : WidgetPrefs.label("Wi-Fi: выкл", "wifi: off")
                 color: Net.enabled ? Theme.accent : Theme.dim
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1
@@ -113,10 +113,10 @@ ColumnLayout {
         Text {
             Layout.fillWidth: true
             elide: Text.ElideRight
-            text: !Net.available ? "адаптер не найден"
-                : !Net.enabled ? "Wi-Fi выключен"
+            text: !Net.available ? WidgetPrefs.label("адаптер не найден", "No adapter found")
+                : !Net.enabled ? WidgetPrefs.label("Wi-Fi выключен", "Wi-Fi is off")
                 : Net.connected ? Net.connectedName + "  ·  " + Net.signalPct + "%"
-                : "не подключено"
+                : WidgetPrefs.label("не подключено", "Disconnected")
             color: !Net.available || !Net.enabled ? Theme.dim : Theme.fg
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize - 1
@@ -133,7 +133,7 @@ ColumnLayout {
             Text {
                 id: scanLabel
                 anchors.centerIn: parent
-                text: "scan"
+                text: WidgetPrefs.label("поиск", "scan")
                 color: scanHover.hovered ? Theme.fg : Theme.muted
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1
@@ -210,7 +210,7 @@ ColumnLayout {
 
                 Text {
                     visible: row.modelData.known && !row.modelData.connected
-                    text: "saved"
+                    text: WidgetPrefs.label("сохранено", "saved")
                     color: Theme.dim
                     font.family: Theme.mono
                     font.pixelSize: Theme.fontSize - 2
@@ -248,7 +248,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 40
         visible: Net.available && Net.enabled && Net.networks.length === 0
-        text: "— сети не найдены —"
+        text: WidgetPrefs.label("— сети не найдены —", "— No networks found —")
         color: Theme.dim
         font.family: Theme.mono
         font.pixelSize: Theme.fontSize - 1
@@ -272,7 +272,7 @@ ColumnLayout {
             spacing: 6
 
             Text {
-                text: root.pskTarget ? "psk " + root.pskTarget.name : "psk"
+                text: WidgetPrefs.label("Пароль", "Password") + (root.pskTarget ? " · " + root.pskTarget.name : "")
                 color: Theme.warn
                 elide: Text.ElideRight
                 Layout.maximumWidth: 150
@@ -305,7 +305,7 @@ ColumnLayout {
             }
 
             Text {
-                text: "connect"
+                text: WidgetPrefs.label("подключить", "connect")
                 color: pskHover.hovered ? Theme.fg : Theme.accent
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 2
@@ -334,7 +334,7 @@ ColumnLayout {
         spacing: 8
 
         Text {
-            text: "клик: подключить / отключить"
+            text: WidgetPrefs.label("клик: подключить / отключить", "Click to connect or disconnect")
             color: Theme.dim
             font.family: Theme.mono
             font.pixelSize: Theme.fontSize - 2

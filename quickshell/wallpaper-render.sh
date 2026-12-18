@@ -35,7 +35,14 @@ case $effect in
         args+=(-fill "$tint" -colorize "$((strength * 3 / 4))%") ;;
     *) exit 2 ;;
 esac
-if [[ $kind == preview ]]; then
+if [[ ${5:-plain} == ascii ]]; then
+    if [[ $kind == preview ]]; then
+        printf 'data:image/jpeg;base64,'
+        magick "${args[@]}" png:- < "$image" | python3 "$(dirname "$0")/wallpaper-ascii.py" /dev/stdin | magick png:- -quality 82 jpeg:- | base64 -w0
+    else
+        magick "${args[@]}" png:- < "$image" | python3 "$(dirname "$0")/wallpaper-ascii.py" /dev/stdin
+    fi
+elif [[ $kind == preview ]]; then
     printf 'data:image/jpeg;base64,'
     magick "${args[@]}" -quality 82 jpeg:- < "$image" | base64 -w0
 else

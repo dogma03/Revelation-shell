@@ -250,7 +250,7 @@ install-palettes:
 	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && \
 	    patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
-	install -m755 base/scripts/wallpaper-set.sh base/scripts/swaybg-handoff.py base/scripts/mango-borders.py "$(config_dir)/scripts/"
+	install -m755 base/scripts/wallpaper-ascii.py base/scripts/wallpaper-set.sh base/scripts/swaybg-handoff.py base/scripts/mango-borders.py "$(config_dir)/scripts/"
 
 .PHONY: install-notification-rules
 install update-shell: install-notification-rules
@@ -383,3 +383,17 @@ control-bundle:
 install-desktop-widgets: install-mango-logout
 install-mango-logout:
 	@grep -Fq '"mmsg", "dispatch", "quit"' "$(config_dir)/PowerContent.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/mango-logout.patch
+
+.PHONY: install-black-bar-background
+install update-shell install-desktop-widgets: install-black-bar-background
+install-black-bar-background:
+	@p="$(CURDIR)/quickshell/black-bar-background.patch"; \
+	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
+	  patch --forward --batch -p1 -d "$(config_dir)" < "$$p"
+
+.PHONY: install-power-minimal-action
+install-desktop-widgets: install-power-minimal-action
+install-power-minimal-action:
+	@set -e; cd "$(config_dir)"; \
+	  if grep -Fq 'id: minimalSwitch' PowerContent.qml; then patch --batch -R -p1 < "$(CURDIR)/quickshell/power-minimal-switch.patch"; fi; \
+	  grep -Fq 'id: minimalAction' PowerContent.qml || patch --forward --batch -p1 < "$(CURDIR)/quickshell/power-minimal-action.patch"
