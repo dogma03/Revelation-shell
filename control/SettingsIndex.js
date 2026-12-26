@@ -2,7 +2,7 @@
 
 // Stable routing keys are shared by the launcher and the Control window.
 const topics = [
-    ["desktop",0,"Виджеты рабочего стола","Desktop widgets","виджет процессы монитор процессов рабочий стол процессы cpu ram process monitor processes widgets desktop"],
+    ["desktop",0,"Виджеты рабочего стола","Desktop widgets","виджет процессы монитор процессов рабочий стол процессы cpu ram process monitor processes widgets desktop мониторы раскладка перекрытие пауза displays layout pause"],
     ["ping",0,"Задержка сети","Network latency","ping пинг сеть потери network"],
     ["appearance",1,"Внешний вид","Appearance","оформление акцент цвет тема минимализм minimalism theme accent color"],
     ["motion",1,"Анимация панелей","Panel animations","анимации скорость затемнение панели animations speed dim effects"],
@@ -11,8 +11,11 @@ const topics = [
     ["wallpaper",1,"Обои","Wallpaper","обои фильтр смена фон ascii обои wallpapers background filter rotation"],
     ["palettes",1,"Кастомные палитры","Custom palettes","палитра цвета палитры palette theme colors"],
     ["shell",2,"Управление оболочкой","Shell controls","обновление установка запуск install update start shell"],
+    ["safety",2,"Безопасное применение оформления","Safe appearance changes","восстановление откат настройки подтверждение бар rollback protection recovery"],
+    ["archive",2,"Архив рабочего стола","Desktop archive","перенос архив резервная копия экспорт импорт обои шрифты mango tar.gz backup wallpaper export import fonts"],
     ["backup",2,"Резервная копия","Backup","копия восстановление экспорт импорт backups restore export import"],
     ["power",3,"Питание и заставка","Power and screensaver","блокировка заставка скринсейвер пауза idle lock screensaver pause"],
+    ["forecast",3,"Прогноз заряда","Battery forecast","батарея автономность время хватит forecast remaining runtime time"],
     ["energy",3,"Расход и состояние батареи","Battery usage and health","батарея батареи аккумулятор аккумулятора износ график энергия ватты battery health energy watts chart wear"],
     ["performance",3,"Производительность","Performance","энергосбережение экономия процессор boost eco power saving cpu"],
     ["charge",3,"Предел заряда","Charge limit","зарядка лимит заряд порог threshold charging limit"],
@@ -23,9 +26,15 @@ const topics = [
     ["ascii",6,"Эффекты ASCII","ASCII effects","аски символы эффекты ascii effects symbols"],
     ["interaction",6,"Обои и переход к заставке","Wallpaper and screensaver transition","интерактивные обои курсор переход заставка interactive cursor wallpaper transition"],
     ["tools",7,"Инструменты","Tools","сканер линза обзор пипетка горячие клавиши обзор окон scanner lens overview shortcuts eyedropper"],
+    ["screenshot",7,"Редактор снимков","Screenshot editor","скриншот снимок экрана обрезка размытие текст screen crop edit blur"],
     ["typing",7,"Раскладка клавиатуры","Keyboard layout","раскладка клавиатура исправление текста приложения keyboard layout correction typing"],
+    ["terminal",7,"Команды терминала","Terminal commands","уведомления сборка терминал zsh команда компиляция notifications build shell command"],
+    ["headphones",7,"Пауза при отключении наушников","Pause when headphones disconnect","музыка звук наушники пауза bluetooth pause music audio"],
     ["privacy",7,"Приватность","Privacy","микрофон камера захват запись экрана приватность mic camera sharing screen capture privacy"],
+    ["rules",7,"Правила для приложений","Application rules","окна теги тег приложение раскладка монитор назначение app_id window tag output monitor mango"],
     ["workspace",7,"Восстановление окон","Restore workspace","сессия сеанс окна теги расположение рабочее пространство сохранение окон session windows restore workspace"],
+    ["resources",8,"Ресурсы Revelation","Revelation resources","нагрузка память процессор процессы расход цп ram cpu memory processes usage"],
+    ["disk",8,"Карта диска","Disk usage map","размер диск место каталог папки файлы space directories storage folders files"],
     ["activity",7,"Время в приложениях","App activity","активность история времени activity time history"]
 ]
 

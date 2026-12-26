@@ -20,6 +20,19 @@ QtObject {
     property var stalls: []
     property double lastBeat: 0
     property int measuredDelay: 0
+    property string lastAction: ""
+    property double actionTime: 0
+    property var matched: []
+    function mark(key, now = Date.now()) {
+        if (!heartbeat.running || !Object.prototype.hasOwnProperty.call(WidgetPrefs.stallNames,key)) return
+        lastAction = key
+        actionTime = now
+    }
+    readonly property Connections interactions: Connections {
+        target: WidgetPrefs
+        enabled: history.diagnosing
+        function onInteraction(key) { history.mark(key) }
+    }
     property bool appsReady: false
     property bool batteryReady: false
     property bool ioError: false
@@ -77,16 +90,24 @@ QtObject {
         running: history.diagnosing && history.stallsReady && !history.idle.isIdle
             && !history.locked && !WidgetPrefs.savingPower && !WidgetPrefs.presenting
         repeat: true
-        onRunningChanged: history.lastBeat = 0
+        onRunningChanged: {
+            history.lastBeat = 0
+            history.measuredDelay = 0
+            history.lastAction = ""
+            history.matched = []
+        }
         onTriggered: history.beat(Date.now(),interval)
     }
     function beat(now,interval) {
+        const first = !lastBeat
         const gap = now - lastBeat - interval
         lastBeat = now
-        if (!stallsReady || clearResults.stalls === "pending" || gap < WidgetPrefs.stallThreshold
+        if (first || !stallsReady || clearResults.stalls === "pending" || gap < WidgetPrefs.stallThreshold
             || gap > 5000 || measuredDelay) return
         if (stalls.length && now - stalls[stalls.length-1][0] < 1500) return
         measuredDelay = gap
+        const age = now - actionTime
+        matched = lastAction && age >= 0 && age <= gap + 1200 ? [lastAction,age] : []
         requestSample()
     }
     function sampleLoad(now,cpu,mem) {
@@ -95,7 +116,7 @@ QtObject {
         measuredDelay = 0
         if (clearResults.stalls === "pending" || !heartbeat.running || now-lastBeat>5000) return
         stalls = stalls.filter(row => row[0] > now-86400000 && row[0] < now)
-            .slice(-47).concat([[now,delay,cpu,mem]])
+            .slice(-47).concat([[now,delay,cpu,mem].concat(matched)])
         command("stalls " + JSON.stringify(stalls))
     }
     function sampleWear(now,health,cycles,full,design,unit) {
@@ -192,9 +213,8 @@ QtObject {
             wearReady = true
             requestSample()
         } else if (name === "stalls" && diagnosing) {
-            stalls = Array.isArray(data) ? data.filter(p => Array.isArray(p) && p.length === 4
-                && p.every(Number.isFinite) && p[0] <= now && p[0] > now-86400000
-                && p[1] >= 0 && p[1] <= 5000).slice(-48) : []
+            stalls = Array.isArray(data) ? data.filter(p => WidgetPrefs.validStall(p)
+                && p[0] <= now && p[0] > now-86400000).slice(-48) : []
             stallsReady = true
         }
     }

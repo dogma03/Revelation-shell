@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Mpris
+import "DevicePolicy.js" as Policy
 
 Scope {
     id: hub
@@ -16,9 +18,23 @@ Scope {
         && !privateMode && !mode
     MangoFeed {
         id: windows
-        requested: hub.mode === "overview" || hub.mode === "inspect" || hub.corners
+        requested: hub.mode === "overview" || hub.mode === "inspect" || hub.corners || router.watching
     }
+    WindowRouter { id: router; feed: windows; restoring: resume.running }
     BorderController { id: borders }
+    // A single listener for all outputs. Never toggle or automatically resume.
+    property var previousOutput: null
+    Connections {
+        target: Sys.volume
+        function onOutputsChanged() {
+            const outputs = Sys.volume.outputs
+            const lost = Policy.lostHeadphones(hub.previousOutput,outputs)
+            hub.previousOutput = outputs.find(o => o.selected) || (lost ? null : hub.previousOutput)
+            if (!lost || WidgetPrefs.values.pauseHeadphones !== true) return
+            for (const player of Mpris.players.values)
+                if (player.isPlaying && player.canPause) player.pause()
+        }
+    }
     RefreshPolicy {}
     // Only at startup. A compositor-session marker also prevents duplicate
     // launches when the user reloads the shell to change its configuration.
@@ -56,13 +72,14 @@ Scope {
         if (action.startsWith("cleared:")) return Sys.telemetry.history.clearStatus(action.slice(8))
         if (privateMode) return "private"
         if (action === "correct") return typing.correct()
-        if (!["scan","color","lens","hold","inspect","overview","activity"].includes(action)) return "invalid"
+        if (!["scan","edit","color","lens","hold","inspect","overview","activity"].includes(action)) return "invalid"
         if (["inspect","overview"].includes(action) && !windows.mango) return "no-mango"
         if (action === "activity" && !WidgetPrefs.activityTracking) return "no-history"
         if (mode === action) {
             if (mode !== "hold") mode = ""
             return "ok"
         }
+        WidgetPrefs.interaction("tools")
         Ui.closeAll()
         mode = ""
         mode = action
@@ -72,10 +89,15 @@ Scope {
     IpcHandler {
         target: "kiroshiTools"
         function run(action: string): string { return hub.open(action) }
+        function barStatus(): string {
+            if (Sys.telemetry.history.locked) return "locked"
+            if (!Ui.barsReady()) return "missing"
+            return "ok " + Quickshell.processId + " " + (WidgetPrefs.values._barTrial?.token || "-")
+        }
         function lockChanged(locked: bool): void { Sys.telemetry.history.locked = locked }
     }
     LazyLoader {
-        active: ["scan","color","lens","hold"].includes(hub.mode)
+        active: ["scan","edit","color","lens","hold"].includes(hub.mode)
         component: ScreenTool {
             mode: hub.mode
             onDismissed: hub.mode = ""
@@ -98,7 +120,7 @@ Scope {
         delegate: FrameCorner { client: windows.focused; ink: borders.focusInk }
     }
     Variants {
-        model: WidgetPrefs.edgeWave ? Quickshell.screens : []
+        model: WidgetPrefs.edgeWave ? WidgetPrefs.uncoveredScreens : []
         delegate: EdgeWave {}
     }
 }

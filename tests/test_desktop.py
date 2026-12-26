@@ -37,6 +37,16 @@ class ToolKeys(unittest.TestCase):
             self.assertIn("run overview", added)
             self.assertEqual(keys.tool_edit(added, "remove")[0], original)
 
+    def test_screenshot_binding_upgrades_without_displacing_an_existing_key(self):
+        previous = keys.tool_binding("S") + keys.tool_binding("W")
+        added, _ = keys.tool_edit(previous, "add")
+        self.assertEqual(added.count("run edit"), 1)
+        self.assertEqual(added.count("run scan"), 1)
+        busy = "bind=SUPER+SHIFT,E,spawn,editor\n"
+        additions, _ = keys.tool_edit(busy, "add")
+        self.assertNotIn("run edit", additions)
+        self.assertEqual(keys.tool_edit(additions,"remove")[0],busy)
+
     def test_magnifier_is_a_pair(self):
         original = "bindr=Super+Shift,Z,spawn,other\n"
         added, _ = keys.tool_edit(original, "add")

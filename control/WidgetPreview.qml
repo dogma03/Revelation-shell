@@ -29,6 +29,10 @@ ColumnLayout {
         target = null
     }
     onVisibleChanged: if (!visible) cancel()
+    Connections {
+        target: WidgetPrefs
+        function onEditorOutputChanged() { editor.cancel() }
+    }
     Timer {
         interval: 20
         repeat: true

@@ -91,7 +91,10 @@ QtObject {
     readonly property bool changingWallpaper: setter.running || restorer.running || pendingCommand !== null
     property var pendingCommand: null
     property string failure: ""
+    property string activeAction: ""
+    function actionName(command) { return command[1].endsWith("/apply-palette.sh") ? "palette" : "wallpaper" }
     function enqueue(command) {
+        WidgetPrefs.interaction(actionName(command))
         pendingCommand = command
         applyPending()
     }
@@ -127,6 +130,8 @@ QtObject {
             redrawDelay.stop()
             redrawRequested = false
         }
+        activeAction = actionName(command)
+        WidgetPrefs.interaction(activeAction)
         setter.exec(command)
     }
 
@@ -199,6 +204,7 @@ QtObject {
     readonly property Process setter: Process {
         stdout: SplitParser { onRead: path => { if (path) root.current = path } }
         onExited: code => {
+            WidgetPrefs.interaction(root.activeAction)
             if (code === 0) Theme.wal.colors.reload()
             else
                 root.failure = WidgetPrefs.label("Не удалось применить обои и палитру pywal", "Could not apply wallpaper and pywal palette")

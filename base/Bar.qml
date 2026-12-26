@@ -15,6 +15,14 @@ PanelWindow {
 
     required property var modelData          // ShellScreen
     screen: modelData
+    Component.onCompleted: Ui.barWindows = Ui.barWindows.concat([bar])
+    Component.onDestruction: Ui.barWindows = Ui.barWindows.filter(item => item !== bar)
+    function usable() {
+        if (!visible || width < 1 || height < edgeHeight) return false
+        // Auto-hide still keeps the full module row laid out behind the edge.
+        return modules.visibleChildren.some(item => item.implicitWidth > 0 && item.width > 0
+            && item.x < modules.width && item.x + item.width > 0)
+    }
 
     readonly property var mon: Hyprland.monitorFor(screen)
     readonly property bool onFocusedScreen: mon ? mon.focused : true

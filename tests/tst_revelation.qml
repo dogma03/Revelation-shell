@@ -12,7 +12,10 @@ TestCase {
     function test_launcher() {
         for (const [q,key] of [["рамки","borders"],["настройки герц","refresh"],["фризы","stalls"],
                 ["Settings keyboard","typing"],["износ","energy"],["processes","desktop"],
-                ["настройки курсор","interaction"],["микрофон","privacy"],["session","workspace"]]) {
+                ["настройки курсор","interaction"],["микрофон","privacy"],["session","workspace"],
+                ["архив","archive"],["настройки прогноз","forecast"],["правила","rules"],
+                ["карта диска","disk"],["нагрузка","resources"],["терминал","terminal"],
+                ["скриншот","screenshot"],["откат","safety"],["наушники","headphones"]]) {
             const hits = Settings.search(q,false)
             verify(hits.some(row => row.actionKey === key),q)
         }
@@ -23,7 +26,7 @@ TestCase {
         for (const topic of Settings.topics) {
             compare(Settings.find(topic[0]),topic)
             verify(/^[a-z]+$/.test(topic[0]))
-            verify(topic[1]>=0 && topic[1]<8)
+            verify(topic[1]>=0 && topic[1]<9)
         }
     }
 

@@ -6,16 +6,20 @@ import Quickshell.Wayland
 PanelWindow {
     id: desktop
     required property var modelData
-    screen: modelData
+    screen: modelData || null
 
-    readonly property var corners: [1, 2, 3, 4].map(
-        position => WidgetPrefs.widgetZones[position].filter(item => WidgetPrefs.widgetAllowed(item[0])))
+    readonly property bool covered: !modelData || WidgetPrefs.coveredOutputs.includes(modelData.name)
+    readonly property var corners: {
+        if (!modelData || covered) return [[],[],[],[]]
+        const zones = WidgetPrefs.zonesFor(modelData.name)
+        return [1,2,3,4].map(position => zones[position].filter(item => WidgetPrefs.widgetAllowed(item[0])))
+    }
     readonly property bool usesLeft: corners[0].length > 0 || corners[2].length > 0
     readonly property bool usesRight: corners[1].length > 0 || corners[3].length > 0
     readonly property bool usesTop: corners[0].length > 0 || corners[1].length > 0
     readonly property bool usesBottom: corners[2].length > 0 || corners[3].length > 0
 
-    readonly property bool interactive: WidgetPrefs.asciiRepel && !Sys.telemetry.history.locked
+    readonly property bool interactive: !covered && WidgetPrefs.asciiRepel && !Sys.telemetry.history.locked
     readonly property int topInset: Theme.barPosition === "top" ? Theme.barHeight + 14 : 16
     readonly property int bottomInset: (Theme.barPosition === "bottom" ? Theme.barHeight + 14 : 16) + (WidgetPrefs.edgeWave ? 52 : 0)
     visible: interactive || usesLeft || usesRight
@@ -59,6 +63,7 @@ PanelWindow {
         // Top and bottom grids share a side. Wrap into another column before
         // a newly placed card can cover the opposite corner.
         readonly property int rowsAvailable: {
+            if (!outputScreen) return 1
             const rows = Math.max(1, Math.floor((outputScreen.height-80-(WidgetPrefs.edgeWave ? 52 : 0))/155))
             const top = desktop.corners[corner%2].length
             const bottom = desktop.corners[corner%2+2].length
@@ -74,7 +79,7 @@ PanelWindow {
                 required property var modelData
                 kind: modelData[0]
                 caption: modelData[1]
-                output: grid.outputScreen.name
+                output: grid.outputScreen?.name || ""
             }
         }
     }

@@ -47,15 +47,26 @@ QtObject {
     }
     property int pendingUpdates: -1
     property string updateError: ""
+    // Resuming an occluded screen must not repeatedly sync package databases.
+    property double lastUpdateCheck: 0
+    readonly property bool wantsUpdates: WidgetPrefs.enabled("updates") || (WidgetPrefs.moduleAssigned("updates")
+        && (!WidgetPrefs.minimalBar || WidgetPrefs.conditional("updates")))
+    function nextCheck() {
+        if (!wantsUpdates) { updateTimer.stop(); return }
+        const elapsed = Date.now() - lastUpdateCheck
+        const period = WidgetPrefs.savingPower ? 7200000 : 3600000
+        updateTimer.interval = elapsed < 0 ? 1 : Math.max(1,period-elapsed)
+        updateTimer.restart()
+    }
+    onWantsUpdatesChanged: Qt.callLater(nextCheck)
     readonly property Timer updateTimer: Timer {
-        interval: WidgetPrefs.savingPower ? 7200000 : 3600000
-        repeat: true
-        triggeredOnStart: true
-        running: WidgetPrefs.enabled("updates") || (WidgetPrefs.moduleAssigned("updates")
-            && (!WidgetPrefs.minimalBar || WidgetPrefs.conditional("updates")))
-        onTriggered: if (!feeds.updateCheck.running) {
-            feeds.updateError = ""
-            feeds.updateCheck.running = true
+        onTriggered: {
+            feeds.lastUpdateCheck = Date.now()
+            if (!feeds.updateCheck.running) {
+                feeds.updateError = ""
+                feeds.updateCheck.running = true
+            }
+            feeds.nextCheck()
         }
     }
     readonly property Process updateCheck: Process {
@@ -112,7 +123,7 @@ QtObject {
     // Some games and browsers do not publish MPRIS playback. Track output
     // links only while the ASCII wave needs them. Exclude capture streams
     // so that CAVA cannot keep itself alive through its monitor input.
-    readonly property bool waveEnabled: !WidgetPrefs.savingPower && (WidgetPrefs.enabled("artSpectrum") || WidgetPrefs.edgeWave)
+    readonly property bool waveEnabled: !WidgetPrefs.savingPower && (WidgetPrefs.enabled("artSpectrum") || (WidgetPrefs.edgeWave && WidgetPrefs.uncoveredScreens.length > 0))
     readonly property var playbackLinks: waveEnabled && !Sys.media.playing
         ? Pipewire.links.values.filter(link => link.source?.type === PwNodeType.AudioOutStream) : []
     readonly property PwObjectTracker playbackTracker: PwObjectTracker { objects: feeds.playbackLinks }
@@ -147,12 +158,21 @@ QtObject {
     property var weather: null
     readonly property string weatherKey: WidgetPrefs.enabled("artWeather") && WidgetPrefs.weatherCity
         ? WidgetPrefs.language + "/" + WidgetPrefs.weatherCity : ""
+    property string savedWeatherKey: ""
+    property double lastForecast: 0
     onWeatherKeyChanged: {
-        weather = null
+        if (weatherKey && weatherKey !== savedWeatherKey) weather = null
         weatherInterval.stop()
         weatherDelay.stop()
         if (weatherQuery.running) weatherQuery.running = false
-        if (weatherKey) weatherDelay.restart()
+        if (weatherKey) {
+            const period = (WidgetPrefs.savingPower ? 60 : 20) * 60000
+            const age = Date.now() - lastForecast
+            if (weather && savedWeatherKey === weatherKey && age >= 0 && age < period) {
+                weatherInterval.interval = period - age
+                weatherInterval.restart()
+            } else weatherDelay.restart()
+        }
     }
     readonly property Timer weatherDelay: Timer {
         interval: 350
@@ -180,6 +200,9 @@ QtObject {
         onExited: code => {
             if (!feeds.weatherKey || key !== feeds.weatherKey) return
             if (code !== 0) feeds.weather = {error:"network"}
+            feeds.savedWeatherKey = key
+            feeds.lastForecast = Date.now()
+            feeds.weatherInterval.interval = (WidgetPrefs.savingPower ? 60 : 20) * 60000
             feeds.weatherInterval.restart()
         }
     }

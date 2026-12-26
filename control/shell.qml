@@ -79,13 +79,17 @@ ShellRoot {
                 view.contentY = Math.max(0,Math.min(y,view.contentHeight-view.height))
             }
         }
-        Component.onCompleted: goTo(Quickshell.env("KIROSHI_SECTION") || "")
+        Revelation.SettingsGuard { id: guard }
+        Component.onCompleted: {
+            WidgetPrefs.changeGuard = guard
+            goTo(Quickshell.env("KIROSHI_SECTION") || "")
+        }
         property string status: ""
         property string details: ""
 
         property var firmware: ({active:"", targets:{}})
         property string powerError: ""
-        readonly property string firmwareTarget: firmware.targets[WidgetPrefs.powerMode] || ""
+        readonly property string firmwareTarget: firmware.targets?.[WidgetPrefs.powerMode] || ""
         onPageChanged: {
             navigate.stop()
             toolMessage = ""
@@ -155,24 +159,7 @@ ShellRoot {
             textFormat: Text.PlainText
             verticalAlignment: Text.AlignVCenter
         }
-        component Action: C.Button {
-            id: button
-            property bool marked: checkable && checked
-            leftPadding: 14; rightPadding: 14; topPadding: 8; bottomPadding: 8
-            opacity: enabled ? 1 : 0.52
-            contentItem: Label {
-                text: button.text
-                elide: Text.ElideRight
-                color: button.marked ? win.color : win.ink
-                horizontalAlignment: Text.AlignHCenter
-                font.bold: button.marked
-            }
-            background: Rectangle {
-                radius: 0
-                color: button.marked ? win.accent : button.hovered ? win.hoverColor : win.surface
-                border.color: button.visualFocus ? win.ink : button.marked ? win.accent : win.line
-            }
-        }
+        component Action: Revelation.PageAction { theme: win }
         component SettingCheck: C.CheckBox {
             id: check
             Layout.fillWidth: true
@@ -424,6 +411,32 @@ ShellRoot {
                 font.bold: true
             }
             RowLayout {
+                visible: guard.pending || !!guard.message
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: (guard.pending ? WidgetPrefs.label("Откат через ", "Reverting in ") + guard.seconds
+                        + WidgetPrefs.label(" с  ", " s  ") : "") + guard.message
+                    color: win.accent
+                }
+                Action {
+                    objectName: "revertTrial"
+                    visible: guard.pending
+                    enabled: !guard.busy
+                    text: WidgetPrefs.label("Вернуть", "Revert")
+                    onClicked: guard.finish("revert")
+                }
+                Action {
+                    objectName: "confirmTrial"
+                    visible: guard.pending
+                    enabled: !guard.busy && guard.seconds > 0
+                    marked: true
+                    text: WidgetPrefs.label("Оставить", "Keep")
+                    onClicked: guard.finish("keep")
+                }
+            }
+            RowLayout {
                 Label { text: WidgetPrefs.label("Язык интерфейса", "Interface language") }
                 Choice {
                     Accessible.name: WidgetPrefs.label("Язык интерфейса", "Interface language")
@@ -436,12 +449,12 @@ ShellRoot {
                 Layout.fillWidth: true
                 spacing: 5
                 Repeater {
-                    model: [WidgetPrefs.label("Рабочий стол", "Desktop"),WidgetPrefs.label("Оформление", "Appearance"),WidgetPrefs.label("Оболочка", "Shell"),WidgetPrefs.label("Питание", "Power"),WidgetPrefs.label("Диагностика", "Diagnostics"),WidgetPrefs.label("Бар", "Bar"),"ASCII",WidgetPrefs.label("Инструменты","Tools")]
+                    model: [WidgetPrefs.label("Рабочий стол", "Desktop"),WidgetPrefs.label("Оформление", "Appearance"),WidgetPrefs.label("Оболочка", "Shell"),WidgetPrefs.label("Питание", "Power"),WidgetPrefs.label("Диагностика", "Diagnostics"),WidgetPrefs.label("Бар", "Bar"),"ASCII",WidgetPrefs.label("Инструменты","Tools"),WidgetPrefs.label("Ресурсы","Resources")]
                     Action {
                         required property string modelData
                         required property int index
                         text: modelData
-                        leftPadding: 10; rightPadding: 10
+                        leftPadding: 7; rightPadding: 7
                         marked: win.page === index
                         onClicked: win.page = index
                     }
@@ -469,7 +482,13 @@ ShellRoot {
                     id: contentColumn
                     width: scroll.availableWidth
                     spacing: 12
-                    Section { text: [WidgetPrefs.label("Виджеты", "Widgets"),WidgetPrefs.label("Внешний вид", "Appearance"),WidgetPrefs.label("Управление оболочкой", "Shell controls"),WidgetPrefs.label("Питание и производительность", "Power and performance"),WidgetPrefs.label("Диагностика оболочки", "Shell diagnostics"),WidgetPrefs.label("Настройка бара", "Bar settings"),WidgetPrefs.label("Режим ASCII", "ASCII mode"),WidgetPrefs.label("Инструменты Revelation","Revelation tools")][win.page] }
+                    Section { text: [WidgetPrefs.label("Виджеты", "Widgets"),WidgetPrefs.label("Внешний вид", "Appearance"),WidgetPrefs.label("Управление оболочкой", "Shell controls"),WidgetPrefs.label("Питание и производительность", "Power and performance"),WidgetPrefs.label("Диагностика оболочки", "Shell diagnostics"),WidgetPrefs.label("Настройка бара", "Bar settings"),WidgetPrefs.label("Режим ASCII", "ASCII mode"),WidgetPrefs.label("Инструменты Revelation","Revelation tools"),WidgetPrefs.label("Ресурсы Revelation","Revelation resources")][win.page] }
+                    Loader {
+                        active: win.page === 8
+                        Layout.fillWidth: true
+                        visible: active
+                        sourceComponent: Revelation.ResourcesPage { theme: win }
+                    }
                     Loader {
                         active: win.page === 7
                         Layout.fillWidth: true
@@ -488,10 +507,11 @@ ShellRoot {
                                     "Hides Revelation notifications, history, window titles, clipboard entries and personal widgets. Other applications remain visible.")
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
-                            Section { text: WidgetPrefs.label("Оптика", "Optics") }
+                            Section { objectName: "jump-screenshot"; text: WidgetPrefs.label("Оптика", "Optics") }
                             Flow {
                                 Layout.fillWidth: true
                                 spacing: 6
+                                ToolAction { command: "edit"; text: WidgetPrefs.label("Редактор снимков", "Edit screenshot") }
                                 ToolAction { command: "scan"; text: WidgetPrefs.label("Сканер", "Scanner") }
                                 ToolAction { command: "color"; text: WidgetPrefs.label("Пипетка", "Pick color") }
                                 ToolAction { command: "lens"; text: WidgetPrefs.label("Линза", "Magnifier") }
@@ -512,6 +532,12 @@ ShellRoot {
                                 Label { text: WidgetPrefs.label("Сочетания MangoWM", "MangoWM shortcuts"); color: win.accent }
                                 Item { Layout.fillWidth: true }
                                 Action {
+                                    visible: keys.mode === "remove" && keys.missing.length > 0
+                                    text: WidgetPrefs.label("Добавить ", "Add ") + "Super + Shift + " + keys.missing.join(", ")
+                                    enabled: !keys.running
+                                    onClicked: keys.exec(["python3","-I",Quickshell.shellPath("brightness-keys.py"),"add","tools"])
+                                }
+                                Action {
                                     id: keyAction
                                     objectName: "toolShortcuts"
                                     text: keys.mode === "remove" ? WidgetPrefs.label("Убрать сочетания", "Remove shortcuts")
@@ -525,6 +551,7 @@ ShellRoot {
                                 id: keys
                                 property string mode: ""
                                 property var letters: []
+                                property var missing: []
                                 property bool changed: false
                                 command: ["python3","-I",Quickshell.shellPath("brightness-keys.py"),"status","tools"]
                                 running: true
@@ -535,6 +562,7 @@ ShellRoot {
                                             keys.mode = data.mode
                                             keys.changed = keys.changed || !!data.changed
                                             keys.letters = (data.mode === "remove" ? data.assigned : data.available) || []
+                                            keys.missing = (data.available || []).filter(k => !(data.assigned || []).includes(k))
                                         } catch (e) { keys.mode = "error" }
                                     }
                                 }
@@ -543,7 +571,8 @@ ShellRoot {
                                 text: {
                                     if (["missing","error"].includes(keys.mode))
                                         return WidgetPrefs.label("Конфигурация MangoWM недоступна","MangoWM configuration unavailable")
-                                    const names = {S:WidgetPrefs.label("сканер","scanner"), Z:WidgetPrefs.label("линза при удержании","hold for magnifier"),
+                                    const names = {S:WidgetPrefs.label("сканер","scanner"), E:WidgetPrefs.label("редактор снимков","edit screenshot"),
+                                                   Z:WidgetPrefs.label("линза при удержании","hold for magnifier"),
                                                    D:WidgetPrefs.label("данные окна","inspect window"), W:WidgetPrefs.label("обзор","overview")}
                                     const labels = keys.letters.map(key => key+" · "+names[key])
                                     return (labels.length ? "Super + Shift +  " + labels.join("    ") + "\n" : "")
@@ -553,6 +582,104 @@ ShellRoot {
                                 }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
+                            Section { objectName: "jump-rules"; text: WidgetPrefs.label("Правила для приложений", "Application rules") }
+                            Hint {
+                                text: WidgetPrefs.label(
+                                    "Выбери открытое приложение или введи его точный app_id. Правило действует при открытии новых окон в MangoWM. Если монитора нет, окно останется на текущем.",
+                                    "Choose a running app or enter its exact app_id. Rules apply to new windows in MangoWM. If a screen is disconnected, the current screen is used.")
+                            }
+                            Process {
+                                id: appList
+                                property var names: []
+                                command: ["mmsg","get","all-clients"]
+                                running: !!Quickshell.env("MANGO_INSTANCE_SIGNATURE") && !WidgetPrefs.presenting
+                                stdout: StdioCollector {
+                                    onStreamFinished: {
+                                        try {
+                                            const data = JSON.parse(text)
+                                            const ids = (data.clients || data).map(c => c.appid || c.app_id).filter(Boolean)
+                                            appList.names = ids.filter((v,i) => ids.indexOf(v) === i).sort()
+                                        } catch (e) { appList.names = [] }
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: !WidgetPrefs.presenting && !!Quickshell.env("MANGO_INSTANCE_SIGNATURE")
+                                Choice {
+                                    objectName: "runningApps"
+                                    Layout.fillWidth: true
+                                    model: [WidgetPrefs.label("Из открытых окон…","From open windows…")].concat(appList.names)
+                                    onActivated: i => { if (i > 0) ruleApp.text = appList.names[i-1]; currentIndex = 0 }
+                                }
+                                Action {
+                                    enabled: !appList.running
+                                    text: WidgetPrefs.label("Обновить", "Refresh")
+                                    onClicked: appList.running = true
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                AsciiField {
+                                    id: ruleApp
+                                    objectName: "ruleApp"
+                                    Layout.fillWidth: true
+                                    placeholderText: "app_id"
+                                    maximumLength: 255
+                                    readonly property string app: text.trim()
+                                    readonly property bool existing: WidgetPrefs.windowRules.some(rule => rule.app === app)
+                                }
+                                Choice {
+                                    id: ruleTag
+                                    objectName: "ruleTag"
+                                    implicitWidth: 98
+                                    model: [1,2,3,4,5,6,7,8,9].map(t => WidgetPrefs.label("Тег ", "Tag ")+t)
+                                }
+                                Choice {
+                                    id: ruleOutput
+                                    objectName: "ruleOutput"
+                                    readonly property var outputs: [""].concat(Quickshell.screens.map(s => s.name).filter(Boolean))
+                                    model: outputs.map(name => name || WidgetPrefs.label("Текущий", "Current"))
+                                    Accessible.name: WidgetPrefs.label("Монитор","Screen")
+                                }
+                                Action {
+                                    objectName: "saveRule"
+                                    text: ruleApp.existing ? WidgetPrefs.label("Изменить","Update") : WidgetPrefs.label("Добавить","Add")
+                                    enabled: !!ruleApp.app && !/[\u0000-\u001f\u007f]/.test(ruleApp.app) && ruleTag.currentIndex >= 0
+                                        && ruleOutput.currentIndex >= 0 && (ruleApp.existing || WidgetPrefs.windowRules.length < 96)
+                                    onClicked: {
+                                        const rules = WidgetPrefs.windowRules.filter(rule => rule.app !== ruleApp.app)
+                                        rules.push({app:ruleApp.app,tag:ruleTag.currentIndex+1,output:ruleOutput.outputs[ruleOutput.currentIndex]})
+                                        WidgetPrefs.save("windowRules",rules)
+                                        ruleApp.clear()
+                                    }
+                                }
+                            }
+                            Repeater {
+                                model: WidgetPrefs.presenting ? [] : WidgetPrefs.windowRules
+                                RowLayout {
+                                    id: ruleRow
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Action {
+                                        Layout.fillWidth: true
+                                        text: ruleRow.modelData.app
+                                        onClicked: {
+                                            ruleApp.text = ruleRow.modelData.app
+                                            ruleTag.currentIndex = ruleRow.modelData.tag-1
+                                            ruleOutput.currentIndex = Math.max(0,ruleOutput.outputs.indexOf(ruleRow.modelData.output))
+                                        }
+                                    }
+                                    Label {
+                                        text: WidgetPrefs.label("Тег ", "Tag ") + ruleRow.modelData.tag
+                                            + (ruleRow.modelData.output ? " · "+ruleRow.modelData.output : "")
+                                    }
+                                    Action {
+                                        text: WidgetPrefs.label("Удалить", "Remove")
+                                        onClicked: WidgetPrefs.save("windowRules",WidgetPrefs.windowRules.filter(r => r.app !== ruleRow.modelData.app))
+                                    }
+                                }
+                            }
                             Section { objectName: "jump-workspace"; text: WidgetPrefs.label("Расположение окон","Workspace restore") }
                             Process {
                                 id: workspace
@@ -627,6 +754,72 @@ ShellRoot {
                                 }
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
+                            Section { objectName: "jump-terminal"; text: WidgetPrefs.label("Команды терминала", "Terminal commands") }
+                            Process {
+                                id: terminal
+                                property var state: ({})
+                                property string action: "status"
+                                readonly property var choices: [5,10,30,60,120,300]
+                                function update(op, seconds) {
+                                    action = op
+                                    exec(["python3","-I",Quickshell.shellPath("../base/scripts/terminal-notify.py"),op,String(seconds || 10)])
+                                }
+                                Component.onCompleted: update("status",10)
+                                stdout: StdioCollector {
+                                    onStreamFinished: {
+                                        try { terminal.state = JSON.parse(text) }
+                                        catch (e) { terminal.state = {error:"write"} }
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: WidgetPrefs.label("Уведомлять о завершении команд zsh от", "Notify when a zsh command runs for at least")
+                                    wrapMode: Text.Wrap
+                                }
+                                Choice {
+                                    id: terminalDelay
+                                    objectName: "terminalDelay"
+                                    implicitWidth: 106
+                                    model: terminal.choices.map(n => n + WidgetPrefs.label(" с", " s"))
+                                    currentIndex: terminal.choices.indexOf(terminal.state.seconds || 10)
+                                    enabled: !terminal.running && !!terminal.state.installed
+                                    onActivated: i => { if (terminal.state.active) terminal.update("enable",terminal.choices[i]) }
+                                }
+                                Action {
+                                    objectName: "terminalToggle"
+                                    enabled: !terminal.running && (!!terminal.state.installed || !!terminal.state.active)
+                                    text: terminal.state.active ? WidgetPrefs.label("Отключить","Disable") : WidgetPrefs.label("Включить","Enable")
+                                    onClicked: terminal.update(terminal.state.active ? "disable" : "enable",terminal.choices[terminalDelay.currentIndex])
+                                }
+                            }
+                            Hint {
+                                text: {
+                                    const state = terminal.state
+                                    if (state.error === "link") return WidgetPrefs.label("Символическая ссылка. Файл не изменён.", "Symbolic link. File left unchanged.")
+                                    if (state.error === "changed") return WidgetPrefs.label("Блок Revelation изменён вручную. Проверь .zshrc.", "Revelation block was edited manually. Check .zshrc.")
+                                    if (state.error) return WidgetPrefs.label("Не удалось настроить zsh.", "Could not configure zsh.")
+                                    if (!state.installed) return WidgetPrefs.label("Сначала обнови оболочку.", "Update the shell first.")
+                                    return (state.active ? WidgetPrefs.label("Включено для новых терминалов. ", "Enabled for new terminals. ")
+                                        : WidgetPrefs.label("Включение добавит загрузку обработчика в ", "Enabling adds a hook to ") + state.file + ". ")
+                                        + WidgetPrefs.label("В уведомлении только длительность и код выхода. При отключении блок удаляется.",
+                                                            "Only the duration and exit code are shown. Disabling removes the block.")
+                                }
+                            }
+                            Section { objectName: "jump-headphones"; text: WidgetPrefs.label("Наушники", "Headphones") }
+                            SettingCheck {
+                                objectName: "pauseHeadphones"
+                                text: WidgetPrefs.label("Ставить воспроизведение на паузу при отключении наушников",
+                                    "Pause playback when headphones disconnect")
+                                checked: WidgetPrefs.values.pauseHeadphones === true
+                                onClicked: WidgetPrefs.save("pauseHeadphones",checked)
+                            }
+                            Hint {
+                                text: WidgetPrefs.label("Для плееров MPRIS. Пауза срабатывает и при переключении с наушников на динамики. Автозапуска при подключении нет.",
+                                    "For MPRIS players. Switching from headphones to speakers also pauses playback. Reconnecting never resumes it.")
+                            }
                             Section { objectName: "jump-privacy"; text: WidgetPrefs.label("Приватность","Privacy") }
                             SettingCheck {
                                 objectName: "privacyIndicator"
@@ -1075,6 +1268,43 @@ ShellRoot {
                             onClicked: WidgetPrefs.save("asciiEnabled",true)
                         }
                     }
+                    ColumnLayout {
+                        visible: win.page === 0
+                        Layout.fillWidth: true
+                        spacing: 6
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label { text: WidgetPrefs.label("Раскладка виджетов", "Widget layout") }
+                            Choice {
+                                id: widgetOutput
+                                objectName: "widgetOutput"
+                                Layout.fillWidth: true
+                                Accessible.name: WidgetPrefs.label("Монитор для редактирования", "Screen to edit")
+                                readonly property var connected: Quickshell.screens.map(s => s.name).filter(Boolean)
+                                readonly property var names: [""].concat(connected,
+                                    Object.keys(WidgetPrefs.monitorWidgets).filter(name => !connected.includes(name)))
+                                model: names.map(name => !name ? WidgetPrefs.label("Общая", "Shared") : name +
+                                    (!connected.includes(name) ? WidgetPrefs.label(" · отключён", " · disconnected")
+                                        : WidgetPrefs.hasLayout(name) ? WidgetPrefs.label(" · своя", " · custom")
+                                        : WidgetPrefs.label(" · общая", " · shared")))
+                                currentIndex: Math.max(0,names.indexOf(WidgetPrefs.editorOutput))
+                                onNamesChanged: if (!names.includes(WidgetPrefs.editorOutput)) WidgetPrefs.editorOutput = ""
+                                onActivated: i => { WidgetPrefs.editorOutput = names[i] }
+                            }
+                        }
+                        Hint {
+                            text: WidgetPrefs.editorOutput
+                                ? WidgetPrefs.label("Изменения затронут только выбранный монитор.", "Edits affect this screen only.")
+                                : WidgetPrefs.label("Общая раскладка используется на всех мониторах без собственной настройки.",
+                                    "Screens without a custom layout use the shared layout.")
+                        }
+                        SettingCheck {
+                            objectName: "pauseCovered"
+                            checked: WidgetPrefs.values.pauseCovered === true
+                            text: WidgetPrefs.label("Приостанавливать виджеты под окнами MangoWM", "Pause widgets on screens covered by MangoWM windows")
+                            onClicked: WidgetPrefs.save("pauseCovered",checked)
+                        }
+                    }
                     Revelation.WidgetPreview {
                         visible: win.page === 0
                         Layout.fillWidth: true
@@ -1090,7 +1320,9 @@ ShellRoot {
                             text: checked ? WidgetPrefs.label("Свернуть список", "Collapse list") : WidgetPrefs.label("Настроить списком", "Edit as list")
                         }
                         Action {
-                            text: WidgetPrefs.label("Вернуть исходное расположение", "Restore default layout")
+                            enabled: !WidgetPrefs.editorOutput || WidgetPrefs.hasLayout(WidgetPrefs.editorOutput)
+                            text: WidgetPrefs.editorOutput ? WidgetPrefs.label("Использовать общую", "Use shared layout")
+                                : WidgetPrefs.label("Вернуть исходное расположение", "Restore default layout")
                             onClicked: WidgetPrefs.resetWidgets()
                         }
                     }
@@ -1780,6 +2012,17 @@ ShellRoot {
                         visible: win.page===2
                         Layout.fillWidth: true
                         spacing: 12
+                        SettingCheck {
+                            objectName: "jump-safety"
+                            enabled: !guard.busy && !guard.pending
+                            text: WidgetPrefs.label("Безопасное применение оформления · 15 секунд", "Safe appearance changes · 15 seconds")
+                            checked: WidgetPrefs.values.safeSettings === true
+                            onClicked: WidgetPrefs.save("safeSettings",checked)
+                        }
+                        Hint {
+                            text: WidgetPrefs.label("Проверяй изменения бара, виджетов и оформления в Control. Без подтверждения за 15 секунд вернётся прежний вид, даже если закрыть Control. Нужна запущенная оболочка. При зависании возможен её перезапуск.",
+                                "Preview bar, widget and appearance changes in Control. They revert after 15 seconds unless confirmed, even if you close Control. The shell must be running and may restart if unresponsive.")
+                        }
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
@@ -1799,9 +2042,16 @@ ShellRoot {
                                 onClicked: launch.running=true
                             }
                         }
+                        Section { objectName: "jump-archive"; text: WidgetPrefs.label("Архив рабочего стола", "Desktop archive") }
+                        Revelation.DesktopArchive {
+                            id: fullBackup
+                            Layout.fillWidth: true
+                            theme: win
+                            enabled: !guard.pending && !guard.busy && !backupJob.running && !WidgetPrefs.presenting
+                        }
                         Section { objectName: "jump-backup"; text: WidgetPrefs.label("Резервная копия", "Backup") }
                         RowLayout {
-                            enabled: !backupJob.running
+                            enabled: !backupJob.running && !fullBackup.busy && !guard.pending && !guard.busy
                             Action {
                                 text: WidgetPrefs.label("Сохранить настройки…", "Save settings…")
                                 onClicked: { backupDialog.fileMode = Dialogs.FileDialog.SaveFile; backupDialog.open() }
@@ -1825,7 +2075,7 @@ ShellRoot {
                         Action {
                             text: WidgetPrefs.label("Восстановить выбранное", "Restore selected")
                             visible: Object.keys(win.backupSections).length > 0
-                            enabled: !backupJob.running && win.chosenSections.length > 0
+                            enabled: !backupJob.running && !fullBackup.busy && !guard.pending && !guard.busy && win.chosenSections.length > 0
                             onClicked: win.runBackup("restore", win.backupUrl)
                         }
                         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: !!text; text: win.backupMessage }
@@ -1907,6 +2157,30 @@ ShellRoot {
                                             "The MPRIS pause ends when playback pauses, stops or the track changes.")
                                 }
                             }
+                        }
+                        RowLayout {
+                            objectName: "jump-forecast"
+                            Layout.fillWidth: true
+                            Label { Layout.fillWidth: true; text: WidgetPrefs.label("Прогноз заряда к", "Battery forecast at") }
+                            AsciiField {
+                                id: forecastTime
+                                objectName: "forecastTime"
+                                text: WidgetPrefs.batteryTarget
+                                placeholderText: "18:00"
+                                implicitWidth: 90
+                                maximumLength: 5
+                                validator: RegularExpressionValidator { regularExpression: /(?:[01]\d|2[0-3]):[0-5]\d/ }
+                                onAccepted: if (acceptableInput) WidgetPrefs.save("batteryTarget",text)
+                            }
+                            Action {
+                                text: WidgetPrefs.label("Сохранить","Save")
+                                enabled: forecastTime.acceptableInput && forecastTime.text !== WidgetPrefs.batteryTarget
+                                onClicked: WidgetPrefs.save("batteryTarget",forecastTime.text)
+                            }
+                        }
+                        Hint {
+                            text: WidgetPrefs.label("Укажи время в формате ЧЧ:ММ. Открой батарею в баре во время разрядки. При известном расходе увидишь прогноз для текущей нагрузки. Прошедшее время означает завтра.",
+                                "Use HH:MM. Open the battery panel while discharging to see the estimate at the current load when power data is available. Past times mean tomorrow.")
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -2111,8 +2385,8 @@ ShellRoot {
                             ClearLog { journal: "stalls" }
                         }
                         Hint {
-                            text: WidgetPrefs.label("Журнал показывает опоздания таймера интерфейса и нагрузку ЦП и памяти рядом с событием. Хранятся до 48 записей за сутки. В простое, при блокировке, демонстрации и экономии запись на паузе.",
-                                "Shows UI timer lateness and CPU and RAM load around the event. Up to 48 entries per day. Pauses when idle, locked, presenting or saving power.")
+                            text: WidgetPrefs.label("Журнал показывает задержку интерфейса, нагрузку и ближайшее действие. Совпадение по времени не доказывает причину. До 48 записей за сутки. В простое, при блокировке, демонстрации и экономии запись приостановлена.",
+                                "UI delay, CPU and RAM usage and the nearest action. Timing alone cannot prove the cause. Up to 48 entries per day. Pauses when idle, locked, presenting or saving power.")
                         }
                         Hint { visible: !!text; color: win.accent; text: win.toolMessage }
                         Loader {

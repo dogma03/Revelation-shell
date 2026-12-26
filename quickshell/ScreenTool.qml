@@ -8,6 +8,7 @@ PanelWindow {
     id: tool
     required property string mode
     signal dismissed()
+    readonly property bool editing: mode === "edit"
     readonly property bool magnify: mode === "lens" || mode === "hold"
     property var frame: null
     property string message: ""
@@ -59,9 +60,15 @@ PanelWindow {
             empty: WidgetPrefs.label("Ничего не распознано", "Nothing recognized"),
             language: WidgetPrefs.label("Нужны языки Tesseract rus или eng", "Tesseract needs rus or eng"),
             pixel: WidgetPrefs.label("Не удалось получить цвет · python-pillow", "Cannot sample color · python-pillow"),
+            selection: WidgetPrefs.label("Выдели область побольше", "Select a larger area"),
+            limit: WidgetPrefs.label("Достигнут предел в 80 правок", "Limit of 80 edits reached"),
+            edit: WidgetPrefs.label("Не удалось применить правку или записать PNG", "Could not edit or write PNG"),
+            fit: WidgetPrefs.label("Подпись не помещается в кадр", "Caption is too long for this image"),
             size: WidgetPrefs.label("Выдели меньшую область", "Select a smaller region")
         }
         message = failed ? errors[value.error] || WidgetPrefs.label("Не удалось выполнить · ", "Failed · ") + value.error
+            : value.saved ? WidgetPrefs.label("Сохранено · ", "Saved · ") + value.saved
+            : result === "image" ? WidgetPrefs.label("PNG скопирован", "PNG copied")
             : WidgetPrefs.label("Скопировано · ", "Copied · ") + (result === "text"
                 ? WidgetPrefs.label("текст","text") : result === "qr" ? "QR" : result)
         if (!frame) toastDelay.restart()
@@ -79,6 +86,8 @@ PanelWindow {
                 try {
                     const data = JSON.parse(line)
                     if (data.image) {
+                        tool.waiting = false
+                        tool.message = ""
                         tool.frame = data
                         if (!tool.output) tool.finish()
                     } else tool.feedback(data)
@@ -108,13 +117,19 @@ PanelWindow {
         }
         MouseArea {
             anchors.fill: parent
-            enabled: !tool.magnify && !tool.pinned
+            enabled: !tool.magnify && !tool.pinned && !tool.editing
             onClicked: tool.finish()
         }
         Loader {
             id: scan
-            active: !!tool.frame && !tool.magnify
+            active: !!tool.frame && tool.mode === "scan"
             sourceComponent: ScannerCard { controller: tool }
+        }
+        Loader {
+            anchors.fill: parent
+            focus: active
+            active: !!tool.frame && tool.editing
+            sourceComponent: ScreenshotEditor { controller: tool }
         }
         Loader {
             anchors.fill: parent

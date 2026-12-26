@@ -23,6 +23,9 @@ def main():
         payload = Path(tmp) / "control.tar.gz"
         with tarfile.open(payload, "w:gz") as archive:
             for name in ("kiroshi-control", "Makefile", "base", "quickshell", "lock",
+                         "control/desktop_archive.py", "control/DesktopArchive.qml",
+                         "control/guard.py", "control/SettingsGuard.qml",
+                         "control/PageAction.qml", "control/resources.py", "control/ResourcesPage.qml", "control/ResourceMap.js",
                          "control/SettingsIndex.js", "control/StallList.qml", "control/ControlPalette.qml", "control/FrameMark.qml", "control/PanelPreview.qml", "control/PanelEntrance.qml", "control/AsciiReveal.qml",
                          "control/AsciiArt.js", "control/AsciiCanvas.qml", "control/WalPalette.qml", "control/brightness-keys.py",
                          "control/backup.py", "control/shell.qml", "control/WallpaperPreview.qml", "control/WidgetPrefs.qml", "control/ActiveOutput.qml", "control/BarPreview.qml", "control/WidgetPreview.qml", "control/kiroshi-control.svg"):

@@ -1,0 +1,80 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -15,6 +15,14 @@
+
+     required property var modelData          // ShellScreen
+     screen: modelData
++    Component.onCompleted: Ui.barWindows = Ui.barWindows.concat([bar])
++    Component.onDestruction: Ui.barWindows = Ui.barWindows.filter(item => item !== bar)
++    function usable() {
++        if (!visible || width < 1 || height < edgeHeight) return false
++        // Auto-hide still keeps the full module row laid out behind the edge.
++        return modules.visibleChildren.some(item => item.implicitWidth > 0 && item.width > 0
++            && item.x < modules.width && item.x + item.width > 0)
++    }
+
+     readonly property var mon: Hyprland.monitorFor(screen)
+     readonly property bool onFocusedScreen: mon ? mon.focused : true
+--- a/base/Telemetry.qml
++++ b/base/Telemetry.qml
+@@ -93,6 +93,13 @@
+             : WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
+     }
+
++    readonly property string panelAction: !history.diagnosing ? ""
++        : Ui.wallpaperOpen ? "chooser" : Ui.launcherOpen ? "launcher" : Ui.calendarOpen ? "calendar"
++        : Ui.notifyOpen ? "notify" : Ui.wifiOpen ? "wifi" : Ui.btOpen ? "bluetooth"
++        : Ui.batteryOpen ? "battery" : Ui.audioOpen ? "audio" : Ui.mediaScreen ? "media"
++        : Ui.powerOpen ? "power" : Ui.sysOpen ? "system" : Ui.captureOpen ? "capture" : ""
++    onPanelActionChanged: if (panelAction) history.mark(panelAction)
++
+     readonly property Connections panelState: Connections {
+         target: Ui
+         function onBatteryOpenChanged() { if (Ui.batteryOpen) root.sample() }
+--- a/base/Ui.qml
++++ b/base/Ui.qml
+@@ -11,6 +11,14 @@
+     readonly property bool presenting: WidgetPrefs.presenting
+     onPresentingChanged: if (presenting) closeAll()
+
++    // Register real layer windows so the external settings guard can confirm
++    // that every connected screen still has a usable bar.
++    property var barWindows: []
++    function barsReady() {
++        const screens = Quickshell.screens
++        return screens.length > 0 && screens.every(s =>
++            barWindows.some(bar => bar && bar.screen === s && bar.usable()))
++    }
+     property var mediaScreen: null
+     property real mediaX: 0
+     property bool launcherOpen: false
+--- a/base/Wallpaper.qml
++++ b/base/Wallpaper.qml
+@@ -91,7 +91,10 @@
+     readonly property bool changingWallpaper: setter.running || restorer.running || pendingCommand !== null
+     property var pendingCommand: null
+     property string failure: ""
++    property string activeAction: ""
++    function actionName(command) { return command[1].endsWith("/apply-palette.sh") ? "palette" : "wallpaper" }
+     function enqueue(command) {
++        WidgetPrefs.interaction(actionName(command))
+         pendingCommand = command
+         applyPending()
+     }
+@@ -127,6 +130,8 @@
+             redrawDelay.stop()
+             redrawRequested = false
+         }
++        activeAction = actionName(command)
++        WidgetPrefs.interaction(activeAction)
+         setter.exec(command)
+     }
+
+@@ -199,6 +204,7 @@
+     readonly property Process setter: Process {
+         stdout: SplitParser { onRead: path => { if (path) root.current = path } }
+         onExited: code => {
++            WidgetPrefs.interaction(root.activeAction)
+             if (code === 0) Theme.wal.colors.reload()
+             else
+                 root.failure = WidgetPrefs.label("Не удалось применить обои и палитру pywal", "Could not apply wallpaper and pywal palette")

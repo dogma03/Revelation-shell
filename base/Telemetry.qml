@@ -93,6 +93,13 @@ QtObject {
             : WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
     }
 
+    readonly property string panelAction: !history.diagnosing ? ""
+        : Ui.wallpaperOpen ? "chooser" : Ui.launcherOpen ? "launcher" : Ui.calendarOpen ? "calendar"
+        : Ui.notifyOpen ? "notify" : Ui.wifiOpen ? "wifi" : Ui.btOpen ? "bluetooth"
+        : Ui.batteryOpen ? "battery" : Ui.audioOpen ? "audio" : Ui.mediaScreen ? "media"
+        : Ui.powerOpen ? "power" : Ui.sysOpen ? "system" : Ui.captureOpen ? "capture" : ""
+    onPanelActionChanged: if (panelAction) history.mark(panelAction)
+
     readonly property Connections panelState: Connections {
         target: Ui
         function onBatteryOpenChanged() { if (Ui.batteryOpen) root.sample() }

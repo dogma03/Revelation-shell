@@ -212,6 +212,24 @@ QtObject {
             ? plan : null
     }
     readonly property bool healthHistory: settingsLoaded && values.healthHistory === true
+    // Transient, fixed event keys only. Never journal titles, commands or paths.
+    signal interaction(string key)
+    readonly property var stallNames: ({
+        wallpaper:label("Смена обоев","Wallpaper change"), palette:label("Смена палитры","Palette change"),
+        settings:label("Настройки","Settings"), launcher:label("Лаунчер","Launcher"),
+        chooser:label("Выбор обоев","Wallpaper picker"), calendar:label("Календарь","Calendar"),
+        battery:label("Батарея","Battery"), wifi:"Wi-Fi", bluetooth:"Bluetooth",
+        power:label("Питание","Power"), notify:label("Уведомления","Notifications"),
+        audio:label("Микшер","Mixer"), media:label("Плеер","Media"),
+        system:label("Статистика","Statistics"), capture:label("Приватность","Privacy"),
+        tools:label("Инструменты","Tools")
+    })
+    function validStall(row) {
+        return Array.isArray(row) && (row.length === 4 || (row.length === 6 && typeof row[4] === "string"
+            && Object.prototype.hasOwnProperty.call(stallNames,row[4]) && Number.isFinite(row[5])
+            && row[5] >= 0 && row[5] <= 6500)) && row.slice(0,4).every(Number.isFinite)
+            && row[1] >= 0 && row[1] <= 5000
+    }
     readonly property bool stallLogging: settingsLoaded && values.stallLogging === true
     readonly property int stallThreshold: [40,80,160].includes(values.stallThreshold) ? values.stallThreshold : 80
     readonly property bool batteryHistory: settingsLoaded && values.batteryHistory === true
@@ -261,19 +279,41 @@ QtObject {
         return normal
     }
     property string message: ""
-    function position(item) {
-        const n = values[item[0]]
+    // The editor selection is local to Control. A new screen inherits the global
+    // layout until the first edit, which takes a complete snapshot of its zones.
+    property string editorOutput: ""
+    readonly property var monitorWidgets: values.monitorWidgets && typeof values.monitorWidgets === "object"
+        && !Array.isArray(values.monitorWidgets) ? values.monitorWidgets : ({})
+    readonly property string batteryTarget: typeof values.batteryTarget === "string"
+        && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(values.batteryTarget) ? values.batteryTarget : "18:00"
+    readonly property bool pauseCovered: values.pauseCovered === true && desktopWidgetsEnabled
+    property var coveredOutputs: []
+    readonly property var uncoveredScreens: Quickshell.screens.filter(s => !coveredOutputs.includes(s.name))
+    readonly property var windowRules: Array.isArray(values.windowRules) ? values.windowRules.filter(rule =>
+        rule && typeof rule.app === "string" && rule.app.trim() && rule.app.length <= 255
+        && !/[\u0000-\u001f\u007f]/.test(rule.app)
+        && Number.isInteger(rule.tag) && rule.tag >= 1 && rule.tag <= 9
+        && typeof rule.output === "string" && /^[a-zA-Z0-9_.-]{0,96}$/.test(rule.output)).slice(0,96) : []
+    function hasLayout(output) {
+        return !!output && Object.prototype.hasOwnProperty.call(monitorWidgets,output)
+            && !!monitorWidgets[output] && typeof monitorWidgets[output] === "object"
+    }
+    function layout(output) { return hasLayout(output) ? monitorWidgets[output] : values }
+    function position(item, output = editorOutput) {
+        const n = layout(output)[item[0]]
         return Number.isInteger(n) && n >= 0 && n <= 4 ? n : item[2]
     }
-    readonly property var widgetZones: {
-        const order = Array.isArray(values.widgetOrder) ? values.widgetOrder : []
+    readonly property var widgetZones: zonesFor(editorOutput)
+    function zonesFor(output) {
+        const savedOrder = layout(output).widgetOrder
+        const order = Array.isArray(savedOrder) ? savedOrder : []
         const ordered = catalog.slice().sort((a, b) => {
             const left = order.indexOf(a[0])
             const right = order.indexOf(b[0])
             if (left < 0 && right < 0) return catalog.indexOf(a) - catalog.indexOf(b)
             return (left < 0 ? order.length : left) - (right < 0 ? order.length : right)
         })
-        return positions.map((_, zone) => ordered.filter(item => position(item) === zone))
+        return positions.map((_, zone) => ordered.filter(item => position(item,output) === zone))
     }
     function placeWidget(key, zone, insertion) {
         const groups = widgetZones.map(items => items.map(item => item[0]))
@@ -284,9 +324,22 @@ QtObject {
         if (from === zone && index < insertion) insertion--
         if (from === zone && index === insertion) return
         groups[zone].splice(insertion, 0, key)
-        saveValues({[key]: zone, widgetOrder: groups.reduce((all, group) => all.concat(group), [])})
+        const order = groups.reduce((all, group) => all.concat(group), [])
+        if (!editorOutput) {
+            saveValues({[key]: zone, widgetOrder: order})
+            return
+        }
+        const snapshot = {widgetOrder: order}
+        groups.forEach((keys,index) => { for (const id of keys) snapshot[id] = index })
+        save("monitorWidgets",Object.assign({},monitorWidgets,{[editorOutput]:snapshot}))
     }
     function resetWidgets() {
+        if (editorOutput) {
+            const next = Object.assign({},monitorWidgets)
+            delete next[editorOutput]
+            save("monitorWidgets",next)
+            return
+        }
         const defaults = {widgetOrder: []}
         for (const item of catalog) defaults[item[0]] = item[2]
         saveValues(defaults)
@@ -298,7 +351,7 @@ QtObject {
     }
     function enabled(key) {
         const item = catalog.find(item => item[0] === key)
-        return !!item && widgetAllowed(key) && position(item) > 0
+        return !!item && widgetAllowed(key) && uncoveredScreens.some(s => position(item,s.name) > 0)
     }
     readonly property string defaultFont: "JetBrainsMono Nerd Font Mono"
     readonly property var installedFonts: Qt.fontFamilies()
@@ -311,8 +364,10 @@ QtObject {
         storage.reload()
         Qt.uiLanguage = language
     }
+    property var changeGuard: null
     function save(key, value) { saveValues({[key]: value}) }
     function saveValues(changes) {
+        if (changeGuard && changeGuard.submit(changes)) return
         storage.reload()
         let next
         try {
@@ -338,7 +393,11 @@ QtObject {
         onLoaded: {
             try {
                 const data = JSON.parse(text())
-                if (data && typeof data === "object" && !Array.isArray(data)) prefs.values = data
+                if (data && typeof data === "object" && !Array.isArray(data)) {
+                    if (prefs.stallLogging && JSON.stringify(prefs.values) !== JSON.stringify(data))
+                        prefs.interaction("settings")
+                    prefs.values = data
+                }
             } catch(e) { prefs.message = prefs.label("Не удалось прочитать настройки", "Could not read settings") }
             prefs.settingsLoaded = true
         }

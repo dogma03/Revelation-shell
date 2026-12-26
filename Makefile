@@ -358,14 +358,14 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	  done; fi
 	install -m644 quickshell/PanelEntrance.qml quickshell/AppMixer.qml quickshell/AudioPanel.qml quickshell/MediaPanel.qml quickshell/WalPalette.qml "$(config_dir)/"
 	install -m644 quickshell/Ascii*.qml control/AsciiArt.js control/AsciiCanvas.qml "$(config_dir)/"
-	install -Dm644 -t "$(config_dir)/scripts/" base/scripts/ascii-boot.py base/scripts/ascii-weather.py base/scripts/layout-fix.py base/scripts/workspace.py base/scripts/display-rate.py base/scripts/screen-tools.py base/scripts/window-stats.py base/scripts/mango-borders.py
+	install -Dm644 -t "$(config_dir)/scripts/" base/scripts/ascii-boot.py base/scripts/ascii-weather.py base/scripts/layout-fix.py base/scripts/workspace.py base/scripts/display-rate.py base/scripts/terminal.zsh base/scripts/terminal-notify.py base/scripts/screen-tools.py base/scripts/window-stats.py base/scripts/mango-borders.py
 	install -m644 control/SettingsIndex.js quickshell/TimerUtils.js quickshell/QuickTimers.qml quickshell/TypingTools.qml quickshell/RefreshPolicy.qml \
 	    quickshell/CaptureModel.js quickshell/CaptureContent.qml quickshell/CaptureFeed.qml "$(config_dir)/"
 	install -m644 quickshell/BatteryGraph.qml quickshell/BorderController.qml quickshell/EdgeWave.qml \
 	    quickshell/FrameCorner.qml quickshell/FrameMark.qml quickshell/IdlePause.qml quickshell/Lens.qml \
-	    quickshell/MangoFeed.qml quickshell/MonitorCard.qml quickshell/OverviewGrid.qml quickshell/PanelShade.qml \
-	    quickshell/ScannerCard.qml quickshell/ScreenTool.qml quickshell/SessionHistory.qml quickshell/ToolBoard.qml \
-	    quickshell/ToolWindows.qml quickshell/WallpaperFrame.qml quickshell/WallpaperField.qml quickshell/WindowOps.js quickshell/WindowProbe.qml "$(config_dir)/"
+	    quickshell/MangoFeed.qml quickshell/WindowRouter.qml quickshell/MonitorCard.qml quickshell/OverviewGrid.qml quickshell/PanelShade.qml \
+	    quickshell/ScannerCard.qml quickshell/ScreenTool.qml quickshell/ScreenshotEditor.qml quickshell/SessionHistory.qml quickshell/ToolBoard.qml \
+	    quickshell/ToolWindows.qml quickshell/WallpaperFrame.qml quickshell/WallpaperField.qml quickshell/WindowOps.js quickshell/DevicePolicy.js quickshell/WindowProbe.qml "$(config_dir)/"
 	install -m644 quickshell/NotificationRules.qml quickshell/TrayAction.qml quickshell/DesktopWidgets.qml quickshell/DesktopCard.qml quickshell/WidgetFeeds.qml quickshell/WidgetArt.js quickshell/widget-spectrum.conf "$(config_dir)/"
 	@if ! grep -q 'delegate: DesktopWidgets {}' "$(config_dir)/shell.qml" || ! grep -q 'property var cpuHistory:' "$(config_dir)/Telemetry.qml"; then \
 	  p=quickshell/desktop-widgets.patch; \
@@ -433,6 +433,11 @@ endif
 
 	@if grep -Fq 'ToolWindows {}' "$(config_dir)/shell.qml" && ! grep -Fq 'QuickTimers.suggestions' "$(config_dir)/Launcher.qml"; then \
 	  p=quickshell/session-tools.patch; \
+	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
+
+	@if grep -Fq 'QuickTimers.suggestions' "$(config_dir)/Launcher.qml" && ! grep -Fq 'property string panelAction:' "$(config_dir)/Telemetry.qml"; then \
+	  p=quickshell/workstation.patch; \
 	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
 	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
 

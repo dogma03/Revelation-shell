@@ -11,6 +11,14 @@ QtObject {
     readonly property bool presenting: WidgetPrefs.presenting
     onPresentingChanged: if (presenting) closeAll()
 
+    // Register real layer windows so the external settings guard can confirm
+    // that every connected screen still has a usable bar.
+    property var barWindows: []
+    function barsReady() {
+        const screens = Quickshell.screens
+        return screens.length > 0 && screens.every(s =>
+            barWindows.some(bar => bar && bar.screen === s && bar.usable()))
+    }
     property var mediaScreen: null
     property real mediaX: 0
     property bool launcherOpen: false

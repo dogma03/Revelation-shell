@@ -1,4 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import "DevicePolicy.js" as Policy
 
 Column {
     id: panel
@@ -28,6 +30,25 @@ Column {
         text: minutes < 0 ? WidgetPrefs.label("Время работы неизвестно", "Runtime unknown")
             : minutes === 0 ? WidgetPrefs.label("Осталось менее минуты", "Less than a minute left")
             : WidgetPrefs.label("Осталось примерно ", "About ") + (minutes >= 60 ? Math.floor(minutes / 60) + WidgetPrefs.label(" ч ", " h ") : "") + minutes % 60 + WidgetPrefs.label(" мин", " min")
+    }
+    Label {
+        readonly property var estimate: panel.draining ? Policy.forecast(panel.stats.lastPowerSample,
+            WidgetPrefs.batteryTarget, panel.stats.remainingMinutes, panel.stats.bat) : null
+        visible: !!estimate
+        color: Theme.accent
+        wrapMode: Text.Wrap
+        elide: Text.ElideNone
+        text: {
+            if (!estimate) return ""
+            const when = (estimate.tomorrow ? WidgetPrefs.label("Завтра к ", "Tomorrow at ")
+                : WidgetPrefs.label("К ", "At ")) + WidgetPrefs.batteryTarget
+            if (estimate.left > 0) return when + " · ≈ " + estimate.percent + "%"
+            if (estimate.left === 0) return when + WidgetPrefs.label(" · почти 0%", " · nearly 0%")
+            const shortfall = -estimate.left
+            return when + WidgetPrefs.label(" · не хватит ", " · short by ")
+                + (shortfall >= 60 ? Math.floor(shortfall/60)+WidgetPrefs.label(" ч ", " h ") : "")
+                + shortfall%60 + WidgetPrefs.label(" мин", " min")
+        }
     }
     Label {
         visible: panel.stats.batteryHealth >= 0 || panel.stats.cycles >= 0

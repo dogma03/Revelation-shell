@@ -1,0 +1,277 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
+import Quickshell
+import Quickshell.Io
+import "ResourceMap.js" as Treemap
+
+ColumnLayout {
+    id: page
+    required property var theme
+    objectName: "jump-resources"
+    spacing: 9
+    readonly property string script: Quickshell.shellPath("resources.py")
+    property var summary: ({rows:[]})
+    readonly property var names: ({
+        shell: WidgetPrefs.label("Оболочка · бар, панели, виджеты","Shell · bar, panels, widgets"),
+        control: "Life Vision Revelation Control",
+        audio: WidgetPrefs.label("Управление звуком","Audio controller"),
+        spectrum: WidgetPrefs.label("Спектр музыки","Music spectrum"),
+        lock: WidgetPrefs.label("Экран блокировки","Lock screen"),
+        wallpaper: WidgetPrefs.label("Обои и палитры","Wallpapers and palettes"),
+        windows: WidgetPrefs.label("Окна и мониторы","Windows and displays"),
+        widgets: WidgetPrefs.label("Данные виджетов","Widget data"),
+        capture: WidgetPrefs.label("Инструменты снимков","Capture tools"),
+        telemetry: WidgetPrefs.label("Телеметрия","Telemetry"),
+        monitor: WidgetPrefs.label("Монитор ресурсов","Resource monitor")
+    })
+    readonly property real total: summary.rows.reduce((n,r) => n+r.bytes,0)
+    readonly property real cpu: summary.rows.reduce((n,r) => n+(r.cpu || 0),0)
+    property var disk: null
+    readonly property var entries: disk?.entries || []
+    property bool cancelled: false
+    property string error: ""
+    function size(bytes) {
+        const i = bytes ? Math.min(4,Math.floor(Math.log(bytes)/Math.log(1024))) : 0
+        const units = WidgetPrefs.language === "en" ? ["B","KiB","MiB","GiB","TiB"] : ["Б","КиБ","МиБ","ГиБ","ТиБ"]
+        return (bytes/Math.pow(1024,i)).toLocaleString(WidgetPrefs.locale,"f",i ? 1 : 0)+" "+units[i]
+    }
+    function scan(url) {
+        if (!url || scanJob.running || WidgetPrefs.presenting) return
+        error = ""
+        cancelled = false
+        scanJob.exec(["python3","-I",script,"disk",String(url)])
+    }
+    function stop() {
+        cancelled = true
+        if (scanJob.running) scanJob.running = false
+    }
+    Connections {
+        target: WidgetPrefs
+        function onPresentingChanged() {
+            if (WidgetPrefs.presenting) { folder.close(); page.stop(); page.disk = null }
+        }
+    }
+    component Label: Text {
+        textFormat: Text.PlainText
+        font.family: page.theme.mono
+        font.pixelSize: 13
+        color: page.theme.ink
+        verticalAlignment: Text.AlignVCenter
+    }
+    component Action: PageAction { theme: page.theme }
+    component Hint: Label {
+        Layout.fillWidth: true
+        color: page.theme.muted
+        wrapMode: Text.Wrap
+    }
+    Process {
+        id: meter
+        command: ["python3","-I",page.script,"monitor"]
+        stdinEnabled: true
+        running: page.visible && page.theme.visible && !page.theme.minimized
+        onStarted: write("sample\n")
+        stdout: SplitParser {
+            onRead: line => {
+                try { page.summary = JSON.parse(line) }
+                catch(e) { page.summary = {rows:[]} }
+            }
+        }
+    }
+    Timer {
+        interval: 2000
+        repeat: true
+        running: meter.running
+        onTriggered: meter.write("sample\n")
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        Label {
+            Layout.fillWidth: true
+            color: page.theme.accent
+            text: WidgetPrefs.label("Всего · процессов ","Total · processes ") + page.summary.rows.reduce((n,r) => n+r.count,0)
+        }
+        Label {
+            text: WidgetPrefs.label("ЦП  ","CPU  ") + (page.summary.rows.some(r => r.cpu !== null)
+                ? page.cpu.toLocaleString(WidgetPrefs.locale,"f",1)+"%" : "…")
+        }
+        Label { text: "   " + (page.summary.rss ? "PSS / RSS  " : "PSS  ") + page.size(page.total) }
+    }
+    Repeater {
+        model: page.summary.rows
+        Rectangle {
+            id: group
+            required property var modelData
+            Layout.fillWidth: true
+            implicitHeight: 31
+            color: page.theme.surface
+            Rectangle {
+                height: parent.height
+                width: page.total ? parent.width*group.modelData.bytes/page.total : 0
+                color: page.theme.hoverColor
+            }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 9; anchors.rightMargin: 9
+                Label {
+                    Layout.fillWidth: true
+                    text: page.names[group.modelData.name] + (group.modelData.count > 1 ? "  ×"+group.modelData.count : "")
+                    elide: Text.ElideRight
+                }
+                Label {
+                    color: page.theme.accent
+                    text: group.modelData.cpu === null ? "…" : group.modelData.cpu.toLocaleString(WidgetPrefs.locale,"f",1)+"%"
+                }
+                Label {
+                    Layout.preferredWidth: 130
+                    horizontalAlignment: Text.AlignRight
+                    text: page.size(group.modelData.bytes)
+                }
+            }
+        }
+    }
+    Hint {
+        text: !meter.running ? WidgetPrefs.label("Нет данных о процессах", "No process data")
+            : WidgetPrefs.label("Обновление раз в 2 секунды. 100% ЦП соответствует одному ядру. Полосы показывают долю памяти. PSS делит общие страницы между процессами. Если PSS недоступен, используется RSS.",
+                "Every 2 seconds. 100% CPU means one core. Bars show memory share. PSS divides shared pages between processes. RSS is used if PSS is unavailable.")
+    }
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.theme.line }
+    Label {
+        objectName: "jump-disk"
+        text: WidgetPrefs.label("Карта диска","Disk usage map")
+        font.pixelSize: 17
+        font.bold: true
+        color: page.theme.accent
+    }
+    Dialogs.FolderDialog {
+        id: folder
+        title: WidgetPrefs.label("Выбери папку для анализа","Select a folder to analyze")
+        onAccepted: page.scan(selectedFolder)
+    }
+    Process {
+        id: scanJob
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (page.cancelled || WidgetPrefs.presenting) return
+                let data = {}
+                try { data = JSON.parse(text) } catch(e) {}
+                if (Array.isArray(data.entries)) page.disk = data
+                else page.error = WidgetPrefs.label("Не удалось прочитать папку","Could not read directory")
+            }
+        }
+    }
+    Flow {
+        Layout.fillWidth: true
+        spacing: 6
+        visible: !WidgetPrefs.presenting
+        Action {
+            objectName: "diskHome"
+            text: WidgetPrefs.label("Домашняя папка","Home folder")
+            enabled: !scanJob.running
+            onClicked: page.scan("home")
+        }
+        Action {
+            text: WidgetPrefs.label("Выбрать папку…","Choose folder…")
+            enabled: !scanJob.running
+            onClicked: folder.open()
+        }
+        Action {
+            visible: !!page.disk?.up
+            text: WidgetPrefs.label("↑ Выше","↑ Up")
+            enabled: !scanJob.running
+            onClicked: page.scan(page.disk.up)
+        }
+        Action {
+            visible: !!page.disk && !scanJob.running
+            text: WidgetPrefs.label("Обновить","Refresh")
+            onClicked: page.scan(page.disk.url)
+        }
+        Action {
+            visible: scanJob.running
+            text: WidgetPrefs.label("Остановить","Stop")
+            onClicked: page.stop()
+        }
+    }
+    Hint {
+        text: WidgetPrefs.presenting ? WidgetPrefs.label("Недоступно при демонстрации экрана.","Hidden in presentation mode.")
+            : scanJob.running ? WidgetPrefs.label("Подсчитываю занятое место…", "Measuring disk usage…")
+            : page.error || WidgetPrefs.label("Выбери папку или нажми на каталог на карте. Учитываются занятые блоки файлов и подпапок. Ссылки и вложенные точки монтирования пропускаются.",
+                "Choose a folder or click a directory on the map. Shows allocated blocks of files and subdirectories. Links and nested mount points are skipped.")
+    }
+    Hint {
+        visible: !!page.disk
+        color: page.theme.ink
+        text: !page.disk ? "" : page.disk.path + "  ·  " + page.size(page.disk.bytes)
+            + (page.disk.skipped ? WidgetPrefs.label("  ·  Пропущено ","  ·  Skipped ") + page.disk.skipped : "")
+    }
+    Item {
+        id: map
+        Layout.fillWidth: true
+        implicitHeight: 245
+        visible: page.entries.length > 0
+        enabled: !scanJob.running
+        readonly property var cells: Treemap.layout(page.entries,width,height)
+        Repeater {
+            model: map.cells
+            Rectangle {
+                id: tile
+                required property var modelData
+                readonly property var entry: page.entries[modelData.index] || {}
+                readonly property real tint: 0.16 + 0.07*(modelData.index%4)
+                x: modelData.x; y: modelData.y
+                width: Math.max(0,modelData.w-2); height: Math.max(0,modelData.h-2)
+                clip: true
+                color: over.hovered && entry.url ? page.theme.accent
+                    : Qt.rgba(page.theme.accent.r,page.theme.accent.g,page.theme.accent.b,tint)
+                border.color: entry.url ? page.theme.accent : page.theme.line
+                Column {
+                    visible: tile.width > 46 && tile.height >= 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: 7; width: parent.width-14
+                    spacing: 3
+                    Label {
+                        id: tileLabel
+                        width: parent.width
+                        elide: Text.ElideMiddle
+                        color: over.hovered && tile.entry.url ? page.theme.color : page.theme.ink
+                        text: tile.entry.name || WidgetPrefs.label("Остальное","Other")
+                    }
+                    Label {
+                        visible: tile.height >= 50
+                        width: parent.width
+                        elide: Text.ElideRight
+                        color: tileLabel.color
+                        text: page.size(tile.entry.bytes || 0)
+                    }
+                }
+                HoverHandler { id: over; cursorShape: tile.entry.url ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                TapHandler { onTapped: page.scan(tile.entry.url) }
+            }
+        }
+    }
+    Repeater {
+        model: page.entries
+        Rectangle {
+            id: directory
+            required property var modelData
+            required property int index
+            Layout.fillWidth: true
+            implicitHeight: 28
+            enabled: !scanJob.running && !!modelData.url
+            color: enabled && hover.hovered ? page.theme.hoverColor : index%2 ? page.theme.surface : page.theme.color
+            Label {
+                x: 8; width: Math.max(1,parent.width-155); height: parent.height
+                elide: Text.ElideMiddle
+                text: (directory.modelData.url ? "› " : "  ") + (directory.modelData.name || WidgetPrefs.label("Остальное","Other"))
+            }
+            Label {
+                anchors.right: parent.right; anchors.rightMargin: 9; height: parent.height
+                text: page.size(directory.modelData.bytes)
+                color: page.theme.accent
+            }
+            HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: page.scan(directory.modelData.url) }
+        }
+    }
+}

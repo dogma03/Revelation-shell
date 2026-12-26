@@ -56,6 +56,21 @@ ShellRoot {
             verify(colors.accent.toString() === "#efbb56", "manual accent")
             prefs.save("asciiEnabled", true)
             verify(prefs.enabled("artPlanet") && prefs.widgetZones[2][0][0] === "artPlanet", "layout preserved")
+            prefs.editorOutput = "DP-1"
+            prefs.placeWidget("artPlanet",4,0)
+            verify(prefs.widgetZones[4][0][0] === "artPlanet","individual monitor")
+            verify(prefs.zonesFor("DP-2")[2][0][0] === "artPlanet","untouched screen")
+            prefs.editorOutput = ""
+            prefs.placeWidget("ram",1,0)
+            verify(prefs.position(prefs.catalog.find(i => i[0] === "ram"),"DP-1") === 3,"independent layout")
+            prefs.editorOutput = "DP-1"
+            prefs.resetWidgets()
+            verify(!prefs.hasLayout("DP-1") && prefs.widgetZones[1][0][0] === "ram","return to shared")
+            prefs.editorOutput = ""
+            prefs.coveredOutputs = Quickshell.screens.map(s => s.name)
+            verify(!prefs.enabled("artPlanet"),"covered screens")
+            prefs.coveredOutputs = []
+            verify(prefs.enabled("artPlanet"),"uncovered screens")
             verify(prefs.panelDuration("ascii") === 480, "slow setting")
             step = 1
             break

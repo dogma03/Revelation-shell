@@ -116,6 +116,15 @@ ShellRoot {
         check(log.measuredDelay === 102,"excess wait")
         log.sampleLoad(time+239,47,69)
         check(log.stalls.length === 1 && log.stalls[0].join(",") === [time+239,102,47,69].join(","),"stall with load")
+        log.lastBeat = time+2200
+        log.mark("palette",time+2210)
+        log.beat(time+2400,48)
+        log.mark("calendar",time+2401)
+        log.sampleLoad(time+2402,18,20)
+        check(log.stalls[1][4] === "palette" && log.stalls[1][5] === 190,"match action before stall")
+        log.receive("stalls "+JSON.stringify([[time-300,102,5,7],[time-100,110,20,10,"wifi",70],
+            [time-70,80,2,3,"private title",50],[time-40,118,10,3,"wifi",-1]]))
+        check(log.stalls.length === 2 && log.stalls[1][4] === "wifi","accept legacy and reject untrusted actions")
         log.beat(time+20000,48)
         check(!log.measuredDelay,"suspend ignored")
         log.locked = true

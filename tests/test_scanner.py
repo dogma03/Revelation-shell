@@ -1,5 +1,7 @@
 """Exercise the real local decoders on synthetic data, never the user session."""
 import importlib.util
+import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -66,6 +68,53 @@ class Scanner(unittest.TestCase):
         scanner.operate(self.frame, "text")
         words = self.copied.call_args.args[0].decode().split()
         self.assertEqual(words, ["REVELATION", "Привет", "42"])
+
+    def test_editor_tools(self):
+        image = Image.new("RGB", (480, 220), "#ffffff")
+        ImageDraw.Draw(image).rectangle((0, 0, 239, 219), fill="black")
+        original = image.tobytes()
+        for op in ("arrow", "text", "highlight", "blur", "cover"):
+            result = scanner.draw_edit(image, {"op": op, "box": [.25,.25,.75,.75], "text": "Проверка"})
+            self.assertNotEqual(result.tobytes(), original, op)
+            self.assertEqual(result.size, image.size)
+            self.assertEqual(image.tobytes(), original)
+            if op == "blur":
+                self.assertTrue(0 < result.getpixel((240, 110))[0] < 255)
+        for box in ([1, 1, 1, 1], [-1, 0, 1, 1], [0, 0, float("nan"), 1], [0, 1]):
+            with self.assertRaises(scanner.ToolError):
+                scanner.draw_edit(image, {"op": "crop", "box": box})
+
+    def test_editor_undo_crop_copy_and_save(self):
+        Image.new("RGB", (2500, 200), "#ffffff").save(self.frame, format="PNG")
+        commands = [
+            {"op": "crop", "box": [.8,.75,.2,.25]},
+            {"op": "cover", "box": [0,0,.5,1]},
+            {"op": "highlight", "box": [0,0,1,1]},
+            {"op": "undo"}, {"op": "copy"}, {"op": "save"}, {"op": "reset"}]
+        events = []
+        def receive(**data):
+            if "image" in data:
+                with Image.open(data["image"][7:]) as preview:
+                    self.assertLessEqual(preview.width, 2048)
+            events.append(data)
+        with tempfile.TemporaryDirectory() as temp, patch.object(scanner, "emit", side_effect=receive), \
+                patch.object(scanner, "screenshot_folder", return_value=Path(temp)), \
+                patch.object(scanner, "run") as copy, \
+                patch.object(scanner.sys, "stdin", io.StringIO("\n".join(map(json.dumps, commands)))):
+            scanner.edit_frame(self.frame, {"x": -100, "y": 10, "w": 1250, "h": 100})
+            self.assertEqual(events[0]["pw"], 2500)
+            self.assertEqual(events[-1]["pw"], 2500)
+            self.assertEqual(events[-1]["edits"], 0)
+            self.assertEqual(events[4]["edits"], 2)
+            self.assertEqual(copy.call_args.args[0], ["wl-copy", "--type", "image/png"])
+            output, = Path(temp).iterdir()
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            for file in [output, io.BytesIO(copy.call_args.kwargs["data"])]:
+                with Image.open(file) as final:
+                    self.assertEqual(final.size, (1500, 100))
+                    self.assertEqual(final.getpixel((749, 30)), (0, 0, 0))
+                    self.assertEqual(final.getpixel((750, 30)), (255, 255, 255))
+                    self.assertFalse(final.info)
 
     def test_cancelled_region_never_calls_grim(self):
         with patch.object(scanner, "run", return_value=b"") as run, patch.object(scanner, "emit") as emit:

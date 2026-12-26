@@ -75,17 +75,20 @@ const WIDGETS: &[&str] = &[
     "IdlePause.qml",
     "Lens.qml",
     "MangoFeed.qml",
+    "WindowRouter.qml",
     "MonitorCard.qml",
     "OverviewGrid.qml",
     "PanelShade.qml",
     "ScannerCard.qml",
     "ScreenTool.qml",
+    "ScreenshotEditor.qml",
     "SessionHistory.qml",
     "ToolBoard.qml",
     "ToolWindows.qml",
     "WallpaperField.qml",
     "WallpaperFrame.qml",
     "WindowOps.js",
+    "DevicePolicy.js",
     "WindowProbe.qml",
     "PanelEntrance.qml",
     "MediaPanel.qml",
@@ -229,7 +232,7 @@ fn fresh(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
             || name == "WidgetArt.js"
             || matches!(
                 name.to_str(),
-                Some("WindowOps.js" | "TimerUtils.js" | "CaptureModel.js")
+                Some("WindowOps.js" | "TimerUtils.js" | "CaptureModel.js" | "DevicePolicy.js")
             )
             || name == "widget-spectrum.conf"
         {
@@ -291,6 +294,9 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         if reverse { patch.arg("-R"); }
         run(&mut patch)
     };
+    if fs::read_to_string(stage.join("Telemetry.qml"))?.contains("property string panelAction:") {
+        apply_patch("workstation.patch", true)?;
+    }
     if fs::read_to_string(stage.join("Launcher.qml"))?.contains("QuickTimers.suggestions") {
         apply_patch("session-tools.patch", true)?;
     }
@@ -386,6 +392,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     apply_patch("panel-animations.patch", false)?;
     apply_patch("desktop-tools.patch", false)?;
     apply_patch("session-tools.patch", false)?;
+    apply_patch("workstation.patch", false)?;
     let bin = helpers(root)?;
     copy(&bin.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
     copy(&bin.join("kiroshi-audio"), &stage.join("kiroshi-audio"))?;
@@ -410,6 +417,8 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         "workspace.py",
         "display-rate.py",
         "screen-tools.py",
+        "terminal.zsh",
+        "terminal-notify.py",
         "window-stats.py",
         "ascii-boot.py",
         "ascii-weather.py",

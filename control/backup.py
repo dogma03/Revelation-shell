@@ -14,19 +14,44 @@ ASCII_SWITCHES = ("asciiEnabled asciiShell asciiVolume asciiBrightness asciiPane
 WALLPAPER_STYLES = ("classic", "block", "braille", "matrix", "eye", "glitch", "hex",
                     "lines", "petscii", "flow", "stars", "teletext")
 SWITCHES = ("healthHistory rememberLayout privacyIndicator panelAnimations adaptivePalette customBorders systemScan edgeWave batteryHistory "
-            "preventIdle minimalBar autoHideBar rotateWallpaper asciiWallpaper").split()
+            "preventIdle minimalBar autoHideBar rotateWallpaper asciiWallpaper pauseCovered pauseHeadphones safeSettings").split()
 GROUPS = {
     "widgets": ("cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week "
                 "storage swatches nowPlaying uptime inbox yearDots widgetOrder artSpectrum artWeather "
-                "artPlanet artAquarium artTree artCover activity processes ioMap latency topology").split(),
+                "artPlanet artAquarium artTree artCover activity processes ioMap latency topology monitorWidgets pauseCovered").split(),
     "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity", "systemScan", "edgeWave"],
     "appearance": ["panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
                    "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize", "panelShade", "adaptivePalette",
                    "customBorders", "borderWidth", "borderOpacity", "borderActive", "borderInactive",
-                   "borderCorners", "pingHost", "processSort", "rememberLayout", "privacyIndicator"],
-    "power": ["powerMode", "preventIdle", "batteryHistory", "healthHistory"],
+                   "borderCorners", "pingHost", "processSort", "rememberLayout", "privacyIndicator", "windowRules", "pauseHeadphones", "safeSettings"],
+    "power": ["powerMode", "preventIdle", "batteryHistory", "healthHistory", "batteryTarget"],
 }
 SECTIONS = {*GROUPS, "notifications"}
+WIDGETS = set(GROUPS["widgets"]) - {"widgetOrder", "monitorWidgets", "pauseCovered"}
+
+
+def widget_order(value):
+    return (isinstance(value, list) and all(isinstance(item, str) and item in WIDGETS for item in value)
+            and len(set(value)) == len(value))
+
+
+def monitor_layouts(value):
+    return (isinstance(value, dict) and len(value) <= 96
+            and all(re.fullmatch(r"[\w.-]{1,96}", screen) and screen != "__proto__"
+                    and isinstance(layout, dict) and all(
+                        widget_order(v) if k == "widgetOrder" else k in WIDGETS and type(v) is int and 0 <= v <= 4
+                        for k, v in layout.items()) for screen, layout in value.items()))
+
+
+def window_rules(value):
+    return (isinstance(value, list) and len(value) <= 96
+            and all(isinstance(rule, dict) and set(rule) == {"app", "tag", "output"}
+                    and isinstance(rule["app"], str) and 1 <= len(rule["app"]) <= 255
+                    and rule["app"].strip() and rule["app"].isprintable()
+                    and type(rule["tag"]) is int and 1 <= rule["tag"] <= 9
+                    and isinstance(rule["output"], str) and re.fullmatch(r"[a-zA-Z0-9_.-]{0,96}", rule["output"])
+                    for rule in value)
+            and len({rule["app"] for rule in value}) == len(value))
 
 
 def label(ru, en):
@@ -73,9 +98,15 @@ def validate(sections):
             elif key not in GROUPS[group]:
                 ok = False
             elif key == "widgetOrder":
-                ok = (isinstance(value, list)
-                      and all(isinstance(item, str) and item != key and item in GROUPS["widgets"] for item in value)
-                      and len(set(value)) == len(value))
+                ok = widget_order(value)
+            elif key == "monitorWidgets":
+                ok = monitor_layouts(value)
+            elif key == "windowRules":
+                ok = window_rules(value)
+            elif key == "batteryTarget":
+                ok = isinstance(value, str) and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value)
+            elif key == "pauseCovered":
+                ok = type(value) is bool
             elif group == "widgets":
                 ok = type(value) is int and 0 <= value <= 4
             elif key == "conditionalModules":
@@ -146,6 +177,8 @@ def main(action, url, *selected):
         raise ValueError(label("Выберите отдельный файл для резервной копии", "Choose a separate file for the backup"))
     if action == "save":
         prefs = read(CONFIG, optional=True)
+        if "_barTrial" in prefs:
+            raise ValueError(label("Сначала заверши проверку настроек", "Finish the settings trial first"))
         sections = {group: {k: prefs[k] for k in keys if k in prefs} for group, keys in GROUPS.items()}
         sections["notifications"] = read(RULES, optional=True)
         validate(sections)
@@ -163,6 +196,8 @@ def main(action, url, *selected):
         raise ValueError(label("Выберите разделы для восстановления", "Select sections to restore"))
     if any(group in GROUPS for group in selected):
         prefs = read(CONFIG, optional=True)
+        if "_barTrial" in prefs:
+            raise ValueError(label("Сначала заверши проверку настроек", "Finish the settings trial first"))
         for group in selected:
             if group in GROUPS:
                 for key in GROUPS[group]:

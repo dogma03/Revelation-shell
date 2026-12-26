@@ -19,7 +19,7 @@ ListView {
         onLoaded: {
             try {
                 const rows = JSON.parse(text())
-                events.model = rows.filter(r => Array.isArray(r) && r.length===4 && r.every(Number.isFinite)
+                events.model = rows.filter(r => WidgetPrefs.validStall(r)
                     && r[0]<=Date.now() && r[0]>Date.now()-86400000).slice(-48).reverse()
             } catch(e) { events.model=[] }
         }
@@ -44,24 +44,30 @@ ListView {
         required property var modelData
         required property int index
         width: ListView.view.width
-        height: 30
+        height: 36
         color: index%2 ? events.theme.color : events.theme.surface
         Caption {
-            x: 6; width: parent.width*0.25-6
+            x: 6; width: parent.width*0.15-6
             text: Qt.formatTime(new Date(row.modelData[0]),"hh:mm:ss")
         }
         Caption {
-            x: parent.width*0.25; width: parent.width*0.27
+            x: parent.width*0.15; width: parent.width*0.15
             text: "+" + row.modelData[1] + WidgetPrefs.label(" мс"," ms")
             color: events.theme.accent
         }
         Caption {
-            x: parent.width*0.52; width: parent.width*0.24
+            x: parent.width*0.30; width: parent.width*0.14
             text: WidgetPrefs.label("ЦП ","CPU ")+row.modelData[2]+"%"
         }
         Caption {
-            x: parent.width*0.76; width: parent.width*0.24
+            x: parent.width*0.44; width: parent.width*0.14
             text: WidgetPrefs.label("ОЗУ ","RAM ")+row.modelData[3]+"%"
+        }
+        Caption {
+            x: parent.width*0.58; width: parent.width*0.42-6
+            color: events.theme.muted
+            text: row.modelData.length < 6 ? WidgetPrefs.label("Нет совпадения","No match")
+                : WidgetPrefs.stallNames[row.modelData[4]] + " · " + row.modelData[5] + WidgetPrefs.label(" мс назад"," ms earlier")
         }
     }
 }

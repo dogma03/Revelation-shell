@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -39,6 +40,10 @@ def pack(output):
 
 def restore(source):
     with tarfile.open(source, "r:gz") as tar:
+        if tar.firstmember and tar.firstmember.name == "revelation-desktop.json":
+            helper = Path(__file__).resolve().parents[1] / "control/desktop_archive.py"
+            subprocess.run([sys.executable, "-I", str(helper), "seed", str(source)], check=True)
+            return
         for member in tar:
             name = Path(member.name)
             if not member.isfile() or ".." in name.parts or name.is_absolute():
