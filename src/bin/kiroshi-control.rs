@@ -59,6 +59,34 @@ const WIDGETS: &[&str] = &[
     "AsciiPower.qml",
     "AsciiReveal.qml",
     "BatteryContent.qml",
+    "BatteryGraph.qml",
+    "QuickTimers.qml",
+    "TimerUtils.js",
+    "SettingsIndex.js",
+    "TypingTools.qml",
+    "RefreshPolicy.qml",
+    "CaptureContent.qml",
+    "CaptureModel.js",
+    "CaptureFeed.qml",
+    "BorderController.qml",
+    "EdgeWave.qml",
+    "FrameCorner.qml",
+    "FrameMark.qml",
+    "IdlePause.qml",
+    "Lens.qml",
+    "MangoFeed.qml",
+    "MonitorCard.qml",
+    "OverviewGrid.qml",
+    "PanelShade.qml",
+    "ScannerCard.qml",
+    "ScreenTool.qml",
+    "SessionHistory.qml",
+    "ToolBoard.qml",
+    "ToolWindows.qml",
+    "WallpaperField.qml",
+    "WallpaperFrame.qml",
+    "WindowOps.js",
+    "WindowProbe.qml",
     "PanelEntrance.qml",
     "MediaPanel.qml",
     "AppMixer.qml",
@@ -67,6 +95,7 @@ const WIDGETS: &[&str] = &[
     "Bt.qml",
     "kiroshi-wallpaper-list",
     "kiroshi-palette",
+    "kiroshi-audio",
     "PalettePicker.qml",
     "WallpaperComboBox.qml",
     "WallpaperFilter.qml",
@@ -173,7 +202,14 @@ fn locker(root: &Path, stage: &Path, layout: &Path, qml: &Path) -> io::Result<()
             copy(&path, &stage.join(item.file_name()))?;
         }
     }
-    copy(&root.join("quickshell/WalPalette.qml"), &stage.join("WalPalette.qml"))?;
+    copy(
+        &root.join("quickshell/WalPalette.qml"),
+        &stage.join("WalPalette.qml"),
+    )?;
+    copy(
+        &root.join("quickshell/WallpaperFrame.qml"),
+        &stage.join("WallpaperFrame.qml"),
+    )?;
     copy(layout, &stage.join("kiroshi-layout"))?;
     copy(
         &root.join("control/WidgetPrefs.qml"),
@@ -191,6 +227,10 @@ fn fresh(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         let path = item.path();
         if path.extension().is_some_and(|s| s == "qml")
             || name == "WidgetArt.js"
+            || matches!(
+                name.to_str(),
+                Some("WindowOps.js" | "TimerUtils.js" | "CaptureModel.js")
+            )
             || name == "widget-spectrum.conf"
         {
             copy(&path, &stage.join(name))?;
@@ -202,7 +242,13 @@ fn fresh(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
             &stage.join("scripts").join(name),
         )?;
     }
-    for name in ["WidgetPrefs.qml", "AsciiArt.js", "AsciiCanvas.qml", "WallpaperPreview.qml"] {
+    for name in [
+        "WidgetPrefs.qml",
+        "AsciiArt.js",
+        "AsciiCanvas.qml",
+        "WallpaperPreview.qml",
+        "SettingsIndex.js",
+    ] {
         copy(&root.join("control").join(name), &stage.join(name))?;
     }
     for bin_name in HELPERS {
@@ -229,9 +275,15 @@ fn publish(src: &Path, dest: &Path) -> io::Result<()> {
 }
 
 fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
-    for name in CONFIG_FILES {
+    let mut profile = CONFIG_FILES.to_vec();
+    for name in ["ActiveOutput.qml", "KbLayout.qml", "Volume.qml"] {
+        if dest.join(name).is_file() { profile.push(name); }
+    }
+    for name in &profile {
         copy(&dest.join(name), &stage.join(name))?;
     }
+    run(Command::new("make").current_dir(root)
+        .arg("update-display-names").arg(format!("config_dir={}", stage.display())))?;
     // Legacy upgrades patch the original labels. Normalize the staged copy first.
     let apply_patch = |file: &str, reverse: bool| -> io::Result<()> {
         let mut patch = Command::new("patch");
@@ -239,6 +291,12 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         if reverse { patch.arg("-R"); }
         run(&mut patch)
     };
+    if fs::read_to_string(stage.join("Launcher.qml"))?.contains("QuickTimers.suggestions") {
+        apply_patch("session-tools.patch", true)?;
+    }
+    if fs::read_to_string(stage.join("shell.qml"))?.contains("ToolWindows {}") {
+        apply_patch("desktop-tools.patch", true)?;
+    }
     if fs::read_to_string(stage.join("Panels.qml"))?.contains("sourceComponent: card.shownPanel") {
         apply_patch("panel-animations.patch", true)?;
     }
@@ -326,7 +384,11 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     apply_patch("prevent-idle.patch", false)?;
     apply_patch("ascii-interface.patch", false)?;
     apply_patch("panel-animations.patch", false)?;
-    copy(&helpers(root)?.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
+    apply_patch("desktop-tools.patch", false)?;
+    apply_patch("session-tools.patch", false)?;
+    let bin = helpers(root)?;
+    copy(&bin.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
+    copy(&bin.join("kiroshi-audio"), &stage.join("kiroshi-audio"))?;
     copy(&root.join("quickshell/WalPalette.qml"), &stage.join("WalPalette.qml"))?;
     copy(&root.join("quickshell/WallpaperFilter.qml"), &stage.join("WallpaperFilter.qml"))?;
     copy(&root.join("quickshell/PalettePicker.qml"), &stage.join("PalettePicker.qml"))?;
@@ -334,17 +396,31 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     let staged_locker = stage.join("kiroshi-lock");
     let has_lock = installed_locker.join("shell.qml").is_file();
     if has_lock {
-        let bin = helpers(root)?;
         locker(
             root,
             &staged_locker,
             &bin.join("kiroshi-layout"),
-            &dest.join("KbLayout.qml"),
+            &stage.join("KbLayout.qml"),
         )?;
     }
     let scripts = stage.join("scripts");
     fs::create_dir_all(&scripts)?;
-    let base_scripts = ["ascii-boot.py", "ascii-weather.py", "wallpaper-ascii.py", "count-updates.sh", "custom-palettes.py", "swaybg-handoff.py", "mango-borders.py", "wallpaper-set.sh", "wallpaper-restore.sh"];
+    let base_scripts = [
+        "layout-fix.py",
+        "workspace.py",
+        "display-rate.py",
+        "screen-tools.py",
+        "window-stats.py",
+        "ascii-boot.py",
+        "ascii-weather.py",
+        "wallpaper-ascii.py",
+        "count-updates.sh",
+        "custom-palettes.py",
+        "swaybg-handoff.py",
+        "mango-borders.py",
+        "wallpaper-set.sh",
+        "wallpaper-restore.sh",
+    ];
     for name in base_scripts {
         copy(&root.join("base/scripts").join(name), &scripts.join(name))?;
     }
@@ -353,7 +429,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     for name in base_scripts.into_iter().chain(["apply-palette.sh", "wallpaper-render.sh"]) {
         publish(&scripts.join(name), &dest.join("scripts").join(name))?;
     }
-    for name in WIDGETS.iter().chain(CONFIG_FILES) {
+    for name in WIDGETS.iter().chain(&profile) {
         publish(&stage.join(name), &dest.join(name))?;
     }
     if has_lock {
@@ -391,7 +467,7 @@ fn desktop_entry(root: &Path) -> io::Result<()> {
         .replace(char::from(96), "\\`")
         .replace('%', "%%")
         .replace('\\', "\\\\");
-    fs::write(stage.0.join("entry"),format!("[Desktop Entry]\nType=Application\nName=Kiroshi Control\nExec=\"{quoted}\"\nIcon=kiroshi-control\nCategories=Settings;\n"))?;
+    fs::write(stage.0.join("entry"),format!("[Desktop Entry]\nType=Application\nName=Life Vision Revelation Control\nExec=\"{quoted}\"\nIcon=kiroshi-control\nCategories=Settings;\n"))?;
     fs::rename(stage.0.join("entry"), dir.join("kiroshi-control.desktop"))
 }
 
@@ -443,13 +519,23 @@ fn main() -> io::Result<()> {
         Some("power-boost") => power::boost(&env::args().nth(2).unwrap_or_default()),
         Some("power-set") => power::apply(&env::args().nth(2).unwrap_or_default()),
         Some("install") => install(&root),
-        None => {
+        None | Some("--section") => {
+            let section = env::args().nth(2).unwrap_or_default();
+            if section.len() > 48 || !section.bytes().all(|b| b.is_ascii_lowercase()) {
+                return Err(io::Error::other("Invalid settings section"));
+            }
+            let request = if section.is_empty() {
+                vec!["show"]
+            } else {
+                vec!["openSection", section.as_str()]
+            };
             fs::create_dir_all(xdg("XDG_CONFIG_HOME", ".config")?)?;
             let qml = root.join("control/shell.qml");
             if Command::new("qs")
                 .args(["ipc", "--path"])
                 .arg(&qml)
-                .args(["call", "kiroshi-control", "show"])
+                .args(["call", "kiroshi-control"])
+                .args(request)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status()
@@ -461,6 +547,7 @@ fn main() -> io::Result<()> {
                 .arg("--path")
                 .arg(qml)
                 .env("KIROSHI_CONTROL_BIN", env::current_exe()?)
+                .env("KIROSHI_SECTION", section)
                 .exec())
         }
         _ => Err(io::Error::other("Неизвестная команда")),

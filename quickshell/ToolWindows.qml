@@ -1,0 +1,104 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+Scope {
+    id: hub
+    property string mode: ""
+    readonly property bool privateMode: WidgetPrefs.presenting || Sys.telemetry.history.locked
+    onPrivateModeChanged: if (privateMode) {
+        mode = ""
+        if (resume.running) resume.running = false
+    }
+    readonly property bool corners: borders.enabled && !!WidgetPrefs.borderCorners
+        && WidgetPrefs.borderWidth > 0 && !WidgetPrefs.savingPower && !WidgetPrefs.minimalBar
+        && !privateMode && !mode
+    MangoFeed {
+        id: windows
+        requested: hub.mode === "overview" || hub.mode === "inspect" || hub.corners
+    }
+    BorderController { id: borders }
+    RefreshPolicy {}
+    // Only at startup. A compositor-session marker also prevents duplicate
+    // launches when the user reloads the shell to change its configuration.
+    Timer {
+        interval: 2200
+        running: WidgetPrefs.settingsLoaded && windows.mango
+        onTriggered: if (WidgetPrefs.restoreWorkspace && !hub.privateMode) resume.running = true
+    }
+    Process {
+        id: resume
+        command: ["python3","-I",Quickshell.shellPath("scripts/workspace.py"),"auto"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let result = {}
+                try { result = JSON.parse(text) } catch(e) {}
+                if (["skipped","busy","empty"].includes(result.status) || hub.privateMode) return
+                if (result.status === "restored" && result.placed === result.count) return
+                const label = result.status === "restored"
+                    ? WidgetPrefs.label("Окон восстановлено · ","Windows restored · ")+result.placed+" / "+result.count
+                    : WidgetPrefs.label("Не удалось восстановить окна","Could not restore workspace")
+                Quickshell.execDetached(["notify-send","-a","Revelation Shell","--",label])
+            }
+        }
+    }
+    TypingTools { id: typing; blocked: hub.privateMode }
+    function open(action) {
+        if (action === "release") {
+            if (mode === "hold") mode = ""
+            return "ok"
+        }
+        if (action === "close") { mode = ""; return "ok" }
+        if (action === "pause:status") return IdlePause.label || "off"
+        if (action.startsWith("pause:")) return IdlePause.start(action.slice(6))
+        if (action.startsWith("clear:")) return Sys.telemetry.history.clear(action.slice(6)) ? "pending" : "failed"
+        if (action.startsWith("cleared:")) return Sys.telemetry.history.clearStatus(action.slice(8))
+        if (privateMode) return "private"
+        if (action === "correct") return typing.correct()
+        if (!["scan","color","lens","hold","inspect","overview","activity"].includes(action)) return "invalid"
+        if (["inspect","overview"].includes(action) && !windows.mango) return "no-mango"
+        if (action === "activity" && !WidgetPrefs.activityTracking) return "no-history"
+        if (mode === action) {
+            if (mode !== "hold") mode = ""
+            return "ok"
+        }
+        Ui.closeAll()
+        mode = ""
+        mode = action
+        if (mode === "activity") Sys.telemetry.sample()
+        return "ok"
+    }
+    IpcHandler {
+        target: "kiroshiTools"
+        function run(action: string): string { return hub.open(action) }
+        function lockChanged(locked: bool): void { Sys.telemetry.history.locked = locked }
+    }
+    LazyLoader {
+        active: ["scan","color","lens","hold"].includes(hub.mode)
+        component: ScreenTool {
+            mode: hub.mode
+            onDismissed: hub.mode = ""
+        }
+    }
+    LazyLoader {
+        active: hub.mode === "overview" || hub.mode === "activity"
+        component: ToolBoard {
+            feed: windows
+            activity: hub.mode === "activity"
+            onDismissed: hub.mode = ""
+        }
+    }
+    Variants {
+        model: hub.mode === "inspect" ? Quickshell.screens : []
+        delegate: WindowProbe { feed: windows; onDismissed: hub.mode = "" }
+    }
+    Variants {
+        model: hub.corners && windows.focused && !windows.focused.full ? [0,1,2,3] : []
+        delegate: FrameCorner { client: windows.focused; ink: borders.focusInk }
+    }
+    Variants {
+        model: WidgetPrefs.edgeWave ? Quickshell.screens : []
+        delegate: EdgeWave {}
+    }
+}

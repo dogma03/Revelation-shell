@@ -26,7 +26,7 @@ Loader {
                     try {
                         request.outputName = JSON.parse(text).monitor || ""
                     } catch (e) {
-                        console.warn("Kiroshi: Mango не сообщил активный монитор")
+                        console.warn("Revelation: Mango не сообщил активный монитор")
                     }
                     request.finished = true
                 }

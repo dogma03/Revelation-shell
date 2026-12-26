@@ -9,11 +9,11 @@ import time
 
 
 LOGO = [
-    "#   #  ###  ####    ###   ####  #   #  ###",
-    "#  #    #   #   #  #   #  #     #   #   # ",
-    "###     #   ####   #   #   ###  #####   # ",
-    "#  #    #   #  #   #   #      # #   #   # ",
-    "#   #  ###  #   #   ###   ####  #   #  ###",
+    "###  ### # # ### #    #  ### ###  #  #   #",
+    "#  # #   # # #   #   # #  #   #  # # ##  #",
+    "###  ### # # ### #   ###  #   #  # # # # #",
+    "# #  #   # # #   #   # #  #   #  # # #  ##",
+    "#  # ###  #  ### ### # #  #  ###  #  #   #"
 ]
 
 
@@ -44,6 +44,25 @@ def hardware():
         "audio": len(list(Path("/sys/class/sound").glob("card[0-9]*"))),
         "kernel": os.uname().release,
     }
+
+
+def system_scan():
+    data = hardware()
+    cpu = next((line.partition(":")[2].strip() for line in read("/proc/cpuinfo").splitlines()
+                if line.startswith(("model name", "Hardware"))), "")
+    data["processor"] = cpu.replace("(R)", "").replace("(TM)", "").split(" @ ")[0][:56]
+    memory = next((s.split()[1] for s in read("/proc/meminfo").splitlines()
+                   if s.startswith("MemAvailable:") and len(s.split()) >= 2), "")
+    data["available"] = round(int(memory)/1048576, 1) if memory.isdigit() else None
+    try:
+        fs = os.statvfs(Path.home())
+        data["free"] = round(fs.f_bavail * fs.f_frsize / 2**30, 1)
+    except OSError:
+        data["free"] = None
+    data["link"] = any(read(f) == "up" for f in Path("/sys/class/net").glob("*/operstate")
+                       if f.parent.name != "lo")
+    data["scan"] = True
+    return data
 
 
 def marker():
@@ -106,9 +125,9 @@ def console():
 def main(mode):
     if mode == "--console":
         console()
-    elif mode in ("--session", "--preview"):
-        if mode == "--session":
-            if marker().is_file():
+    elif mode in ("--session", "--preview", "--scan-session", "--scan-preview"):
+        if mode.endswith("session"):
+            if mode == "--session" and marker().is_file():
                 print("{}")
                 return
             # Do not repeat the startup animation after a config hot reload.
@@ -121,9 +140,9 @@ def main(mode):
                     return
                 except OSError:
                     pass
-        print(json.dumps(hardware()))
+        print(json.dumps(system_scan() if mode.startswith("--scan-") else hardware()))
     else:
-        raise SystemExit("ascii-boot.py --console | --session | --preview")
+        raise SystemExit("ascii-boot.py --console | --[scan-]session | --[scan-]preview")
 
 
 if __name__ == "__main__":

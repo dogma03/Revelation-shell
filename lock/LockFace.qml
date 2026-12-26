@@ -25,7 +25,7 @@ Rectangle {
     }
     readonly property bool here: Window.active
     readonly property color ink: "#dadbd0"
-    readonly property var player: Mpris.players.values.find(p => p.isPlaying) || null
+    readonly property var player: !WidgetPrefs.presenting ? Mpris.players.values.find(p => p.isPlaying) || null : null
     color: "black"
     function resetField() {
         entry.clear()

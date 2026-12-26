@@ -159,7 +159,7 @@ impl Connection {
             }
             let conn = Self {
                 main,
-                ctx: pa_context_new(pa_mainloop_get_api(main), c"Kiroshi".as_ptr()),
+                ctx: pa_context_new(pa_mainloop_get_api(main), c"Revelation".as_ptr()),
             };
             if conn.ctx.is_null()
                 || pa_context_connect(conn.ctx, ptr::null(), 1, ptr::null_mut()) < 0

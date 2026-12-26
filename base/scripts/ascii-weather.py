@@ -11,7 +11,7 @@ FORECAST = "https://api.open-meteo.com/v1/forecast"
 
 
 def fetch(endpoint, **params):
-    request = Request(endpoint + "?" + urlencode(params), headers={"User-Agent": "KiroshiShell/1.0"})
+    request = Request(endpoint + "?" + urlencode(params), headers={"User-Agent": "RevelationShell/1.0"})
     with urlopen(request, timeout=7) as response:
         return json.loads(response.read(65536))
 

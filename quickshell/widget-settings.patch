@@ -15,7 +15,7 @@
              onRead: line => {
 +                if (line.startsWith("widgets ")) {
 +                    try { WidgetFeeds.receive(JSON.parse(line.slice(8))) }
-+                    catch (e) { console.warn("Kiroshi: неверные данные виджетов", e) }
++                    catch (e) { console.warn("Revelation: неверные данные виджетов", e) }
 +                    return
 +                }
                  const parts = line.trim().split(/\s+/)

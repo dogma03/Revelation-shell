@@ -26,7 +26,7 @@ print('Environment=' + json.dumps('XDG_CONFIG_HOME=' + sys.argv[1].replace('%', 
 PY
     sudo systemctl daemon-reload
     sudo systemctl enable "$unit"
-    echo "Заставка до входа включена со следующей загрузки. Её можно отключить в Kiroshi Control → ASCII."
+    echo "Заставка до входа включена со следующей загрузки. Её можно отключить в Life Vision Revelation Control → ASCII."
     exit 0
 fi
 
@@ -35,7 +35,8 @@ if "$system"; then
     packages=(base-devel pacman-contrib python python-pip python-pillow json-c libpulse quickshell mangowm
         greetd cage qt6-svg qt6-wayland qt6-multimedia kitty ttf-jetbrains-mono-nerd inter-font
         imagemagick swaybg swayidle hyprlock networkmanager bluez bluez-utils polkit-gnome
-        pipewire-pulse pipewire-audio wireplumber wl-clipboard grim slurp libnotify
+        pipewire-pulse pipewire-audio wireplumber wl-clipboard wtype wlr-randr grim slurp libnotify iputils
+        tesseract tesseract-data-eng tesseract-data-rus zbar
         playerctl cava brightnessctl sound-theme-freedesktop xdg-utils xdg-desktop-portal-wlr xdg-desktop-portal-gtk
         xorg-xrdb dbus mesa)
     if ! (cargo --version && rustc --version) >/dev/null 2>&1; then packages+=(rust); fi
@@ -68,12 +69,12 @@ if "$system"; then
     fi
     sudo systemctl enable NetworkManager.service bluetooth.service
     if [[ -L /etc/systemd/system/display-manager.service && $(basename "$(readlink -f /etc/systemd/system/display-manager.service)") != greetd.service ]]; then
-        echo "Сеанс Kiroshi установлен. На экране входа выбери Kiroshi."
+        echo "Сеанс Revelation установлен. На экране входа выбери Revelation."
     else
         sudo systemctl enable greetd.service
         sudo systemctl set-default graphical.target
-        echo "Готово. После перезагрузки выбери Kiroshi на экране входа."
+        echo "Готово. После перезагрузки выбери Revelation на экране входа."
     fi
 else
-    echo "Установлены пользовательские файлы Kiroshi."
+    echo "Установлены пользовательские файлы Revelation."
 fi

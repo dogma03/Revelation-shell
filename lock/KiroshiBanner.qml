@@ -14,7 +14,7 @@ Canvas {
     implicitWidth: availableWidth
     implicitHeight: Math.ceil(availableWidth * 0.19)
     Accessible.role: Accessible.StaticText
-    Accessible.name: "KIROSHI"
+    Accessible.name: "REVELATION"
     onFrameChanged: requestPaint()
     onSceneColorsChanged: requestPaint()
     onStyleIndexChanged: requestPaint()

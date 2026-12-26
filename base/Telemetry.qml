@@ -7,6 +7,22 @@ QtObject {
     id: root
 
     property var cpuHistory: []
+    property var processes: []
+    property var directCameras: []
+    readonly property bool showTasks: WidgetPrefs.enabled("processes") && !history.locked
+    readonly property bool showCameras: WidgetPrefs.privacyIndicator && WidgetPrefs.moduleAssigned("privacy") && !history.locked
+    readonly property string taskRequest: (showTasks ? WidgetPrefs.processSort : "off") + (showCameras ? " camera" : "")
+    onTaskRequestChanged: {
+        if (!showTasks) processes = []
+        if (!showCameras) directCameras = []
+        if (history.connected) worker.write("tasks "+taskRequest+"\n")
+    }
+    readonly property Timer taskClock: Timer {
+        running: root.history.connected && (root.showTasks || root.showCameras)
+        interval: 1000 * WidgetPrefs.interval(4,false)
+        repeat: true
+        onTriggered: root.worker.write("tasks "+root.taskRequest+"\n")
+    }
     property var outgoing: [-1, -1, -1]
     property bool haveBaseline: false
     property int cpu: 0
@@ -18,9 +34,25 @@ QtObject {
     property real averageWatts: -1
     property real lastPowerSample: 0
     property int remainingMinutes: -1
+    property real batteryHealth: -1
+    property int cycles: -1
+    property real fullCapacity: -1
+    property real designCapacity: -1
+    property string capacityUnit: "-"
+    property int externalPower: -1
+    readonly property SessionHistory history: SessionHistory {
+        onRequestSample: root.sample()
+        onCommand: line => root.worker.write("history " + line + "\n")
+    }
 
     function updateBatteryEstimate(parts, now) {
         batteryState = parts[12] || ""
+        batteryHealth = Number(parts[13] ?? -1)
+        cycles = Number(parts[14] ?? -1)
+        fullCapacity = Number(parts[15] ?? -1)
+        designCapacity = Number(parts[16] ?? -1)
+        capacityUnit = parts[17] || "-"
+        externalPower = Number(parts[18] ?? -1)
         batteryWatts = Number(parts[10])
         const energy = Number(parts[11])
         if (batteryState !== "Discharging" || !(batteryWatts > 0)) {
@@ -44,19 +76,21 @@ QtObject {
         const threshold = bat <= 10 ? 10 : bat <= 15 ? 15 : 20
         if (threshold >= lastBatteryAlert) return
         lastBatteryAlert = threshold
-        Quickshell.execDetached(["notify-send", "-a", "Kiroshi Shell", "-i", "battery-low",
+        Quickshell.execDetached(["notify-send", "-a", "Revelation Shell", "-i", "battery-low",
                                  WidgetPrefs.label("Низкий заряд батареи", "Low battery"), WidgetPrefs.label("Осталось ", "Remaining: ") + bat + WidgetPrefs.label("% заряда.", "%.")])
     }
 
     readonly property Timer cadence: Timer {
-        interval: 1000 * Math.max(1, WidgetPrefs.interval(Ui.sysOpen ? Theme.telemetryPanelInterval : Theme.telemetryInterval, Ui.sysOpen))
+        interval: 1000 * Math.max(1, WidgetPrefs.interval(Ui.sysOpen ? Theme.telemetryPanelInterval
+            : WidgetPrefs.enabled("ioMap") ? Math.min(2,Theme.telemetryInterval) : Theme.telemetryInterval, Ui.sysOpen))
         running: root.worker.running
         repeat: true
         onTriggered: root.sample()
     }
 
     function sample() {
-        if (worker.running) worker.write(WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
+        if (worker.running) worker.write(WidgetPrefs.enabled("topology") ? "sample widgets route\n"
+            : WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
     }
 
     readonly property Connections panelState: Connections {
@@ -71,11 +105,28 @@ QtObject {
         command: [Quickshell.shellPath("kiroshi-telemetry"), "--on-request"]
         stdinEnabled: true
         running: true
+        onStarted: {
+            root.history.connected = true
+            if (root.showTasks || root.showCameras) write("tasks "+root.taskRequest+"\n")
+        }
+        onExited: root.history.connected = false
         stdout: SplitParser {
             onRead: line => {
+                if (line.startsWith("history ")) {
+                    root.history.receive(line.slice(8))
+                    return
+                }
+                if (line.startsWith("tasks ")) {
+                    try {
+                        const data = JSON.parse(line.slice(6))
+                        if (root.showTasks) root.processes = data.apps
+                        if (root.showCameras) root.directCameras = data.cameras
+                    } catch(e) { console.warn("Revelation: invalid task sample") }
+                    return
+                }
                 if (line.startsWith("widgets ")) {
                     try { WidgetFeeds.receive(JSON.parse(line.slice(8))) }
-                    catch (e) { console.warn("Kiroshi: неверные данные виджетов", e) }
+                    catch (e) { console.warn("Revelation: неверные данные виджетов", e) }
                     return
                 }
                 const parts = line.trim().split(/\s+/)
@@ -94,6 +145,9 @@ QtObject {
                 root.charging = parts[4] === "1"
                 root.updateBatteryEstimate(parts, now)
                 root.checkBatteryAlert(parts[9] === "1")
+                root.history.sampleLoad(now,root.cpu,root.mem)
+                root.history.sampleWear(now,root.batteryHealth,root.cycles,root.fullCapacity,root.designCapacity,root.capacityUnit)
+                root.history.sample(now, root.bat, parts[9] === "1" ? root.batteryWatts : -1)
                 root.uptime = Number(parts[5]) || 0
             }
         }

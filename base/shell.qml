@@ -24,4 +24,5 @@ ShellRoot {
     Toasts {}
     AsciiOsd {}
     AsciiBoot {}
+    ToolWindows {}
 }

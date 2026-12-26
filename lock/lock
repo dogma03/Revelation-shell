@@ -2,7 +2,7 @@
 # swayidle -w may release its sleep inhibitor as soon as this command exits.
 set -eu
 fallback() {
-    echo "Kiroshi: нет подтверждения блокировки, запускаю резервный hyprlock" >&2
+    echo "Revelation: нет подтверждения блокировки, запускаю резервный hyprlock" >&2
     exec hyprlock --grace 0 --immediate-render 9>&-
 }
 [ -r /etc/pam.d/hyprlock ] || fallback

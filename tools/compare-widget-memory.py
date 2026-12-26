@@ -1,4 +1,4 @@
-"""Compare the running desktop with a fresh Kiroshi session using an alternative widget layout."""
+"""Compare the running desktop with a fresh Revelation session using an alternative widget layout."""
 import argparse
 import json
 import os
@@ -12,7 +12,7 @@ from pathlib import Path
 def shell_pss():
     instances = json.loads(subprocess.check_output(["qs", "list", "-c", "kiroshi", "--json"]))
     if len(instances) != 1:
-        raise RuntimeError("Ожидался один запущенный профиль kiroshi")
+        raise RuntimeError("Ожидался один запущенный профиль Revelation")
     pid = instances[0]["pid"]
     lines = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
     return pid, next(int(s.split()[1]) / 1024 for s in lines if s.startswith("Pss:"))

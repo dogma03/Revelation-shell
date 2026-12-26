@@ -32,7 +32,7 @@
 +        onExited: code => {
 +            root.failed = code !== 0
 +            if (root.failed)
-+                console.warn("Kiroshi: не удалось изменить настройки звука")
++                console.warn("Revelation: не удалось изменить настройки звука")
 +            Qt.callLater(root.runNext)
 +        }
 +    }

@@ -28,7 +28,7 @@ Loader {
                     try {
                         request.outputName = JSON.parse(text).monitor || ""
                     } catch (e) {
-                        console.warn("Kiroshi Control: Mango не сообщил активный монитор")
+                        console.warn("Life Vision Revelation Control: Mango не сообщил активный монитор")
                     }
                     request.finished = true
                 }

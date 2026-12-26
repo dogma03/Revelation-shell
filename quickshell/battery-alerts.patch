@@ -11,7 +11,7 @@
 +        const threshold = bat <= 10 ? 10 : bat <= 15 ? 15 : 20
 +        if (threshold >= lastBatteryAlert) return
 +        lastBatteryAlert = threshold
-+        Quickshell.execDetached(["notify-send", "-a", "Kiroshi Shell", "-i", "battery-low",
++        Quickshell.execDetached(["notify-send", "-a", "Revelation Shell", "-i", "battery-low",
 +                                 "Низкий заряд батареи", "Осталось " + bat + "% заряда."])
 +    }
  

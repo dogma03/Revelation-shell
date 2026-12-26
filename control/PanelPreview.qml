@@ -18,6 +18,7 @@ Rectangle {
         target: WidgetPrefs
         function onPanelEffectChanged() { Qt.callLater(preview.replay) }
         function onPanelSpeedChanged() { Qt.callLater(preview.replay) }
+        function onPanelShadeChanged() { Qt.callLater(preview.replay) }
     }
     component Caption: Text {
         textFormat: Text.PlainText
@@ -48,6 +49,16 @@ Rectangle {
             color: "#d4d4d4"
         }
     }
+    Rectangle {
+        anchors.fill: parent
+        anchors.topMargin: preview.barAtBottom ? 1 : bar.height+1
+        anchors.bottomMargin: preview.barAtBottom ? bar.height+1 : 1
+        anchors.leftMargin: 1
+        anchors.rightMargin: 1
+        visible: WidgetPrefs.panelShade > 0
+        color: "black"
+        opacity: sample.progress * WidgetPrefs.panelShade
+    }
     PanelEntrance {
         id: sample
         objectName: "panelSample"
@@ -74,7 +85,7 @@ Rectangle {
             color: preview.theme.line
         }
         Repeater {
-            model: ["Kiroshi", WidgetPrefs.label("Гостевая", "Guest")]
+            model: ["Revelation", WidgetPrefs.label("Гостевая", "Guest")]
             Item {
                 id: network
                 required property string modelData

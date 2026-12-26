@@ -48,16 +48,22 @@ Rectangle {
                 color: card.ink
                 font.bold: true
                 text: card.kind==="cpu" ? WidgetPrefs.label("2 мин · ", "2 min · ")+card.stats.cpu+"%" :
+                      card.kind==="processes" ? WidgetPrefs.label("ЦП  /  МиБ","CPU  /  MiB") :
                       card.kind==="ram" ? card.stats.mem+"%" : card.kind==="packets" ? WidgetPrefs.label("/с", "/s") : ""
             }
         }
         Loader {
-            sourceComponent: card.kind.startsWith("art") ? artworkCard
+            sourceComponent: ["activity","latency","topology","ioMap","processes"].includes(card.kind) ? monitorCard
+                : card.kind.startsWith("art") ? artworkCard
                 : ({nowPlaying:nowPlaying, uptime:uptime, inbox:inbox, yearDots:yearDots,
                 dayClock:dayClock, week:week, storage:storage, swatches:swatches,
                 cpu:cpu,ram:ram,packets:packets,radar:radar,heat:heat,disk:disk,
                 tags:tags,moon:moon,music:music,events:events,battery:battery,wifi:wifi,updates:updates})[card.kind]
         }
+    }
+    Component {
+        id: monitorCard
+        MonitorCard { kind: card.kind }
     }
     Component {
         id: artworkCard

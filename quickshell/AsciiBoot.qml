@@ -18,8 +18,8 @@ PanelWindow {
     onBusyChanged: if (busy) readings = null
     ActiveOutput { id: output; requested: boot.readings !== null }
     screen: output.target
-    implicitWidth: Math.max(1,Math.min(488, (screen?.width ?? 540)-32))
-    implicitHeight: 252
+    implicitWidth: Math.max(1,Math.min(readings?.scan ? 574 : 488, (screen?.width ?? 540)-32))
+    implicitHeight: readings?.scan ? 308 : 252
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     focusable: false
@@ -31,7 +31,7 @@ PanelWindow {
     function show(preview) {
         if (!allowed || busy || query.running || (!preview && WidgetPrefs.savingPower)) return
         query.exec(["python3", "-I", Quickshell.shellPath("scripts/ascii-boot.py"),
-                    preview ? "--preview" : "--session"])
+                    "--" + (WidgetPrefs.systemScan ? "scan-" : "") + (preview ? "preview" : "session")])
     }
     IpcHandler {
         target: "kiroshiAscii"
@@ -49,7 +49,7 @@ PanelWindow {
                         boot.step = 0
                         boot.readings = info
                     }
-                } catch (err) { console.warn("Kiroshi: invalid startup readings", err) }
+                } catch (err) { console.warn("Revelation: invalid startup readings", err) }
             }
         }
     }

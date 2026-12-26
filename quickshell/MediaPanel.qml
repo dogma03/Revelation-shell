@@ -14,7 +14,7 @@ PanelWindow {
     property bool requested: Ui.mediaScreen === origin
     readonly property bool presented: card.present
     screen: origin
-    visible: presented
+    visible: presented && !WidgetPrefs.presenting
     mask: requested ? null : emptyInput
     Region { id: emptyInput }
     anchors { left: true; right: true; top: true; bottom: true }
@@ -66,6 +66,7 @@ PanelWindow {
         onTriggered: panel.refresh()
     }
 
+    PanelShade { progress: card.progress }
     MouseArea { anchors.fill: parent; onClicked: Ui.closeAll() }
     PanelEntrance {
         id: card

@@ -10,6 +10,24 @@ fix-popup-media:
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < quickshell/popup-media-fix.patch && \
 	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/popup-media-fix.patch; }
 
+# Older patches match these exact labels. Keep custom names and all IPC,
+# command, settings and session identifiers intact during upgrades.
+.PHONY: update-display-names
+install-desktop-widgets install-system install-audio install-lock-screen install-pywal install-launcher-screen: update-display-names
+update-display-names:
+	@set -e; cd "$(config_dir)"; \
+	  for file in Theme.qml Launcher.qml PowerContent.qml Telemetry.qml Bar.qml KbLayout.qml Volume.qml ActiveOutput.qml scripts/wallpaper-set.sh; do \
+	    if test -f "$$file" && grep -Ewq 'Kiroshi|KIROSHI' "$$file"; then \
+	      sed -i --follow-symlinks -e 's/brand: "KIROSHI"/brand: "REVELATION"/' \
+	        -e 's|▰▰ KIROSHI / |▰▰ REVELATION / |' \
+	        -e 's/hint: "Kiroshi"/hint: "Revelation"/' \
+	        -e 's/"-a", "Kiroshi Shell"/"-a", "Revelation Shell"/' \
+	        -e 's/console\.warn("Kiroshi tray:/console.warn("Revelation tray:/' \
+	        -e 's/console\.warn("Kiroshi:/console.warn("Revelation:/' \
+	        -e 's/echo "Kiroshi:/echo "Revelation:/' "$$file"; \
+	    fi; \
+	  done
+
 .PHONY: fix-mem-focus fix-notification-monitors fix-panel-layout fix-panel-visible fix-ui
 fix-mem-focus:
 	@grep -Eq 'sourceComponent: (motion|card)\.shownPanel' "$(config_dir)/Panels.qml" && exit 0; \
@@ -142,7 +160,7 @@ endif
 install: install-audio
 .PHONY: install-app-mixer
 install-app-mixer:
-	install -m644 quickshell/AppMixer.qml quickshell/AudioPanel.qml "$(config_dir)/"
+	install -m644 quickshell/AppMixer.qml quickshell/AudioPanel.qml quickshell/PanelShade.qml "$(config_dir)/"
 
 install-audio: install-wallpaper-bar install-app-mixer
 	cargo build --offline --release --bin kiroshi-audio --bin kiroshi-bar
@@ -280,7 +298,7 @@ lock_stage := $(CURDIR)/target/kiroshi-lock
 stage-lock-screen:
 	cargo build --release --offline --bin kiroshi-layout
 	install -d "$(lock_stage)"
-	install -m644 control/WidgetPrefs.qml quickshell/WalPalette.qml lock/*.js lock/*.qml "$(config_dir)/KbLayout.qml" "$(lock_stage)/"
+	install -m644 control/WidgetPrefs.qml quickshell/WalPalette.qml quickshell/WallpaperFrame.qml lock/*.js lock/*.qml "$(config_dir)/KbLayout.qml" "$(lock_stage)/"
 	install -m755 lock/lock target/release/kiroshi-layout "$(lock_stage)/"
 
 preview-lock-screen: stage-lock-screen
@@ -340,7 +358,14 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	  done; fi
 	install -m644 quickshell/PanelEntrance.qml quickshell/AppMixer.qml quickshell/AudioPanel.qml quickshell/MediaPanel.qml quickshell/WalPalette.qml "$(config_dir)/"
 	install -m644 quickshell/Ascii*.qml control/AsciiArt.js control/AsciiCanvas.qml "$(config_dir)/"
-	install -Dm644 -t "$(config_dir)/scripts/" base/scripts/ascii-boot.py base/scripts/ascii-weather.py
+	install -Dm644 -t "$(config_dir)/scripts/" base/scripts/ascii-boot.py base/scripts/ascii-weather.py base/scripts/layout-fix.py base/scripts/workspace.py base/scripts/display-rate.py base/scripts/screen-tools.py base/scripts/window-stats.py base/scripts/mango-borders.py
+	install -m644 control/SettingsIndex.js quickshell/TimerUtils.js quickshell/QuickTimers.qml quickshell/TypingTools.qml quickshell/RefreshPolicy.qml \
+	    quickshell/CaptureModel.js quickshell/CaptureContent.qml quickshell/CaptureFeed.qml "$(config_dir)/"
+	install -m644 quickshell/BatteryGraph.qml quickshell/BorderController.qml quickshell/EdgeWave.qml \
+	    quickshell/FrameCorner.qml quickshell/FrameMark.qml quickshell/IdlePause.qml quickshell/Lens.qml \
+	    quickshell/MangoFeed.qml quickshell/MonitorCard.qml quickshell/OverviewGrid.qml quickshell/PanelShade.qml \
+	    quickshell/ScannerCard.qml quickshell/ScreenTool.qml quickshell/SessionHistory.qml quickshell/ToolBoard.qml \
+	    quickshell/ToolWindows.qml quickshell/WallpaperFrame.qml quickshell/WallpaperField.qml quickshell/WindowOps.js quickshell/WindowProbe.qml "$(config_dir)/"
 	install -m644 quickshell/NotificationRules.qml quickshell/TrayAction.qml quickshell/DesktopWidgets.qml quickshell/DesktopCard.qml quickshell/WidgetFeeds.qml quickshell/WidgetArt.js quickshell/widget-spectrum.conf "$(config_dir)/"
 	@if ! grep -q 'delegate: DesktopWidgets {}' "$(config_dir)/shell.qml" || ! grep -q 'property var cpuHistory:' "$(config_dir)/Telemetry.qml"; then \
 	  p=quickshell/desktop-widgets.patch; \
@@ -353,7 +378,7 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	  p=quickshell/widget-settings-theme.patch; \
 	  patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p"; \
 	  patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; fi
-	@p=quickshell/power-cadence.patch; \
+	@grep -Fq 'WidgetPrefs.interval(' "$(config_dir)/Telemetry.qml" && exit 0; p=quickshell/power-cadence.patch; \
 	  patch --dry-run --force -R -p1 -d "$(config_dir)" < "$$p" >/dev/null 2>&1 || \
 	  { patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; }
 	@grep -Fq 'function checkBatteryAlert(' "$(config_dir)/Telemetry.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/battery-alerts.patch
@@ -399,6 +424,18 @@ endif
 	@grep -Fq 'function chooseWallpaper(' "$(config_dir)/WallpaperContent.qml" || patch --batch --forward -p1 -d "$(config_dir)" < quickshell/instant-selection.patch
 	@grep -Fq -- '--cached-thumbnails' "$(config_dir)/Wallpaper.qml" || patch --batch --forward -p1 -d "$(config_dir)" < quickshell/visible-thumbnails.patch
 
+	@if grep -Fq 'sourceComponent: card.shownPanel' "$(config_dir)/Panels.qml" && \
+	      grep -Fq 'AsciiOsd {}' "$(config_dir)/shell.qml" && \
+	      ! grep -Fq 'ToolWindows {}' "$(config_dir)/shell.qml"; then \
+	  p=quickshell/desktop-tools.patch; \
+	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
+
+	@if grep -Fq 'ToolWindows {}' "$(config_dir)/shell.qml" && ! grep -Fq 'QuickTimers.suggestions' "$(config_dir)/Launcher.qml"; then \
+	  p=quickshell/session-tools.patch; \
+	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
+
 .PHONY: control-bundle
 control-bundle:
 	python3 -B control/bundle.py
@@ -421,4 +458,4 @@ install-desktop-widgets: install-power-minimal-action
 install-power-minimal-action:
 	@set -e; cd "$(config_dir)"; \
 	  if grep -Fq 'id: minimalSwitch' PowerContent.qml; then patch --batch -R -p1 < "$(CURDIR)/quickshell/power-minimal-switch.patch"; fi; \
-	  grep -Fq 'id: minimalAction' PowerContent.qml || patch --forward --batch -p1 < "$(CURDIR)/quickshell/power-minimal-action.patch"
+	  grep -Eq 'id: minimalAction|component QuickAction:' PowerContent.qml || patch --forward --batch -p1 < "$(CURDIR)/quickshell/power-minimal-action.patch"

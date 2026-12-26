@@ -55,6 +55,18 @@ class Weather(unittest.TestCase):
 
 
 class Brightness(unittest.TestCase):
+    def test_shortcuts_installed_before_rename(self):
+        for transform in (keys.edit, keys.tool_edit):
+            for newline in ("\n", "\r\n"):
+                original = "# local bindings" + newline
+                current = transform(original, "add")[0]
+                for count in (1, -1):
+                    previous = current.replace("# Revelation ", "# Kiroshi ", count)
+                    self.assertNotEqual(previous, current)
+                    self.assertEqual(transform(previous, "status")[1], "remove")
+                    self.assertEqual(transform(previous, "add")[0], previous)
+                    self.assertEqual(transform(previous, "remove")[0], original)
+
     def test_no_duplicate_shortcuts_or_lost_comments(self):
         for original in ("", "# note\n", "# note", "# note\r\n",
                          "bind=NONE,XF86MonBrightnessUp,spawn,user-command\n"):
@@ -95,6 +107,9 @@ class Brightness(unittest.TestCase):
 
 
 class Startup(unittest.TestCase):
+    def test_logo_fits_splash(self):
+        self.assertEqual([len(row) for row in boot.LOGO], [42] * 5)
+
     def test_disabled(self):
         self.assertFalse(boot.disabled({}))
         for settings in ({"asciiEnabled": False}, {"asciiBoot": False},

@@ -26,7 +26,7 @@ const STYLES: [&str; 11] = [
     "Amber",
 ];
 
-// ANSI slots 4 and 8 also supply Kiroshi's accent and Mango's border.
+// ANSI slots 4 and 8 also supply Revelation's accent and Mango's border.
 const FIXED: [(&str, [&str; 16]); 4] = [
     (
         "Arasaka",

@@ -12,7 +12,7 @@ Variants {
     required property var modelData
     readonly property bool expiryOwner: modelData === Quickshell.screens[0]
 
-    visible: Notif.toasts.length > 0
+    visible: !WidgetPrefs.presenting && Notif.toasts.length > 0
     screen: modelData
     color: "transparent"
     exclusiveZone: 0

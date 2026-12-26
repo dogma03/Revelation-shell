@@ -43,3 +43,20 @@ function moon(date, language) {
     const names=language === "en" ? ["New moon","Waxing crescent","First quarter","Waxing gibbous","Full moon","Waning gibbous","Last quarter","Waning crescent"] : ["Новолуние","Растущий серп","Первая четверть","Растущая Луна","Полнолуние","Убывающая Луна","Последняя четверть","Убывающий серп"]
     return {art:rows.join("\n"),name:names[Math.round(phase*8)%8],percent:Math.round((1-Math.cos(angle))*50)}
 }
+
+function wave(levels, columns) {
+    if (!levels.length || columns < 2) return []
+    const rows = ["","","",""]
+    // Render the stereo spectrum across the output, interpolating between
+    // actual CAVA bands. Each line is one text run, even on a 4K display.
+    for (let x=0; x<columns; ++x) {
+        const band = x/(columns-1)*(levels.length-1)
+        const i = Math.floor(band), q = band-i
+        const level = levels[i]+((levels[i+1] ?? levels[i])-levels[i])*q*q*(3-2*q)
+        for (let row=0; row<4; ++row) {
+            const n = Math.round(level*4)-(3-row)*8
+            rows[row] += n > 0 ? " ▁▂▃▄▅▆▇█"[Math.min(n,8)] : row===3 ? "·" : " "
+        }
+    }
+    return rows
+}

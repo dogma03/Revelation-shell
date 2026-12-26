@@ -35,6 +35,7 @@ ShellRoot {
         onCompleted: result => {
             app.prompting = false
             if (result === PamResult.Success && lock.secure) {
+                Quickshell.execDetached(["qs","-c","kiroshi","ipc","call","kiroshiTools","lockChanged","false"])
                 lock.locked = false
                 Qt.quit()
             } else {
@@ -46,7 +47,10 @@ ShellRoot {
     WlSessionLock {
         id: lock
         Component.onCompleted: locked = true
-        onSecureStateChanged: if (secure && app.awake) app.begin()
+        onSecureStateChanged: if (secure) {
+            Quickshell.execDetached(["qs","-c","kiroshi","ipc","call","kiroshiTools","lockChanged","true"])
+            if (app.awake) app.begin()
+        }
         WlSessionLockSurface {
             color: "#0c100f"
             LockFace {

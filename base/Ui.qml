@@ -8,12 +8,24 @@ import Quickshell.Hyprland
 QtObject {
     id: ui
 
+    readonly property bool presenting: WidgetPrefs.presenting
+    onPresentingChanged: if (presenting) closeAll()
+
     property var mediaScreen: null
     property real mediaX: 0
     property bool launcherOpen: false
     property bool sysOpen: false
     property bool calendarOpen: false
     property bool batteryOpen: false
+    property bool captureOpen: false
+    function toggleCapture(origin) {
+        const open = !captureOpen || panelOrigin !== origin
+        closeAll()
+        if (open) {
+            panelOrigin = origin
+            captureOpen = true
+        }
+    }
     property bool powerOpen: false
     property var wallpaperOrigin: null
     property bool wallpaperOpen: false
@@ -40,6 +52,7 @@ QtObject {
         calendarOpen = false
         powerOpen = false
         batteryOpen = false
+        captureOpen = false
         wallpaperOpen = false
         notifyOpen = false
         wifiOpen = false
@@ -127,10 +140,11 @@ QtObject {
         closeAll()
         panelOrigin = origin || null
         notifyOpen = true
-        Notif.markAllRead()
+        if (!presenting) Notif.markAllRead()
     }
 
     function toggleWifi(origin) {
+        if (presenting) return
         if (wifiOpen && (!origin || origin === panelOrigin)) {
             wifiOpen = false
             panelOrigin = null
@@ -142,6 +156,7 @@ QtObject {
     }
 
     function toggleBt(origin) {
+        if (presenting) return
         if (btOpen && (!origin || origin === panelOrigin)) {
             btOpen = false
             panelOrigin = null

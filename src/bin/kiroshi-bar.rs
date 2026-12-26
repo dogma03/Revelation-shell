@@ -187,7 +187,7 @@ thread_local! {
     static AUDIO_INPUT: std::sync::mpsc::Sender<&'static str> = {
         let (send, receive) = std::sync::mpsc::channel();
         thread::spawn(move || for action in receive {
-            if let Err(error) = audio::control(&[action]) { eprintln!("Kiroshi: {error}"); }
+            if let Err(error) = audio::control(&[action]) { eprintln!("Revelation: {error}"); }
         });
         send
     };

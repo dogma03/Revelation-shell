@@ -18,7 +18,7 @@ ColumnLayout {
     property int targetIndex: -1
     readonly property int chipHeight: WidgetPrefs.barStyle === "compact" ? 22 : WidgetPrefs.barStyle === "spacious" ? 36 : 28
     readonly property var labels: ({
-        updates:"↑3", brand:"KIROSHI", tags:"[1]", title:WidgetPrefs.label("Окно", "Window"), media:"♫",
+        timer:"T−05:00", privacy:WidgetPrefs.label("[МИК]", "[MIC]"), updates:"↑3", brand:"REVELATION", tags:"[1]", title:WidgetPrefs.label("Окно", "Window"), media:"♫",
         volume:"◖))", mic:WidgetPrefs.label("мик","mic"), cpu:WidgetPrefs.label("ЦП","CPU"),
         mem:WidgetPrefs.label("ОЗУ","RAM"), battery:"78%", tray:"⋯", layout:"EN", wifi:"\uf1eb",
         bluetooth:"\uf293", notifications:"\uf0f3", clock:"12:45", wallpaper:"▦", power:"⏻", cursor:"█"
@@ -29,8 +29,11 @@ ColumnLayout {
         font.family: WidgetPrefs.interfaceFont
         font.pixelSize: 12
     }
+    // Keep the default bar on one line at the normal Control window width.
+    // Flow can still wrap in very narrow windows or with a wide user font.
+    readonly property bool tight: width < 900
     function tokenWidth(key) {
-        return Math.max(22, Math.ceil(tokenFont.advanceWidth(WidgetPrefs.barSymbol(key,labels[key]))) + 9)
+        return Math.max(22, Math.ceil(tokenFont.advanceWidth(WidgetPrefs.barSymbol(key,labels[key]))) + (tight ? 6 : 9))
     }
 
     function aim(point) {
@@ -86,7 +89,7 @@ ColumnLayout {
                 : zone.zoneIndex === 1 ? (parent.width - width) / 2 : zone.inset
             y: title.height + 6
             width: Math.min(Math.max(1, parent.width - 2 * zone.inset), Math.max(1, zone.rowWidth))
-            spacing: 3
+            spacing: editor.tight ? 2 : 3
             Repeater {
                 id: tokens
                 model: zone.keys
@@ -100,7 +103,7 @@ ColumnLayout {
                     radius: 0
                     color: mouse.containsMouse ? editor.hoverColor : editor.surface
                     opacity: editor.dragKey === modelData ? 0.4 :
-                        WidgetPrefs.minimalBar && zone.zoneIndex < 3 && !WidgetPrefs.conditional(modelData) && !["layout","notifications","clock","power"].includes(modelData) ? 0.55 : 1
+                        WidgetPrefs.minimalBar && zone.zoneIndex < 3 && !WidgetPrefs.conditional(modelData) && !["layout","notifications","clock","power","timer","privacy"].includes(modelData) ? 0.55 : 1
                     Text {
                         id: glyph
                         anchors.centerIn: parent

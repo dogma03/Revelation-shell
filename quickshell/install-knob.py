@@ -16,4 +16,4 @@ with config.open("r+", encoding="utf-8") as stream:
             continue
         missing.append(f"bind=NONE,{key},spawn,{binary} {action}")
     if missing:
-        stream.write("\n# Kiroshi: keyboard volume knob\n" + "\n".join(missing) + "\n")
+        stream.write("\n# Revelation: keyboard volume knob\n" + "\n".join(missing) + "\n")

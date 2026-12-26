@@ -20,7 +20,11 @@ QtObject {
         ["events",prefs.label("Лента событий", "Event feed"),4],
         ["battery",prefs.label("Автономность", "Battery runtime"),0],
         ["wifi",prefs.label("Подключение Wi-Fi", "Wi-Fi connection"),0],
-        ["updates",prefs.label("Обновления пакетов", "Package updates"),0]
+        ["updates",prefs.label("Обновления пакетов", "Package updates"),0],
+        ["processes", label("Процессы","Processes"), 0],
+        ["activity", label("Сегодня в приложениях", "App activity today"), 0],
+        ["ioMap", label("Карта диска", "Disk heatmap"), 0],
+        ["latency", label("Задержка сети", "Network latency"), 0]
     ].concat(asciiWidgets)
     readonly property var asciiWidgets: [
         ["artSpectrum", label("ASCII · Звуковая волна", "ASCII · Sound wave"), 0],
@@ -28,7 +32,8 @@ QtObject {
         ["artPlanet", label("ASCII · Земля", "ASCII · Earth"), 0],
         ["artAquarium", label("ASCII · Аквариум", "ASCII · Aquarium"), 0],
         ["artTree", label("ASCII · Дерево", "ASCII · Tree"), 0],
-        ["artCover", label("ASCII · Обложка", "ASCII · Cover art"), 0]
+        ["artCover", label("ASCII · Обложка", "ASCII · Cover art"), 0],
+        ["topology", label("ASCII · Сеть", "ASCII · Network"), 0]
     ]
     function isAsciiWidget(key) { return asciiWidgets.some(item => item[0] === key) }
     // The master switch gates presentation and data sources. Keep each
@@ -38,7 +43,7 @@ QtObject {
     property bool settingsLoaded: false
     readonly property bool asciiEnabled: settingsLoaded && values.asciiEnabled !== false
     function asciiSelected(key) {
-        return key === "asciiWebCovers" ? values[key] === true : values[key] !== false
+        return ["asciiWebCovers","asciiRepel","asciiTransition"].includes(key) ? values[key] === true : values[key] !== false
     }
     function ascii(key) { return asciiEnabled && asciiSelected(key) }
     readonly property bool asciiShell: ascii("asciiShell")
@@ -88,8 +93,10 @@ QtObject {
     readonly property string weatherCity: typeof values.weatherCity === "string"
         ? values.weatherCity.trim().slice(0, 80) : ""
     readonly property var positions: [prefs.label("Скрыт", "Hidden"),prefs.label("Сверху слева", "Top left"),prefs.label("Сверху справа", "Top right"),prefs.label("Снизу слева", "Bottom left"),prefs.label("Снизу справа", "Bottom right")]
-    readonly property var barDefaults: ([["brand", "tags", "title"], [], ["media", "volume", "mic", "cpu", "mem", "battery", "tray", "layout", "wifi", "bluetooth", "notifications", "clock", "wallpaper", "power"], ["cursor", "updates"]])
+    readonly property var barDefaults: ([["brand", "tags", "title"], [], ["media", "volume", "mic", "cpu", "mem", "battery", "tray", "layout", "wifi", "bluetooth", "notifications", "privacy", "timer", "clock", "wallpaper", "power"], ["cursor", "updates"]])
     readonly property var barNames: ({
+        timer: label("Активные таймеры","Active timers"),
+        privacy: label("Доступ к устройствам","Capture indicator"),
         updates: label("Обновления пакетов", "Package updates"),
         brand: label("Логотип и лаунчер", "Logo and launcher"),
         tags: label("Рабочие пространства", "Workspaces"),
@@ -183,6 +190,8 @@ QtObject {
     // A single change notification for the active render, including backup restores.
     readonly property string asciiWallpaperMode: asciiWallpaper
         ? asciiWallpaperStyle + "/" + asciiWallpaperSize : "plain"
+    readonly property bool asciiRepel: ascii("asciiRepel") && asciiWallpaper && !savingPower && !minimalBar && !presenting
+    readonly property bool asciiTransition: ascii("asciiTransition") && !savingPower && !presenting
     readonly property bool rotateWallpaper: values.rotateWallpaper === true
     readonly property bool autoHideBar: values.autoHideBar === true
     readonly property bool minimalBar: values.minimalBar === true
@@ -190,6 +199,57 @@ QtObject {
     readonly property var locale: Qt.locale(language === "en" ? "en_US" : "ru_RU")
     function label(ru, en) { return language === "en" ? en : ru }
     readonly property bool preventIdle: values.preventIdle === true
+    readonly property bool presenting: values.presenting === true
+    readonly property string processSort: values.processSort === "mem" ? "mem" : "cpu"
+    readonly property bool privacyIndicator: settingsLoaded && values.privacyIndicator === true
+    readonly property bool restoreWorkspace: settingsLoaded && values.restoreWorkspace === true
+    readonly property bool rememberLayout: settingsLoaded && values.rememberLayout === true
+    readonly property bool activityTracking: settingsLoaded && values.activityTracking === true
+    readonly property var refreshPlan: {
+        const plan = values.refreshPlan
+        return settingsLoaded && plan && /^(eDP|LVDS|DSI)-[0-9-]+$/.test(plan.name)
+            && [plan.width,plan.height,plan.battery,plan.ac].every(n => Number.isInteger(n) && n>0)
+            ? plan : null
+    }
+    readonly property bool healthHistory: settingsLoaded && values.healthHistory === true
+    readonly property bool stallLogging: settingsLoaded && values.stallLogging === true
+    readonly property int stallThreshold: [40,80,160].includes(values.stallThreshold) ? values.stallThreshold : 80
+    readonly property bool batteryHistory: settingsLoaded && values.batteryHistory === true
+    readonly property bool systemScan: asciiEnabled && values.systemScan === true
+    readonly property bool edgeWave: asciiEnabled && desktopWidgetsEnabled && !savingPower && values.edgeWave === true
+    readonly property bool pingEnabled: settingsLoaded && values.pingEnabled === true
+    readonly property string pingHost: ["1.1.1.1", "8.8.8.8", "9.9.9.9"].includes(values.pingHost)
+        ? values.pingHost : "1.1.1.1"
+    readonly property real panelShade: [0.12,0.22,0.35].includes(values.panelShade) ? values.panelShade : 0
+    readonly property bool customBorders: settingsLoaded && values.customBorders === true
+    readonly property int borderWidth: Number.isInteger(values.borderWidth)
+        && values.borderWidth >= 0 && values.borderWidth <= 12 ? values.borderWidth : 4
+    readonly property real borderOpacity: [0.25,0.5,0.75,1].includes(values.borderOpacity) ? values.borderOpacity : 1
+    readonly property string borderCorners: ["square","cross"].includes(values.borderCorners) ? values.borderCorners : ""
+    function borderColor(key) {
+        const v = values[key]
+        return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : ""
+    }
+    readonly property bool adaptivePalette: settingsLoaded && values.adaptivePalette === true
+    property date localTime: new Date()
+    readonly property Timer paletteClock: Timer {
+        interval: 60000
+        running: prefs.adaptivePalette
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: prefs.localTime = new Date()
+    }
+    // Smooth the two transitions and leave the original daytime colors intact.
+    function warmthAt(hour) {
+        const t = Math.max(0, Math.min(1, hour < 12 ? (9-hour)/3 : (hour-18)/4))
+        return t*t*(3-2*t)
+    }
+    readonly property real warmth: adaptivePalette ? warmthAt(localTime.getHours() + localTime.getMinutes()/60) : 0
+    function tone(c: color): color {
+        const t = warmth
+        if (!t) return c
+        return Qt.rgba(c.r + (0.065 - 0.09*c.r)*t, c.g*(1-0.11*t), c.b*(1-0.24*t), c.a)
+    }
     readonly property string powerMode: ["ultra","eco","balanced","performance"].includes(values.powerMode) ? values.powerMode : "balanced"
     readonly property bool ultraSaving: powerMode === "ultra"
     readonly property bool desktopWidgetsEnabled: !minimalBar && !ultraSaving
@@ -232,6 +292,8 @@ QtObject {
         saveValues(defaults)
     }
     function widgetAllowed(key) {
+        if (presenting && ["activity","processes","events","inbox","nowPlaying","music","wifi","tags",
+                           "artCover","artWeather","topology"].includes(key)) return false
         return settingsLoaded && desktopWidgetsEnabled && (asciiEnabled || !isAsciiWidget(key))
     }
     function enabled(key) {

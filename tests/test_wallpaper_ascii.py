@@ -293,6 +293,9 @@ class Scripts(unittest.TestCase):
         filtered = state / "filtered-1.png"
         self.assertEqual((self.home / "display").read_text().strip(), str(filtered))
         self.assertEqual(filtered.read_bytes(), self.run_filter("apply", style="braille", size="large"))
+        header, frame = (state / "wallpaper-frame").read_text().splitlines()
+        self.assertEqual(header.split()[:3], ["ascii", "braille", "large"])
+        self.assertEqual(frame, str(filtered))
         for record in (state / "wallpaper", self.home / "palette-source"):
             self.assertEqual(record.read_text().strip(), str(self.path))
         prefs.write_text('{"asciiWallpaper":true,"asciiWallpaperSize":10,"asciiWallpaperStyle":[]}')
@@ -304,6 +307,9 @@ class Scripts(unittest.TestCase):
                        check=True, capture_output=True, timeout=15)
         self.assertEqual((self.home / "display").read_text().strip(), str(self.path))
         self.assertEqual((state / "wallpaper-filter").read_text().strip(), "none 45 0 plain")
+        header, frame = (state / "wallpaper-frame").read_text().splitlines()
+        self.assertEqual(header.split()[0], "plain")
+        self.assertEqual(frame, str(self.path))
 
         # A previously used style is available immediately, including across
         # restarts. Replacing either the input or the PNG forces a fresh render.

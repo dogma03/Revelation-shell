@@ -25,7 +25,16 @@ QtObject {
         if (!raw) return {}
         try {
             const data = JSON.parse(raw)
-            if (data && typeof data === "object" && !Array.isArray(data)) return data
+            if (data && typeof data === "object" && !Array.isArray(data)) {
+                // Battery notifications use the shell's display name as their key.
+                const oldKey = "name:Kiroshi Shell"
+                if (oldKey in data) {
+                    const key = "name:Revelation Shell"
+                    if (!(key in data)) data[key] = data[oldKey]
+                    delete data[oldKey]
+                }
+                return data
+            }
         } catch (e) {}
         return null
     }

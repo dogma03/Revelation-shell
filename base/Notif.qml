@@ -54,6 +54,11 @@ QtObject {
         return n
     }
 
+    readonly property bool privateMode: WidgetPrefs.presenting
+    onPrivateModeChanged: if (privateMode) {
+        toastSound.running = false
+        for (const entry of toasts.slice()) expire(entry.n)
+    }
     readonly property Process toastSound: Process {
         command: ["pw-play", "--volume", String(Theme.toastSoundVolume),
                   "/usr/share/sounds/freedesktop/stereo/message.oga"]
@@ -110,7 +115,7 @@ QtObject {
         h.unshift(entry)
         history = h.slice(0, historyMax)
 
-        if (dnd || mode === "history" || muteKeys(n.desktopEntry, n.appName).some(k => rules.modeFor(k) === "history")) {
+        if (privateMode || dnd || mode === "history" || muteKeys(n.desktopEntry, n.appName).some(k => rules.modeFor(k) === "history")) {
             n.expire()
             return
         }

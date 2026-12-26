@@ -1,0 +1,51 @@
+.pragma library
+
+// Stable routing keys are shared by the launcher and the Control window.
+const topics = [
+    ["desktop",0,"Виджеты рабочего стола","Desktop widgets","виджет процессы монитор процессов рабочий стол процессы cpu ram process monitor processes widgets desktop"],
+    ["ping",0,"Задержка сети","Network latency","ping пинг сеть потери network"],
+    ["appearance",1,"Внешний вид","Appearance","оформление акцент цвет тема минимализм minimalism theme accent color"],
+    ["motion",1,"Анимация панелей","Panel animations","анимации скорость затемнение панели animations speed dim effects"],
+    ["font",1,"Шрифт интерфейса","Interface font","шрифты fonts"],
+    ["borders",1,"Рамки окон MangoWM","Window borders","рамки рамка уголки границы окна border frame focused inactive"],
+    ["wallpaper",1,"Обои","Wallpaper","обои фильтр смена фон ascii обои wallpapers background filter rotation"],
+    ["palettes",1,"Кастомные палитры","Custom palettes","палитра цвета палитры palette theme colors"],
+    ["shell",2,"Управление оболочкой","Shell controls","обновление установка запуск install update start shell"],
+    ["backup",2,"Резервная копия","Backup","копия восстановление экспорт импорт backups restore export import"],
+    ["power",3,"Питание и заставка","Power and screensaver","блокировка заставка скринсейвер пауза idle lock screensaver pause"],
+    ["energy",3,"Расход и состояние батареи","Battery usage and health","батарея батареи аккумулятор аккумулятора износ график энергия ватты battery health energy watts chart wear"],
+    ["performance",3,"Производительность","Performance","энергосбережение экономия процессор boost eco power saving cpu"],
+    ["charge",3,"Предел заряда","Charge limit","зарядка лимит заряд порог threshold charging limit"],
+    ["refresh",3,"Частота экрана","Display refresh rate","частота герц герцовка монитор экран дисплей hz refresh monitor display"],
+    ["diagnostics",4,"Диагностика оболочки","Shell diagnostics","диагностика ошибки журналы logs diagnostics errors"],
+    ["stalls",4,"Задержки оболочки","Shell stalls","фризы подвисания лаги тормоза задержки freezes lag stutter stalls"],
+    ["bar",5,"Настройка бара","Bar settings","бар панель модули скрытие теги часы часы таймер timer clock layout modules auto hide"],
+    ["ascii",6,"Эффекты ASCII","ASCII effects","аски символы эффекты ascii effects symbols"],
+    ["interaction",6,"Обои и переход к заставке","Wallpaper and screensaver transition","интерактивные обои курсор переход заставка interactive cursor wallpaper transition"],
+    ["tools",7,"Инструменты","Tools","сканер линза обзор пипетка горячие клавиши обзор окон scanner lens overview shortcuts eyedropper"],
+    ["typing",7,"Раскладка клавиатуры","Keyboard layout","раскладка клавиатура исправление текста приложения keyboard layout correction typing"],
+    ["privacy",7,"Приватность","Privacy","микрофон камера захват запись экрана приватность mic camera sharing screen capture privacy"],
+    ["workspace",7,"Восстановление окон","Restore workspace","сессия сеанс окна теги расположение рабочее пространство сохранение окон session windows restore workspace"],
+    ["activity",7,"Время в приложениях","App activity","активность история времени activity time history"]
+]
+
+function find(key) { return topics.find(t => t[0] === key) }
+
+function search(text, english) {
+    const query = text.trim().toLowerCase().replace(/ё/g,"е")
+    const explicit = /^(?:настройки|settings|set)(?:\s|$)/.test(query)
+    const term = explicit ? query.replace(/^\S+\s*/,"") : query
+    if (!explicit && term.length < 2) return []
+    const words = term.split(/\s+/)
+    const hits = []
+    for (const t of topics) {
+        const name = t[english ? 3 : 2]
+        const keys = (t[2]+" "+t[3]+" "+t[4]).toLowerCase().replace(/ё/g,"е")
+        if (!words.every(word => keys.includes(word))) continue
+        hits.push({name, actionKey:t[0], icon:"preferences-system",
+                   comment:english ? "Settings" : "Настройки",
+                   score:!term ? 0 : name.toLowerCase() === term ? 3 :
+                        keys.split(" ").includes(term) ? 2 : keys.split(" ").some(x => x.startsWith(term)) ? 1 : 0})
+    }
+    return hits.sort((a,b) => b.score-a.score).slice(0,explicit ? topics.length : 4)
+}

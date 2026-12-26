@@ -164,7 +164,7 @@ function terminal(g,t) {
     const w = min(g.w-12,74), h = min(g.h-6,23)
     const left = floor((g.w-w)/2), top = floor((g.h-h)/2)
     frame(g,left,top,w,h,12)
-    g.text(left+3,top," K I R O S H I ",6)
+    g.text(left+3,top," R E V E L A T I O N ",6)
     const cursor = floor(t*20)
     for (let j = 0; j < h-4; ++j) {
         const line = floor(cursor/14)+j

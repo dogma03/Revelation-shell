@@ -1,9 +1,9 @@
 import QtQuick
 import QtTest
-import "../quickshell" as Kiroshi
+import "../quickshell" as Revelation
 Item {
     width: 150; height: 32
-    Kiroshi.VolumeInput { id: target; anchors.fill: parent }
+    Revelation.VolumeInput { id: target; anchors.fill: parent }
     SignalSpy { id: actions; target: target; signalName: "action" }
     SignalSpy { id: menu; target: target; signalName: "openMenu" }
     TestCase {

@@ -74,12 +74,12 @@ def main(action):
         updated = switch_command(data, COMMAND)
         install()
         if current == COMMAND:
-            print("Kiroshi Greeter уже выбран. Файлы обновлены.")
+            print("Revelation Greeter уже выбран. Файлы обновлены.")
             return
         if not BACKUP.exists():
             write_atomic(BACKUP, data, mode)
         write_atomic(CONFIG, updated, mode)
-        print(f"Kiroshi Greeter выбран. Копия прежней конфигурации: {BACKUP}")
+        print(f"Revelation Greeter выбран. Копия прежней конфигурации: {BACKUP}")
     elif current == COMMAND:
         updated = switch_command(data, command_in(BACKUP.read_bytes()))
         write_atomic(CONFIG, updated, mode)

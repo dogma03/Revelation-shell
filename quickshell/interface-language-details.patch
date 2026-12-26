@@ -88,7 +88,7 @@
 +++ b/base/PowerContent.qml
 @@ -12,11 +12,11 @@
      readonly property var items: [
-         { label: "lock",       hint: "Kiroshi",  danger: false,
+         { label: "lock",       hint: "Revelation",  danger: false,
            cmd: [Quickshell.shellPath("kiroshi-lock/lock")] },
 -        { label: "screenshot", hint: "region",    danger: false,
 +        { label: "screenshot", hint: WidgetPrefs.label("область", "region"),    danger: false,

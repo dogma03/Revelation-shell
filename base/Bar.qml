@@ -36,7 +36,7 @@ PanelWindow {
 
     Wayland.IdleInhibitor {
         window: bar
-        enabled: WidgetPrefs.preventIdle
+        enabled: WidgetPrefs.preventIdle || IdlePause.active
     }
 
     property bool revealed: false
@@ -161,10 +161,39 @@ PanelWindow {
         id: modules
         columnSpacing: WidgetPrefs.barStyle === "compact" ? 3 : WidgetPrefs.barStyle === "spacious" ? 10 : Theme.gap
         rowSpacing: 0
-        function shown(key) { return WidgetPrefs.barSlots[key] < WidgetPrefs.zoneStride * 3 }
+        function shown(key) {
+            if (WidgetPrefs.presenting && ["title","media","tray","tags","wifi","bluetooth"].includes(key)) return false
+            return WidgetPrefs.barSlots[key] < WidgetPrefs.zoneStride * 3
+        }
         Item { Layout.row: 0; Layout.column: WidgetPrefs.zoneStride - 1; Layout.fillWidth: true }
         Item { Layout.row: 0; Layout.column: WidgetPrefs.zoneStride * 2 - 1; Layout.fillWidth: true }
 
+        Text {
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.privacy
+            Layout.alignment: Qt.AlignVCenter
+            visible: modules.shown("privacy") && CaptureFeed.active && !!CaptureFeed.badge
+            text: "[" + CaptureFeed.badge + "]"
+            color: captureHover.hovered ? Theme.fg : Theme.warn
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize
+            font.bold: true
+            TapHandler { onTapped: Ui.toggleCapture(bar.screen) }
+            HoverHandler { id: captureHover; cursorShape: Qt.PointingHandCursor }
+        }
+        Text {
+            Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.timer
+            Layout.alignment: Qt.AlignVCenter
+            visible: modules.shown("timer") && QuickTimers.entries.length > 0
+            text: (WidgetPrefs.asciiShell ? "T−" : "◷ ") + QuickTimers.remaining
+                + (QuickTimers.entries.length > 1 ? " +"+(QuickTimers.entries.length-1) : "")
+            color: timerHover.hovered ? Theme.fg : Theme.accent
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize
+            HoverHandler { id: timerHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: QuickTimers.showRequested() }
+        }
         // ---- логотип: клик открывает лаунчер --------------------------
         Text {
             Layout.row: 0
@@ -257,7 +286,7 @@ PanelWindow {
             elide: Text.ElideRight
             textFormat: Text.PlainText
             text: {
-                if (WidgetPrefs.minimalBar) return ""
+                if (WidgetPrefs.minimalBar || WidgetPrefs.presenting) return ""
                 if (!bar.onFocusedScreen)
                     return bar.mon ? bar.mon.name : ""
                 const t = Hyprland.activeToplevel ? Hyprland.activeToplevel.title : ""
@@ -423,7 +452,8 @@ PanelWindow {
             spacing: 5
 
             Repeater {
-                model: SystemTray.items
+                // Popups have their own surfaces. Drop the delegates as well as hiding the row.
+                model: WidgetPrefs.presenting ? null : SystemTray.items
 
                 delegate: Item {
                     id: trayItem
@@ -456,9 +486,9 @@ PanelWindow {
                     Process {
                         id: closeTrayProcess
                         command: [Quickshell.shellPath("kiroshi-tray-close"), trayItem.modelData.id]
-                        stderr: SplitParser { onRead: line => console.warn("Kiroshi tray:", line) }
+                        stderr: SplitParser { onRead: line => console.warn("Revelation tray:", line) }
                         onExited: code => {
-                            if (code !== 0) console.warn("Kiroshi tray: не удалось закрыть процесс")
+                            if (code !== 0) console.warn("Revelation tray: не удалось закрыть процесс")
                         }
                     }
 
@@ -608,8 +638,8 @@ PanelWindow {
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: WidgetPrefs.barSymbol("notifications", "\uf0f3")
-                color: Notif.unread > 0 ? Theme.warn
+                text: WidgetPrefs.presenting ? "[◉]" : WidgetPrefs.barSymbol("notifications", "\uf0f3")
+                color: WidgetPrefs.presenting ? Theme.accent : Notif.unread > 0 ? Theme.warn
                      : notifHover.hovered ? Theme.fg
                      : Theme.dim
                 font.family: WidgetPrefs.defaultFont
@@ -621,7 +651,7 @@ PanelWindow {
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: Notif.unread > 0
+                visible: !WidgetPrefs.presenting && Notif.unread > 0
                 text: Notif.unread
                 color: Theme.warn
                 font.family: Theme.mono

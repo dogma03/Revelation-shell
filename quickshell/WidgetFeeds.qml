@@ -10,6 +10,7 @@ QtObject {
     property var disks: []
     property var traffic: []
     readonly property bool sampling: WidgetPrefs.enabled("disk") || WidgetPrefs.enabled("heat") || WidgetPrefs.enabled("radar")
+        || WidgetPrefs.enabled("ioMap") || WidgetPrefs.enabled("topology")
     onSamplingChanged: if (!sampling) {
         sample = {}
         disks = []
@@ -67,12 +68,51 @@ QtObject {
         }
         onExited: code => { if (code !== 0) feeds.updateError = "error" }
     }
+    // One opt-in echo request per interval, regardless of monitor count.
+    readonly property string pingTarget: WidgetPrefs.pingEnabled && WidgetPrefs.enabled("latency")
+        ? WidgetPrefs.pingHost : ""
+    property var pings: []
+    property bool pingError: false
+    onPingTargetChanged: {
+        pings = []
+        pingError = false
+        if (ping.running) ping.running = false
+        if (pingTarget) pingClock.restart()
+    }
+    readonly property Timer pingClock: Timer {
+        running: !!feeds.pingTarget
+        interval: WidgetPrefs.savingPower ? 30000 : 5000
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            if (!feeds.pingTarget || feeds.ping.running) return
+            feeds.ping.host = feeds.pingTarget
+            feeds.ping.ms = -1
+            feeds.ping.exec(["ping", "-n", "-c", "1", "-W", "2", "-w", "3", feeds.pingTarget])
+        }
+    }
+    readonly property Process ping: Process {
+        property string host
+        property real ms: -1
+        environment: ({LC_ALL:"C"})
+        stdout: SplitParser {
+            onRead: line => {
+                const match = line.match(/time[=<]([\d.]+)\s*ms/)
+                if (match) feeds.ping.ms = Number(match[1])
+            }
+        }
+        onExited: code => {
+            if (!host || host !== feeds.pingTarget) return
+            feeds.pingError = (code !== 0 && code !== 1) || (code === 0 && !(ms >= 0))
+            if (!feeds.pingError) feeds.pings = feeds.pings.slice(-29).concat([code === 0 ? ms : -1])
+        }
+    }
     property string spectrum: ""
     property var levels: []
     // Some games and browsers do not publish MPRIS playback. Track output
     // links only while the ASCII wave needs them. Exclude capture streams
     // so that CAVA cannot keep itself alive through its monitor input.
-    readonly property bool waveEnabled: !WidgetPrefs.savingPower && WidgetPrefs.enabled("artSpectrum")
+    readonly property bool waveEnabled: !WidgetPrefs.savingPower && (WidgetPrefs.enabled("artSpectrum") || WidgetPrefs.edgeWave)
     readonly property var playbackLinks: waveEnabled && !Sys.media.playing
         ? Pipewire.links.values.filter(link => link.source?.type === PwNodeType.AudioOutStream) : []
     readonly property PwObjectTracker playbackTracker: PwObjectTracker { objects: feeds.playbackLinks }

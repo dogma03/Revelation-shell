@@ -15,7 +15,7 @@ mkdir -p "$STATE_DIR"
 # Serialize menu selections and startup restore, including across shell instances.
 exec 9>"$STATE_DIR/wallpaper.lock"
 flock 9
-command -v wal >/dev/null || { echo "Kiroshi: требуется pywal (wal)" >&2; exit 1; }
+command -v wal >/dev/null || { echo "Revelation: требуется pywal (wal)" >&2; exit 1; }
 
 preset="${2:-}"
 if [[ -z $preset && -s "$STATE_DIR/wallpaper-preset" ]]; then
@@ -123,7 +123,7 @@ else
         mapfile -t monitors < <(hyprctl monitors 2>/dev/null | awk '/^Monitor/{print $2}')
     fi
 
-    ((${#monitors[@]})) || { echo "Kiroshi: Hyprland не сообщил мониторы" >&2; exit 1; }
+    ((${#monitors[@]})) || { echo "Revelation: Hyprland не сообщил мониторы" >&2; exit 1; }
     for monitor in "${monitors[@]}"; do
         hyprctl hyprpaper wallpaper "$monitor,$display" >/dev/null
     done
@@ -132,12 +132,16 @@ if [[ $preset != custom:* && $applied == false ]]; then
     wal -q -n -i "$display" --theme "$work/theme.json"
 fi
 
-python3 "$scripts/mango-borders.py" "$work/theme.json" "$preset" || echo "Kiroshi: не удалось обновить рамку MangoWM" >&2
+python3 "$scripts/mango-borders.py" "$work/theme.json" "$preset" || echo "Revelation: не удалось обновить рамку MangoWM" >&2
 if [[ $preset == custom:* ]]; then mv -f -- "$work/theme.json" "$STATE_DIR/interface-colors.json"; fi
 printf '%s\n' "$preset" > "$work/preset"
 mv -f -- "$work/preset" "$STATE_DIR/wallpaper-preset"
 printf '%s %s %s %s\n' "$effect" "$strength" "$slot" "$ascii" > "$work/filter"
 mv -f -- "$work/filter" "$STATE_DIR/wallpaper-filter"
+# Publish the path actually put on screen, including the selected cache slot.
+# A single rename keeps the lock and pointer effects on the same render.
+printf '%s %s %s %s\n%s\n' "$ascii" "$style" "$size" "${work##*/}" "$display" > "$work/frame"
+mv -f -- "$work/frame" "$STATE_DIR/wallpaper-frame"
 tmp="$work/wallpaper"
 printf '%s\n' "$wall" > "$tmp"
 mv -f -- "$tmp" "$STATE_DIR/wallpaper"

@@ -1,3 +1,7 @@
+#[path = "telemetry/history.rs"]
+mod history;
+#[path = "telemetry/processes.rs"]
+mod processes;
 #[path = "telemetry/widgets.rs"]
 mod widgets;
 use std::{
@@ -52,6 +56,10 @@ struct Battery {
     state: String,
     watts: Option<f64>,
     watt_hours: Option<f64>,
+    health: Option<f64>,
+    cycles: Option<u32>,
+    // Native units avoid guessing a nominal voltage on charge-only batteries.
+    capacity: Option<(f64, f64, &'static str)>,
 }
 
 fn battery_reading(event: &str) -> Battery {
@@ -68,7 +76,17 @@ fn battery_reading(event: &str) -> Battery {
             .map(|n| n as f64 / 1_000_000.0)
     };
     let voltage = micro("VOLTAGE_NOW").filter(|v| *v > 0.0);
+    let pair = |full, design, scale, unit| {
+        let actual = micro(full).filter(|v| *v > 0.0)?;
+        let rated = micro(design).filter(|v| *v > 0.0)?;
+        Some((actual * scale, rated * scale, unit))
+    };
+    let capacity = pair("ENERGY_FULL", "ENERGY_FULL_DESIGN", 1.0, "Wh")
+        .or_else(|| pair("CHARGE_FULL", "CHARGE_FULL_DESIGN", 1000.0, "mAh"));
     Battery {
+        capacity,
+        health: capacity.map(|(full, rated, _)| full / rated * 100.0),
+        cycles: field("CYCLE_COUNT").and_then(|v| v.parse().ok()),
         percent: field("CAPACITY").and_then(|v| v.parse().ok()),
         state: field("STATUS").unwrap_or("Unknown").to_owned(),
         watts: micro("POWER_NOW")
@@ -107,6 +125,35 @@ fn battery(supplies: &Path) -> Battery {
             sample.percent.map(|_| sample)
         })
         .unwrap_or_default()
+}
+
+// A battery held at its charge limit can report "Not charging" on AC.
+fn external_power(supplies: &Path, state: &str) -> i8 {
+    let mut offline = false;
+    for item in fs::read_dir(supplies).into_iter().flatten().flatten() {
+        let path = item.path();
+        let Ok(online) = fs::read_to_string(path.join("online")) else {
+            continue;
+        };
+        if !matches!(
+            fs::read_to_string(path.join("type"))
+                .unwrap_or_default()
+                .trim(),
+            "Mains" | "USB" | "USB_C" | "USB_PD" | "USB_DCP" | "Wireless"
+        ) {
+            continue;
+        }
+        if online.trim() == "1" {
+            return 1;
+        }
+        offline |= online.trim() == "0";
+    }
+    match state {
+        "Charging" => 1,
+        "Discharging" => 0,
+        _ if offline => 0,
+        _ => -1,
+    }
 }
 
 // Kernel protocol counters use different units: TCP segments, UDP datagrams and ICMP messages.
@@ -161,7 +208,9 @@ fn main() -> io::Result<()> {
     let seconds = mode.and_then(|s| s.parse::<u64>().ok()).unwrap_or(2).max(1);
     let mut previous = (0, 0);
     let mut widgets = widgets::Sampler::default();
+    let mut processes = processes::Sampler::default();
     let mut extra = false;
+    let mut with_route = false;
     let mut previous_network = None;
     let mut output = io::stdout().lock();
     let mut requests = io::stdin().lock().lines();
@@ -177,32 +226,49 @@ fn main() -> io::Result<()> {
         let uptime = fs::read_to_string("/proc/uptime")?;
         let uptime = uptime.split('.').next().unwrap_or("0");
         let battery = battery(Path::new("/sys/class/power_supply"));
+        let (full, rated, unit) = battery.capacity.unwrap_or((-1.0, -1.0, "-"));
+        let ac = external_power(Path::new("/sys/class/power_supply"), &battery.state);
         let bat = battery.percent.map(i16::from).unwrap_or(-1);
         let charging = matches!(battery.state.as_str(), "Charging" | "Full");
         let discharging = battery.state == "Discharging";
         let [tcp, udp, icmp] = outgoing_rates(&mut previous_network);
         writeln!(
             output,
-            "telemetry {cpu} {mem} {bat} {} {uptime} {tcp:.2} {udp:.2} {icmp:.2} {} {:.4} {:.4} {}",
+            "telemetry {cpu} {mem} {bat} {} {uptime} {tcp:.2} {udp:.2} {icmp:.2} {} {:.4} {:.4} {} {:.1} {} {full:.3} {rated:.3} {unit} {ac}",
             u8::from(charging),
             u8::from(discharging),
             battery.watts.unwrap_or(-1.0),
             battery.watt_hours.unwrap_or(-1.0),
-            battery.state.replace(' ', "_")
+            battery.state.replace(' ', "_"),
+            battery.health.unwrap_or(-1.0),
+            battery.cycles.map(i64::from).unwrap_or(-1)
         )?;
         if extra {
-            writeln!(output, "widgets {}", widgets.sample())?;
+            writeln!(output, "widgets {}", widgets.sample(with_route))?;
         }
         output.flush()?;
         if requested {
             loop {
                 match requests.next().transpose()? {
-                    Some(line) if line == "sample widgets" || line == "sample" => {
-                        extra = line == "sample widgets";
+                    Some(line)
+                        if matches!(
+                            line.as_str(),
+                            "sample" | "sample widgets" | "sample widgets route"
+                        ) =>
+                    {
+                        extra = line != "sample";
+                        with_route = line == "sample widgets route";
                         if !extra {
                             widgets = widgets::Sampler::default();
                         }
                         break;
+                    }
+                    Some(line) if line.starts_with("tasks ") => {
+                        writeln!(output, "tasks {}", processes.sample(&line))?;
+                        output.flush()?;
+                    }
+                    Some(line) if line.starts_with("history ") => {
+                        history::handle(&line[8..], &mut output)?;
                     }
                     None => return Ok(()),
                     _ => continue,
@@ -218,6 +284,20 @@ fn main() -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn ac_limit_and_unplug() {
+        let path = env::temp_dir().join(format!("power-test-{}", std::process::id()));
+        let ac = path.join("ACAD");
+        fs::create_dir_all(&ac).unwrap();
+        fs::write(ac.join("type"), "Mains\n").unwrap();
+        fs::write(ac.join("online"), "1\n").unwrap();
+        assert_eq!(external_power(&path, "Not charging"), 1);
+        fs::write(ac.join("online"), "0\n").unwrap();
+        assert_eq!(external_power(&path, "Discharging"), 0);
+        fs::remove_dir_all(&path).unwrap();
+        assert_eq!(external_power(&path, "Unknown"), -1);
+    }
+
+    #[test]
     fn battery_units() {
         let current = battery_reading("POWER_SUPPLY_CURRENT_NOW=-500000\nPOWER_SUPPLY_VOLTAGE_NOW=16000000\nPOWER_SUPPLY_CHARGE_NOW=2000000");
         assert_eq!(current.watts, Some(8.0));
@@ -227,6 +307,26 @@ mod tests {
         assert_eq!(direct.watts, Some(8.5));
         assert_eq!(direct.watt_hours, Some(12.0));
         assert_eq!(battery_reading("").watts, None);
+        let b = battery_reading("POWER_SUPPLY_ENERGY_FULL=40000000\nPOWER_SUPPLY_ENERGY_FULL_DESIGN=50000000\nPOWER_SUPPLY_CYCLE_COUNT=45");
+        assert_eq!(b.health, Some(80.0));
+        assert_eq!(b.capacity, Some((40.0, 50.0, "Wh")));
+        let q = battery_reading(
+            "POWER_SUPPLY_CHARGE_FULL=4250000\nPOWER_SUPPLY_CHARGE_FULL_DESIGN=5000000",
+        );
+        assert_eq!(q.capacity, Some((4250.0, 5000.0, "mAh")));
+        assert_eq!(b.cycles, Some(45));
+        assert_eq!(
+            battery_reading(
+                "POWER_SUPPLY_CHARGE_FULL=15000\nPOWER_SUPPLY_CHARGE_FULL_DESIGN=20000"
+            )
+            .health,
+            Some(75.0)
+        );
+        assert!(
+            battery_reading("POWER_SUPPLY_ENERGY_FULL=1\nPOWER_SUPPLY_ENERGY_FULL_DESIGN=0")
+                .health
+                .is_none()
+        );
     }
 
     #[test]

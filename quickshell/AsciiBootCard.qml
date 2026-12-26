@@ -8,7 +8,19 @@ Rectangle {
     required property int step
     readonly property color ink: WidgetPrefs.asciiColor || Theme.accent
     readonly property string symbol: WidgetPrefs.asciiSymbols.slice(-1)
-    readonly property var details: [
+    readonly property string unit: WidgetPrefs.label(" ГиБ"," GiB")
+    readonly property var details: info.scan ? [
+        ["Linux", info.kernel || "—"],
+        [WidgetPrefs.label("ЦП · ","CPU · ") + info.threads, info.processor || "—"],
+        [WidgetPrefs.label("Доступно памяти","Available RAM"),
+            (info.available ?? "—") + " / " + info.memory + unit],
+        [WidgetPrefs.label("Свободно на диске","Free disk space"), (info.free ?? "—") + unit],
+        [WidgetPrefs.label("Дисплеи · аудиокарты","Displays · sound cards"),
+            Quickshell.screens.length + " · " + info.audio],
+        [WidgetPrefs.label("Канал связи","Network link"),
+            info.link ? WidgetPrefs.label("поднят","up") : WidgetPrefs.label("отключён","down")],
+        [WidgetPrefs.label("Батарея","Battery"), Sys.telemetry.bat >= 0 ? Sys.telemetry.bat + "%" : "—"]
+    ] : [
         ["Linux", info.kernel || "—"],
         [WidgetPrefs.label("Потоки ЦП · память", "CPU threads · memory"),
             (info.threads || "—") + " · " + (info.memory || "—") + WidgetPrefs.label(" ГиБ"," GiB")],
@@ -49,12 +61,12 @@ Rectangle {
                 required property var modelData
                 width: parent.width
                 height: 22
-                opacity: splash.step >= 8+index*3 ? 1 : 0
-                Mono { text: "> " + row.modelData[0]; width: parent.width*0.51; color: splash.ink }
+                opacity: splash.step >= 8+index*(splash.info.scan ? 2 : 3) ? 1 : 0
+                Mono { text: "> " + row.modelData[0]; width: parent.width*(splash.info.scan ? 0.36 : 0.51); color: splash.ink }
                 Mono {
                     text: row.modelData[1]
                     anchors.right: parent.right
-                    width: parent.width*0.48
+                    width: parent.width*(splash.info.scan ? 0.63 : 0.48)
                     horizontalAlignment: Text.AlignRight
                 }
             }
@@ -62,7 +74,7 @@ Rectangle {
     }
     Mono {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 213
+        y: splash.info.scan ? 273 : 213
         color: splash.ink
         text: {
             const count = Math.max(6,Math.floor((splash.width-76)/8))

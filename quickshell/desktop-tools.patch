@@ -1,0 +1,351 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -36,7 +36,7 @@ PanelWindow {
+
+     Wayland.IdleInhibitor {
+         window: bar
+-        enabled: WidgetPrefs.preventIdle
++        enabled: WidgetPrefs.preventIdle || IdlePause.active
+     }
+
+     property bool revealed: false
+@@ -161,7 +161,10 @@ PanelWindow {
+         id: modules
+         columnSpacing: WidgetPrefs.barStyle === "compact" ? 3 : WidgetPrefs.barStyle === "spacious" ? 10 : Theme.gap
+         rowSpacing: 0
+-        function shown(key) { return WidgetPrefs.barSlots[key] < WidgetPrefs.zoneStride * 3 }
++        function shown(key) {
++            if (WidgetPrefs.presenting && ["title","media","tray","tags","wifi","bluetooth"].includes(key)) return false
++            return WidgetPrefs.barSlots[key] < WidgetPrefs.zoneStride * 3
++        }
+         Item { Layout.row: 0; Layout.column: WidgetPrefs.zoneStride - 1; Layout.fillWidth: true }
+         Item { Layout.row: 0; Layout.column: WidgetPrefs.zoneStride * 2 - 1; Layout.fillWidth: true }
+
+@@ -257,7 +260,7 @@ PanelWindow {
+             elide: Text.ElideRight
+             textFormat: Text.PlainText
+             text: {
+-                if (WidgetPrefs.minimalBar) return ""
++                if (WidgetPrefs.minimalBar || WidgetPrefs.presenting) return ""
+                 if (!bar.onFocusedScreen)
+                     return bar.mon ? bar.mon.name : ""
+                 const t = Hyprland.activeToplevel ? Hyprland.activeToplevel.title : ""
+@@ -423,7 +426,8 @@ PanelWindow {
+             spacing: 5
+
+             Repeater {
+-                model: SystemTray.items
++                // Popups have their own surfaces. Drop the delegates as well as hiding the row.
++                model: WidgetPrefs.presenting ? null : SystemTray.items
+
+                 delegate: Item {
+                     id: trayItem
+@@ -608,8 +612,8 @@ PanelWindow {
+
+             Text {
+                 anchors.verticalCenter: parent.verticalCenter
+-                text: WidgetPrefs.barSymbol("notifications", "\uf0f3")
+-                color: Notif.unread > 0 ? Theme.warn
++                text: WidgetPrefs.presenting ? "[◉]" : WidgetPrefs.barSymbol("notifications", "\uf0f3")
++                color: WidgetPrefs.presenting ? Theme.accent : Notif.unread > 0 ? Theme.warn
+                      : notifHover.hovered ? Theme.fg
+                      : Theme.dim
+                 font.family: WidgetPrefs.defaultFont
+@@ -621,7 +625,7 @@ PanelWindow {
+
+             Text {
+                 anchors.verticalCenter: parent.verticalCenter
+-                visible: Notif.unread > 0
++                visible: !WidgetPrefs.presenting && Notif.unread > 0
+                 text: Notif.unread
+                 color: Theme.warn
+                 font.family: Theme.mono
+--- a/base/Launcher.qml
++++ b/base/Launcher.qml
+@@ -44,12 +44,12 @@ PanelWindow {
+
+     readonly property string query: input.text
+     property int selected: 0
+-    readonly property bool clipMode: /^\s*(?:clip|клип)(?:\s|$)/i.test(query)
++    readonly property bool clipMode: !WidgetPrefs.presenting && /^\s*(?:clip|клип)(?:\s|$)/i.test(query)
+     property var clipHistory: []
+     Process {
+         id: clipWatcher
+         command: ["wl-paste", "--type", "text", "--watch", Quickshell.shellPath("kiroshi-clip-entry")]
+-        running: true
++        running: !WidgetPrefs.presenting
+         stdout: SplitParser {
+             onRead: line => {
+                 try {
+@@ -203,7 +203,7 @@ PanelWindow {
+     Rectangle {
+         anchors.fill: parent
+         opacity: card.progress
+-        color: Qt.rgba(0.02, 0.05, 0.10, 0.55)
++        color: Qt.rgba(0.02, 0.05, 0.10, WidgetPrefs.panelShade || 0.55)
+
+         MouseArea {
+             anchors.fill: parent
+--- a/base/Notif.qml
++++ b/base/Notif.qml
+@@ -54,6 +54,11 @@ QtObject {
+         return n
+     }
+
++    readonly property bool privateMode: WidgetPrefs.presenting
++    onPrivateModeChanged: if (privateMode) {
++        toastSound.running = false
++        for (const entry of toasts.slice()) expire(entry.n)
++    }
+     readonly property Process toastSound: Process {
+         command: ["pw-play", "--volume", String(Theme.toastSoundVolume),
+                   "/usr/share/sounds/freedesktop/stereo/message.oga"]
+@@ -110,7 +115,7 @@ QtObject {
+         h.unshift(entry)
+         history = h.slice(0, historyMax)
+
+-        if (dnd || mode === "history" || muteKeys(n.desktopEntry, n.appName).some(k => rules.modeFor(k) === "history")) {
++        if (privateMode || dnd || mode === "history" || muteKeys(n.desktopEntry, n.appName).some(k => rules.modeFor(k) === "history")) {
+             n.expire()
+             return
+         }
+--- a/base/Panels.qml
++++ b/base/Panels.qml
+@@ -47,6 +47,7 @@ PanelWindow {
+             }
+         }
+
++        PanelShade { progress: card.progress }
+         // клик мимо карточки закрывает
+         MouseArea {
+             anchors.fill: parent
+@@ -60,7 +61,7 @@ PanelWindow {
+             requestedScreen: root.panelScreen
+             requestedPanel: Ui.sysOpen ? sysComponent
+                           : Ui.wallpaperOpen ? wallpaperComponent
+-                          : Ui.notifyOpen ? notifyComponent
++                          : Ui.notifyOpen ? (WidgetPrefs.presenting ? privateComponent : notifyComponent)
+                           : Ui.wifiOpen ? wifiComponent
+                           : Ui.batteryOpen ? batteryComponent
+                           : Ui.btOpen ? btComponent
+@@ -107,6 +108,7 @@ PanelWindow {
+                 anchors.rightMargin: 14
+                 anchors.topMargin: 14
+                 height: item ? item.implicitHeight : 0
++                active: !WidgetPrefs.presenting || ![notifyComponent, wifiComponent, btComponent].includes(card.shownPanel)
+                 sourceComponent: card.shownPanel
+             }
+         }
+@@ -114,6 +116,15 @@ PanelWindow {
+
+     Component { id: sysComponent; SysContent {} }
+     Component { id: wallpaperComponent; WallpaperContent {} }
++    Component {
++        id: privateComponent
++        Text {
++            color: Theme.accent
++            font.family: Theme.mono
++            wrapMode: Text.Wrap
++            text: WidgetPrefs.label("Демонстрация экрана · уведомления скрыты", "Presenting · notifications hidden")
++        }
++    }
+     Component { id: notifyComponent; NotifyContent {} }
+     Component { id: wifiComponent; WifiContent {} }
+     Component { id: btComponent; BtContent {} }
+--- a/base/PowerContent.qml
++++ b/base/PowerContent.qml
+@@ -53,18 +53,14 @@ ColumnLayout {
+
+     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+-    Controls.Button {
+-        id: minimalAction
++    component QuickAction: Controls.Button {
++        id: quick
+         Layout.fillWidth: true
+         implicitHeight: 26
+         leftPadding: 10
+         rightPadding: 8
+-        text: WidgetPrefs.minimalBar
+-            ? WidgetPrefs.label("Выключить минимализм", "Disable minimal mode")
+-            : WidgetPrefs.label("Включить минимализм", "Enable minimal mode")
+-        onClicked: WidgetPrefs.save("minimalBar", !WidgetPrefs.minimalBar)
+         contentItem: Text {
+-            text: minimalAction.text
++            text: quick.text
+             verticalAlignment: Text.AlignVCenter
+             elide: Text.ElideRight
+             font.family: Theme.mono
+@@ -72,16 +68,34 @@ ColumnLayout {
+             color: Theme.fg
+         }
+         background: Rectangle {
+-            color: minimalAction.hovered || minimalAction.visualFocus ? Theme.line : "transparent"
++            color: quick.hovered || quick.visualFocus ? Theme.line : "transparent"
+             Rectangle {
+                 anchors.verticalCenter: parent.verticalCenter
+                 width: 2; height: 14
+                 color: Theme.accent
+-                visible: minimalAction.hovered || minimalAction.visualFocus
++                visible: quick.hovered || quick.visualFocus
+             }
+         }
+     }
+
++    QuickAction {
++        text: WidgetPrefs.minimalBar
++            ? WidgetPrefs.label("Выключить минимализм", "Disable minimal mode")
++            : WidgetPrefs.label("Включить минимализм", "Enable minimal mode")
++        onClicked: WidgetPrefs.save("minimalBar", !WidgetPrefs.minimalBar)
++    }
++    QuickAction {
++        text: WidgetPrefs.presenting
++            ? WidgetPrefs.label("Показать личные данные", "Show private details")
++            : WidgetPrefs.label("Режим демонстрации", "Presentation mode")
++        onClicked: WidgetPrefs.save("presenting", !WidgetPrefs.presenting)
++    }
++    QuickAction {
++        visible: IdlePause.active
++        text: WidgetPrefs.label("Снять паузу · ", "Resume idle · ") + IdlePause.label
++        onClicked: IdlePause.start("stop")
++    }
++
+     Loader {
+         active: WidgetPrefs.asciiPower
+         visible: active
+--- a/base/Telemetry.qml
++++ b/base/Telemetry.qml
+@@ -18,9 +18,16 @@ QtObject {
+     property real averageWatts: -1
+     property real lastPowerSample: 0
+     property int remainingMinutes: -1
++    property real batteryHealth: -1
++    property int cycles: -1
++    readonly property SessionHistory history: SessionHistory {
++        onCommand: line => root.worker.write("history " + line + "\n")
++    }
+
+     function updateBatteryEstimate(parts, now) {
+         batteryState = parts[12] || ""
++        batteryHealth = Number(parts[13] ?? -1)
++        cycles = Number(parts[14] ?? -1)
+         batteryWatts = Number(parts[10])
+         const energy = Number(parts[11])
+         if (batteryState !== "Discharging" || !(batteryWatts > 0)) {
+@@ -49,14 +56,16 @@ QtObject {
+     }
+
+     readonly property Timer cadence: Timer {
+-        interval: 1000 * Math.max(1, WidgetPrefs.interval(Ui.sysOpen ? Theme.telemetryPanelInterval : Theme.telemetryInterval, Ui.sysOpen))
++        interval: 1000 * Math.max(1, WidgetPrefs.interval(Ui.sysOpen ? Theme.telemetryPanelInterval
++            : WidgetPrefs.enabled("ioMap") ? Math.min(2,Theme.telemetryInterval) : Theme.telemetryInterval, Ui.sysOpen))
+         running: root.worker.running
+         repeat: true
+         onTriggered: root.sample()
+     }
+
+     function sample() {
+-        if (worker.running) worker.write(WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
++        if (worker.running) worker.write(WidgetPrefs.enabled("topology") ? "sample widgets route\n"
++            : WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
+     }
+
+     readonly property Connections panelState: Connections {
+@@ -71,8 +80,14 @@ QtObject {
+         command: [Quickshell.shellPath("kiroshi-telemetry"), "--on-request"]
+         stdinEnabled: true
+         running: true
++        onStarted: root.history.connected = true
++        onExited: root.history.connected = false
+         stdout: SplitParser {
+             onRead: line => {
++                if (line.startsWith("history ")) {
++                    root.history.receive(line.slice(8))
++                    return
++                }
+                 if (line.startsWith("widgets ")) {
+                     try { WidgetFeeds.receive(JSON.parse(line.slice(8))) }
+                     catch (e) { console.warn("Revelation: неверные данные виджетов", e) }
+@@ -94,6 +109,7 @@ QtObject {
+                 root.charging = parts[4] === "1"
+                 root.updateBatteryEstimate(parts, now)
+                 root.checkBatteryAlert(parts[9] === "1")
++                root.history.sample(now, root.bat, parts[9] === "1" ? root.batteryWatts : -1)
+                 root.uptime = Number(parts[5]) || 0
+             }
+         }
+--- a/base/Theme.qml
++++ b/base/Theme.qml
+@@ -9,14 +9,14 @@ QtObject {
+
+     // ---- палитра -------------------------------------------------
+     readonly property WalPalette wal: WalPalette {}
+-    readonly property color bg: wal.scheme?.special.background ?? "#081020"
+-    readonly property color fg: wal.scheme?.special.foreground ?? "#c9d1db"
+-    readonly property color accent: WidgetPrefs.accent || (wal.scheme?.colors.color4 ?? "#4fa3ae")
++    readonly property color bg: WidgetPrefs.tone(wal.scheme?.special.background ?? "#081020")
++    readonly property color fg: WidgetPrefs.tone(wal.scheme?.special.foreground ?? "#c9d1db")
++    readonly property color accent: WidgetPrefs.tone(WidgetPrefs.accent || (wal.scheme?.colors.color4 ?? "#4fa3ae"))
+     readonly property color surface: WidgetPrefs.asciiShell ? wal.blend(bg, accent, 0.055)
+-        : wal.scheme ? wal.blend(bg, fg, 0.07) : "#0e1a30"
++        : wal.scheme || WidgetPrefs.warmth ? wal.blend(bg, fg, 0.07) : "#0e1a30"
+     readonly property color surfaceA: Qt.rgba(surface.r, surface.g, surface.b, 0.90)
+-    readonly property color line: Wallpaper.savedPreset === "Afterlife" && wal.scheme ? wal.scheme.colors.color8
+-        : wal.scheme ? wal.blend(bg, accent, 0.32) : "#16233a"
++    readonly property color line: Wallpaper.savedPreset === "Afterlife" && wal.scheme ? WidgetPrefs.tone(wal.scheme.colors.color8)
++        : wal.scheme || WidgetPrefs.warmth ? wal.blend(bg, accent, 0.32) : "#16233a"
+     readonly property int edgeWidth: 1
+     readonly property color muted: wal.scheme ? wal.blend(bg, fg, 0.78) : "#8fa3b8"
+     readonly property color dim: wal.scheme ? wal.blend(bg, fg, 0.56) : "#3a4a63"
+--- a/base/Toasts.qml
++++ b/base/Toasts.qml
+@@ -12,7 +12,7 @@ Variants {
+     required property var modelData
+     readonly property bool expiryOwner: modelData === Quickshell.screens[0]
+
+-    visible: Notif.toasts.length > 0
++    visible: !WidgetPrefs.presenting && Notif.toasts.length > 0
+     screen: modelData
+     color: "transparent"
+     exclusiveZone: 0
+--- a/base/Ui.qml
++++ b/base/Ui.qml
+@@ -8,6 +8,9 @@ import Quickshell.Hyprland
+ QtObject {
+     id: ui
+
++    readonly property bool presenting: WidgetPrefs.presenting
++    onPresentingChanged: if (presenting) closeAll()
++
+     property var mediaScreen: null
+     property real mediaX: 0
+     property bool launcherOpen: false
+@@ -127,10 +130,11 @@ QtObject {
+         closeAll()
+         panelOrigin = origin || null
+         notifyOpen = true
+-        Notif.markAllRead()
++        if (!presenting) Notif.markAllRead()
+     }
+
+     function toggleWifi(origin) {
++        if (presenting) return
+         if (wifiOpen && (!origin || origin === panelOrigin)) {
+             wifiOpen = false
+             panelOrigin = null
+@@ -142,6 +146,7 @@ QtObject {
+     }
+
+     function toggleBt(origin) {
++        if (presenting) return
+         if (btOpen && (!origin || origin === panelOrigin)) {
+             btOpen = false
+             panelOrigin = null
+--- a/base/shell.qml
++++ b/base/shell.qml
+@@ -24,4 +24,5 @@ ShellRoot {
+     Toasts {}
+     AsciiOsd {}
+     AsciiBoot {}
++    ToolWindows {}
+ }

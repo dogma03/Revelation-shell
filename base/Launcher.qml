@@ -3,6 +3,8 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "SettingsIndex.js" as Settings
+import "TimerUtils.js" as Time
 
 // Полноэкранный оверлей-лаунчер. Открывается по IPC:
 //   qs -c kiroshi ipc call kiroshi toggleLauncher
@@ -44,12 +46,29 @@ PanelWindow {
 
     readonly property string query: input.text
     property int selected: 0
-    readonly property bool clipMode: /^\s*(?:clip|клип)(?:\s|$)/i.test(query)
+    readonly property bool clipMode: !WidgetPrefs.presenting && /^\s*(?:clip|клип)(?:\s|$)/i.test(query)
+    readonly property bool timerMode: /^\s*(?:таймер|timer)(?:\s|$)/i.test(query)
+    readonly property bool settingsMode: /^\s*(?:настройки|settings|set)(?:\s|$)/i.test(query)
+    readonly property var selection: matches[selected]
+    readonly property bool showingSettings: settingsMode || !!selection?.actionKey
+    readonly property string enterLabel: selection?.cancelTimer ? WidgetPrefs.label("отменить","cancel")
+        : selection?.timer ? WidgetPrefs.label("запустить","start")
+        : selection?.isCalculator ? WidgetPrefs.label("подставить","complete")
+        : showingSettings ? WidgetPrefs.label("открыть","open") : WidgetPrefs.label("запуск","launch")
+    Connections {
+        target: QuickTimers
+        function onShowRequested() {
+            Ui.closeAll()
+            root.open()
+            input.text = WidgetPrefs.label("таймер ","timer ")
+            input.cursorPosition = input.text.length
+        }
+    }
     property var clipHistory: []
     Process {
         id: clipWatcher
         command: ["wl-paste", "--type", "text", "--watch", Quickshell.shellPath("kiroshi-clip-entry")]
-        running: true
+        running: !WidgetPrefs.presenting
         stdout: SplitParser {
             onRead: line => {
                 try {
@@ -119,11 +138,16 @@ PanelWindow {
         const q = root.query.trim().toLowerCase()
         if (q === "")
             return root.apps
+        if (root.timerMode) return QuickTimers.suggestions(root.query)
+        const settings = Settings.search(q, WidgetPrefs.language === "en")
+        if (root.settingsMode) return settings
         const apps = rankedApps(root.apps, q)
         if (root.mathQuery && root.answerFor === root.query)
             return [{ name: root.answer, comment: WidgetPrefs.label("Калькулятор", "Calculator"), icon: "accessories-calculator",
                       isCalculator: true }].concat(apps)
-        return apps
+        const top = !settings.length || apps[0]?.name?.toLowerCase() === q ? apps.length
+            : settings[0].score >= 2 ? 0 : Math.min(3,apps.length)
+        return apps.slice(0,top).concat(settings,apps.slice(top))
     }
 
     function rankedApps(entries, query) {
@@ -175,11 +199,29 @@ PanelWindow {
                 runner.run(["bash", "-lc", command])
             return
         }
-        const entry = root.matches[root.selected]
+        const entry = root.selection
         if (!entry)
             return
         if (root.clipMode) {
             Quickshell.clipboardText = entry.clipValue
+            root.close()
+            return
+        }
+        if (entry.hint) return
+        if (entry.timer) {
+            QuickTimers.add(entry.timer)
+            root.close()
+            return
+        }
+        if (entry.cancelTimer) {
+            QuickTimers.remove(entry.cancelTimer)
+            if (!QuickTimers.entries.length) root.close()
+            return
+        }
+        if (entry.actionKey) {
+            const app = DesktopEntries.byId("kiroshi-control")
+            const command = app?.command?.length ? Array.from(app.command) : ["kiroshi-control"]
+            Quickshell.execDetached(command.concat(["--section",entry.actionKey]))
             root.close()
             return
         }
@@ -203,7 +245,7 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         opacity: card.progress
-        color: Qt.rgba(0.02, 0.05, 0.10, 0.55)
+        color: Qt.rgba(0.02, 0.05, 0.10, WidgetPrefs.panelShade || 0.55)
 
         MouseArea {
             anchors.fill: parent
@@ -260,8 +302,9 @@ PanelWindow {
                 spacing: 8
 
                 Text {
-                    text: (root.terminal ? "▰▰ KIROSHI / " : "")
-                        + (root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER"))
+                    text: (root.terminal ? "▰▰ REVELATION / " : "")
+                        + (root.timerMode ? WidgetPrefs.label("ТАЙМЕРЫ", "TIMERS") : root.showingSettings ? WidgetPrefs.label("НАСТРОЙКИ","SETTINGS")
+                           : root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER"))
                     Layout.fillWidth: root.terminal
                     elide: Text.ElideRight
                     color: root.ink
@@ -273,7 +316,8 @@ PanelWindow {
                 Item { Layout.fillWidth: true; visible: !root.terminal }
 
                 Text {
-                    text: root.matches.length + " / " + (root.clipMode ? root.clipHistory.length : root.apps.length)
+                    text: root.timerMode || root.showingSettings || root.matches.length > root.apps.length && !root.clipMode
+                        ? String(root.matches.length) : root.matches.length + " / " + (root.clipMode ? root.clipHistory.length : root.apps.length)
                     color: root.hint
                     font.family: root.typeface
                     font.pixelSize: Theme.fontSize - 1
@@ -346,7 +390,7 @@ PanelWindow {
                         anchors.leftMargin: root.terminal ? 12 : 0
                         elide: Text.ElideRight
                         visible: input.text === ""
-                        text: WidgetPrefs.label("приложение   ·   2+2   ·   клип   ·   > команда", "app   ·   2+2   ·   clip   ·   > command")
+                        text: WidgetPrefs.label("приложение  ·  рамки  ·  таймер 15м  ·  клип  ·  2+2  ·  >","app  ·  borders  ·  timer 15m  ·  clip  ·  2+2  ·  >")
                         color: root.hint
                         font.family: root.typeface
                         font.pixelSize: Theme.fontSize + 2
@@ -423,7 +467,10 @@ PanelWindow {
 
                         Text {
                             Layout.maximumWidth: 240
-                            text: row.modelData.comment || ""
+                            textFormat: Text.PlainText
+                            text: row.modelData.cancelTimer
+                                ? Time.duration(row.modelData.cancelTimer.due-QuickTimers.now)+"  ·  "+row.modelData.comment
+                                : row.modelData.comment || ""
                             color: root.hint
                             elide: Text.ElideRight
                             visible: text !== ""
@@ -477,12 +524,13 @@ PanelWindow {
                 Repeater {
                     model: root.clipMode ? [["↑ ↓", WidgetPrefs.label("выбор", "select")], ["⏎", WidgetPrefs.label("скопировать", "copy")], ["del", WidgetPrefs.label("удалить", "delete")], ["esc", WidgetPrefs.label("закрыть", "close")]] : [
                         ["↑ ↓", WidgetPrefs.label("выбор", "select")],
-                        ["⏎", root.matches[root.selected]?.isCalculator ? WidgetPrefs.label("подставить", "complete") : WidgetPrefs.label("запуск", "launch")],
+                        ["⏎", root.enterLabel],
                         ["esc", WidgetPrefs.label("закрыть", "close")]
                     ]
 
                     delegate: RowLayout {
                         required property var modelData
+                        visible: modelData[0] !== "⏎" || !!root.selection && !root.selection.hint
                         spacing: 5
                         Text {
                             text: root.terminal ? "[" + modelData[0] + "]" : modelData[0]

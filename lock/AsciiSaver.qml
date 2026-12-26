@@ -18,10 +18,10 @@ Rectangle {
         onLoadFailed: wal.custom = false
     }
     WalPalette { id: wal; custom: false }
-    color: wal.scheme?.special.background ?? "#0c0d10"
-    readonly property color foreground: wal.scheme?.special.foreground ?? "#e7e9ed"
-    readonly property color accent: WidgetPrefs.accent || wal.scheme?.colors.color4 || "#a4a8b2"
-    readonly property color secondary: wal.scheme?.colors.color6 ?? foreground
+    color: WidgetPrefs.tone(wal.scheme?.special.background ?? "#0c0d10")
+    readonly property color foreground: WidgetPrefs.tone(wal.scheme?.special.foreground ?? "#e7e9ed")
+    readonly property color accent: WidgetPrefs.tone(WidgetPrefs.accent || wal.scheme?.colors.color4 || "#a4a8b2")
+    readonly property color secondary: wal.scheme?.colors.color6 ? WidgetPrefs.tone(wal.scheme.colors.color6) : foreground
     readonly property var tones: [
         wal.blend(color, accent, 0.55).toString(), accent.toString(),
         wal.blend(accent, secondary, 0.5).toString(), secondary.toString(),
@@ -44,7 +44,7 @@ Rectangle {
         const fallback = [ramp[1], other, main, ramp[6], main, ramp[3], other, foreground]
         for (let i = 0; i < 8; ++i) {
             const hex = wal.scheme?.colors["color" + i]
-            const ink = i === 4 ? main : /^#[0-9a-f]{6}$/i.test(hex) ? Qt.color(hex) : fallback[i]
+            const ink = i === 4 ? main : /^#[0-9a-f]{6}$/i.test(hex) ? WidgetPrefs.tone(hex) : fallback[i]
             ramp.push(contrast(ink))
         }
         return ramp.map(c => c.toString())
@@ -72,7 +72,9 @@ Rectangle {
         if (classic) styleIndex = (styleIndex + 1) % 3
         frame = 0
     }
+    property bool introDone: false
     function browse(styleStep, sceneStep) {
+        introDone = true
         const count = Gallery.groups.length
         const style = (selection.group + styleStep + count) % count
         const size = Gallery.groups[style].scenes.length
@@ -82,7 +84,11 @@ Rectangle {
     }
     onSelectionChanged: scene.requestPaint()
     onFrameChanged: scene.requestPaint()
-    onVisibleChanged: if (visible) scene.requestPaint()
+    onVisibleChanged: {
+        if (visible) scene.requestPaint()
+        else introDone = true
+    }
+    onPausedChanged: if (paused) introDone = true
     onAnimatedChanged: scene.requestPaint()
 
     Timer {
@@ -90,7 +96,7 @@ Rectangle {
         interval: saver.preview || WidgetPrefs.powerMode === "performance" ? 33 : 50
         property double previous: 0
         onRunningChanged: previous = Date.now()
-        running: saver.visible && saver.animated && !saver.paused
+        running: saver.visible && saver.animated && !saver.paused && !intro.active
         repeat: true
         onTriggered: {
             const now = Date.now()
@@ -148,6 +154,21 @@ Rectangle {
                 animated: saver.animated
                 frame: saver.frame
             }
+        }
+    }
+    Loader {
+        id: intro
+        anchors.fill: parent
+        active: !saver.introDone && saver.visible && !saver.paused && saver.position === 0
+            && saver.frame <= 6 && WidgetPrefs.asciiTransition
+        sourceComponent: WallpaperTransition {
+            firstFrame: scene.buffer
+            layout: scene.layout
+            palette: scene.palette
+            backdrop: saver.color
+            mosaic: !!saver.group.mosaic
+            dpr: scene.dpr
+            onFinished: saver.introDone = true
         }
     }
 }

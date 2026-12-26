@@ -69,7 +69,7 @@ pub fn report() -> io::Result<()> {
         .find(|b| !b.lines().next().unwrap_or("").contains("(dead)"))
         .or_else(|| blocks.last());
     let Some(block) = selected else {
-        println!("{}", ui_text("Профиль kiroshi не запущен. Сохранённых запусков не найдено.", "Kiroshi is not running. No recorded sessions found."));
+        println!("{}", ui_text("Профиль Revelation не запущен. Сохранённых запусков не найдено.", "Revelation is not running. No recorded sessions found."));
         return Ok(());
     };
     let header = block.trim_start().lines().next().unwrap_or("");

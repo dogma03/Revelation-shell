@@ -11,7 +11,7 @@
      readonly property var items: [
 -        { label: "lock",       hint: "hyprlock",  danger: false,
 -          cmd: ["hyprlock"] },
-+        { label: "lock",       hint: "Kiroshi",  danger: false,
++        { label: "lock",       hint: "Revelation",  danger: false,
 +          cmd: [Quickshell.shellPath("kiroshi-lock/lock")] },
          { label: "screenshot", hint: "region",    danger: false,
            cmd: ["bash", "-c", "mkdir -p ~/Pictures/Screenshots && f=~/Pictures/Screenshots/$(date +%F_%H-%M-%S).png && grim -g \"$(slurp)\" \"$f\" && wl-copy < \"$f\""] },

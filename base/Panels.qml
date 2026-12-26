@@ -9,7 +9,7 @@ PanelWindow {
 
     readonly property bool anyOpen: Ui.sysOpen || Ui.calendarOpen || Ui.powerOpen
                                    || Ui.wallpaperOpen || Ui.notifyOpen
-                                   || Ui.wifiOpen || Ui.btOpen || Ui.batteryOpen
+                                   || Ui.wifiOpen || Ui.btOpen || Ui.batteryOpen || Ui.captureOpen
 
     ActiveOutput {
         id: panelOutput
@@ -47,6 +47,7 @@ PanelWindow {
             }
         }
 
+        PanelShade { progress: card.progress }
         // клик мимо карточки закрывает
         MouseArea {
             anchors.fill: parent
@@ -60,8 +61,9 @@ PanelWindow {
             requestedScreen: root.panelScreen
             requestedPanel: Ui.sysOpen ? sysComponent
                           : Ui.wallpaperOpen ? wallpaperComponent
-                          : Ui.notifyOpen ? notifyComponent
+                          : Ui.notifyOpen ? (WidgetPrefs.presenting ? privateComponent : notifyComponent)
                           : Ui.wifiOpen ? wifiComponent
+                          : Ui.captureOpen ? captureComponent
                           : Ui.batteryOpen ? batteryComponent
                           : Ui.btOpen ? btComponent
                           : Ui.calendarOpen ? calendarComponent
@@ -107,6 +109,7 @@ PanelWindow {
                 anchors.rightMargin: 14
                 anchors.topMargin: 14
                 height: item ? item.implicitHeight : 0
+                active: !WidgetPrefs.presenting || ![notifyComponent, wifiComponent, btComponent].includes(card.shownPanel)
                 sourceComponent: card.shownPanel
             }
         }
@@ -114,10 +117,20 @@ PanelWindow {
 
     Component { id: sysComponent; SysContent {} }
     Component { id: wallpaperComponent; WallpaperContent {} }
+    Component {
+        id: privateComponent
+        Text {
+            color: Theme.accent
+            font.family: Theme.mono
+            wrapMode: Text.Wrap
+            text: WidgetPrefs.label("Демонстрация экрана · уведомления скрыты", "Presenting · notifications hidden")
+        }
+    }
     Component { id: notifyComponent; NotifyContent {} }
     Component { id: wifiComponent; WifiContent {} }
     Component { id: btComponent; BtContent {} }
     Component { id: calendarComponent; CalendarContent {} }
+    Component { id: captureComponent; CaptureContent {} }
     Component { id: batteryComponent; BatteryContent {} }
     Component { id: powerComponent; PowerContent {} }
 }

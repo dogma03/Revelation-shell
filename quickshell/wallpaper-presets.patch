@@ -71,7 +71,7 @@
 --- a/scripts/wallpaper-set.sh
 +++ b/scripts/wallpaper-set.sh
 @@ -18,4 +18,13 @@
- command -v wal >/dev/null || { echo "Kiroshi: требуется pywal (wal)" >&2; exit 1; }
+ command -v wal >/dev/null || { echo "Revelation: требуется pywal (wal)" >&2; exit 1; }
  
 +preset="${2:-}"
 +if [[ -z $preset && -s "$STATE_DIR/wallpaper-preset" ]]; then

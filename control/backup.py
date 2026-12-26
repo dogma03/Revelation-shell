@@ -1,4 +1,4 @@
-"""Read and restore the user-facing Kiroshi settings, one section at a time."""
+"""Read and restore the user-facing Revelation settings, one section at a time."""
 import json
 import os
 import re
@@ -10,17 +10,21 @@ from urllib.parse import urlsplit, unquote
 CONFIG = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "kiroshi-control.json"
 RULES = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "kiroshi/notification-rules.json"
 ASCII_SWITCHES = ("asciiEnabled asciiShell asciiVolume asciiBrightness asciiPanels asciiNotifications "
-                  "asciiLauncher asciiPower asciiArtwork asciiWebCovers asciiBoot asciiLowBattery asciiCustom").split()
+                  "asciiLauncher asciiPower asciiArtwork asciiWebCovers asciiRepel asciiTransition asciiBoot asciiLowBattery asciiCustom").split()
 WALLPAPER_STYLES = ("classic", "block", "braille", "matrix", "eye", "glitch", "hex",
                     "lines", "petscii", "flow", "stars", "teletext")
+SWITCHES = ("healthHistory rememberLayout privacyIndicator panelAnimations adaptivePalette customBorders systemScan edgeWave batteryHistory "
+            "preventIdle minimalBar autoHideBar rotateWallpaper asciiWallpaper").split()
 GROUPS = {
     "widgets": ("cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week "
                 "storage swatches nowPlaying uptime inbox yearDots widgetOrder artSpectrum artWeather "
-                "artPlanet artAquarium artTree artCover").split(),
-    "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity"],
+                "artPlanet artAquarium artTree artCover activity processes ioMap latency topology").split(),
+    "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity", "systemScan", "edgeWave"],
     "appearance": ["panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
-                   "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize"],
-    "power": ["powerMode", "preventIdle"],
+                   "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize", "panelShade", "adaptivePalette",
+                   "customBorders", "borderWidth", "borderOpacity", "borderActive", "borderInactive",
+                   "borderCorners", "pingHost", "processSort", "rememberLayout", "privacyIndicator"],
+    "power": ["powerMode", "preventIdle", "batteryHistory", "healthHistory"],
 }
 SECTIONS = {*GROUPS, "notifications"}
 
@@ -76,8 +80,18 @@ def validate(sections):
                 ok = type(value) is int and 0 <= value <= 4
             elif key == "conditionalModules":
                 ok = isinstance(value, list) and all(item in ("battery", "mic", "updates") for item in value)
-            elif key == "panelAnimations":
-                ok = type(value) is bool
+            elif key == "panelShade":
+                ok = type(value) in (int, float) and value in (0, 0.12, 0.22, 0.35)
+            elif key == "borderWidth":
+                ok = type(value) is int and 0 <= value <= 12
+            elif key == "borderOpacity":
+                ok = type(value) in (int, float) and value in (0.25, 0.5, 0.75, 1)
+            elif key == "borderCorners":
+                ok = value in ("", "square", "cross")
+            elif key == "processSort":
+                ok = value in ("cpu", "mem")
+            elif key == "pingHost":
+                ok = value in ("1.1.1.1", "8.8.8.8", "9.9.9.9")
             elif key == "panelStyle":
                 ok = value in ("ascii", "slide", "side", "fade", "zoom", "unfold")
             elif key == "panelSpeed":
@@ -95,7 +109,7 @@ def validate(sections):
                 if ok:
                     items = [item for group in value for item in group]
                     ok = len(items) == len(set(items))
-            elif key in ASCII_SWITCHES or key in ("preventIdle", "minimalBar", "autoHideBar", "rotateWallpaper", "asciiWallpaper"):
+            elif key in ASCII_SWITCHES or key in SWITCHES:
                 ok = type(value) is bool
             elif key == "asciiWallpaperStyle":
                 ok = value in WALLPAPER_STYLES
@@ -115,7 +129,7 @@ def validate(sections):
                 ok = value in ("ru", "en")
             elif key == "opacity":
                 ok = type(value) in (int, float) and value in (0.6, 0.8, 1)
-            elif key in ("accent", "asciiColor"):
+            elif key in ("accent", "asciiColor", "borderActive", "borderInactive"):
                 ok = isinstance(value, str) and (value == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", value))
             else:
                 ok = value in ("ultra", "eco", "balanced", "performance")
@@ -139,7 +153,7 @@ def main(action, url, *selected):
         return
     data = read(path)
     if data.get("format") != "kiroshi-settings" or data.get("version") != 1:
-        raise ValueError(label("Неизвестный формат копии Kiroshi", "Unknown Kiroshi backup format"))
+        raise ValueError(label("Неизвестный формат копии Revelation", "Unknown Revelation backup format"))
     sections = data.get("sections")
     validate(sections)
     if action == "inspect":

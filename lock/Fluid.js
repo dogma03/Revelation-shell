@@ -19,8 +19,8 @@ function field(g, ramp, sample) {
 
 function smoke(g,t) {
     // A smooth flow splits at the wordmark, then rolls back into its wake.
-    const width = min(3, max(1, floor((g.w-6)/41)))*20.5
-    const height = g.w >= 129 ? 8 : 5
+    const width = Type.halfWidth(g)
+    const height = Type.letterRows(g) === 2 ? 8 : 5
     for (let j = 0; j < 39; ++j) {
         const side = j%2 ? 1 : -1
         const initial = 0.15 + 0.16*(j%19)

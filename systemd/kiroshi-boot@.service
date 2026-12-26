@@ -1,5 +1,5 @@
 [Unit]
-Description=Kiroshi ASCII splash for UID %i
+Description=Revelation ASCII splash for UID %i
 Before=display-manager.service
 After=local-fs.target systemd-vconsole-setup.service
 ConditionPathExists=/dev/tty1

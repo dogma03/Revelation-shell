@@ -5,7 +5,7 @@ import Quickshell
 ShellRoot {
     FloatingWindow {
         id: previewWindow
-        title: WidgetPrefs.label("Kiroshi · предпросмотр блокировки", "Kiroshi · lock screen preview")
+        title: WidgetPrefs.label("Revelation · предпросмотр блокировки", "Revelation · lock screen preview")
         implicitWidth: 900
         implicitHeight: 540
         visible: true
@@ -88,6 +88,7 @@ ShellRoot {
                     if (!event.isAutoRepeat) {
                         saver.frame = 0
                         saver.paused = false
+                        if (saver.position === 0) saver.introDone = false
                     }
                     break
                 case Qt.Key_F11: if (!event.isAutoRepeat) previewWindow.fullscreen = !previewWindow.fullscreen; break

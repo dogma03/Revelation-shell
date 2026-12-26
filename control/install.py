@@ -1,4 +1,4 @@
-"""Compatibility entry point for source checkouts. Kiroshi Control installs via Rust."""
+"""Compatibility entry point for source checkouts. Life Vision Revelation Control installs via Rust."""
 import os
 from pathlib import Path
 

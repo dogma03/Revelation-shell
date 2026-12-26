@@ -5,32 +5,41 @@ const {sin, cos, floor, ceil, abs, round, min, max, exp} = Math
 const {wrap, noise, clamp} = Cells
 
 // One mask supports both individual glyph choreography and whole scanline effects.
-const letters = [
-    [17, 18, 20, 24, 20, 18, 17],
-    [31, 4, 4, 4, 4, 4, 31],
-    [30, 17, 17, 30, 20, 18, 17],
-    [14, 17, 17, 17, 17, 17, 14],
-    [15, 16, 16, 14, 1, 1, 30],
-    [17, 17, 17, 31, 17, 17, 17],
-    [31, 4, 4, 4, 4, 4, 31]
-]
+const word = "REVELATION"
+const glyphs = {
+    R: [30, 17, 17, 30, 20, 18, 17],
+    E: [31, 16, 16, 30, 16, 16, 31],
+    V: [17, 17, 17, 17, 17, 10, 4],
+    L: [16, 16, 16, 16, 16, 16, 31],
+    A: [14, 17, 17, 31, 17, 17, 17],
+    T: [31, 4, 4, 4, 4, 4, 4],
+    I: [31, 4, 4, 4, 4, 4, 31],
+    O: [14, 17, 17, 17, 17, 17, 14],
+    N: [17, 25, 25, 21, 19, 19, 17]
+}
+const letters = word.split("").map(c => glyphs[c])
+const wordWidth = letters.length*6 - 1
+const wordCenter = (wordWidth-1)/2
 const pixels = []
 for (let letter = 0; letter < letters.length; ++letter) {
     for (let y = 0; y < 7; ++y) {
         for (let x = 0; x < 5; ++x) {
             if (letters[letter][y] & (16 >> x))
-                pixels.push({x: letter*6 + x - 20, y: y-3, letter, seed: noise(letter*35+y*5+x)})
+                pixels.push({x: letter*6 + x - wordCenter, y: y-3, letter, seed: noise(letter*35+y*5+x)})
         }
     }
 }
 
 function letterScale(g) {
-    return min(3, max(1, floor((g.w-6)/41)))
+    return min(3, max(1, floor((g.w-6)/wordWidth)))
 }
+
+function halfWidth(g) { return wordWidth*letterScale(g)/2 }
+function letterRows(g) { return letterScale(g) > 1 ? 2 : 1 }
 
 function each(g, plot, compact = false) {
     const scale = letterScale(g)
-    const rows = scale === 3 && !compact ? 2 : 1
+    const rows = compact ? 1 : letterRows(g)
     for (const p of pixels) {
         const x = round(g.cx + p.x*scale - (scale-1)/2)
         const y = round(g.cy + p.y*rows - (rows-1)/2)
@@ -61,7 +70,7 @@ function slant(g, t) {
 }
 
 function marquee(g,t) {
-    const half = min(floor(g.cx)-1,ceil(20.5*letterScale(g))+5)
+    const half = min(floor(g.cx)-1,ceil(halfWidth(g))+5)
     for (const side of [-1,1]) {
         for (let i = -half; i <= half; i += 2)
             g.put(g.cx+i,g.cy+side*9,"●",wrap(i*side - floor(t*8),12) < 3 ? 7 : 2)
@@ -96,19 +105,19 @@ function tide(g,t) {
 
 function typewriter(g,t) {
     const progress = wrap(1+t*1.55,12)
-    const carriage = min(7, progress < 9 ? progress : (12-progress)*7/3)
+    const carriage = word.length*min(1, progress < 9 ? progress/7 : (12-progress)/3)
     const typed = floor(carriage)
     const scale = letterScale(g)
     each(g,(x,y,p) => {
-        if (p.letter < typed) g.put(x,y,"KIROSHI"[p.letter], p.letter === typed-1 ? 7 : 4)
+        if (p.letter < typed) g.put(x,y,word[p.letter], p.letter === typed-1 ? 7 : 4)
     })
-    const h = scale === 3 ? 7 : 4
+    const h = letterRows(g) === 2 ? 7 : 4
     if (typed === 0 || floor(5*t)%2)
-        g.rect(min(g.w-1, g.cx + (typed*6-20)*scale-1),g.cy-h,1,2*h+1,"█",7)
-    for (let i = 0; i < 43; ++i)
-        g.put(g.cx+(i-21)*scale,g.cy+h+2,i%6 ? "·" : "┬",i < 6*carriage ? 4 : 1)
-    g.put(g.cx + (6*carriage-21)*scale,g.cy+h+2,"▲",7)
-    g.text(g.cx-3,g.cy+h+4,"KIROSHI".slice(0,typed),5)
+        g.rect(min(g.w-1, g.cx + (typed*6-wordCenter)*scale-1),g.cy-h,1,2*h+1,"█",7)
+    for (let i = 0; i <= wordWidth+1; ++i)
+        g.put(g.cx+(i-wordCenter-1)*scale,g.cy+h+2,i%6 ? "·" : "┬",i < 6*carriage ? 4 : 1)
+    g.put(g.cx + (6*carriage-wordCenter-1)*scale,g.cy+h+2,"▲",7)
+    g.text(g.cx-(word.length-1)/2,g.cy+h+4,word.slice(0,typed),5)
 }
 
 function cascade(g,t) {

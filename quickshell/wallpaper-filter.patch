@@ -58,7 +58,7 @@
  else
  
 @@ -57,11 +71,13 @@
-     ((${#monitors[@]})) || { echo "Kiroshi: Hyprland не сообщил мониторы" >&2; exit 1; }
+     ((${#monitors[@]})) || { echo "Revelation: Hyprland не сообщил мониторы" >&2; exit 1; }
      for monitor in "${monitors[@]}"; do
 -        hyprctl hyprpaper wallpaper "$monitor,$wall" >/dev/null
 +        hyprctl hyprpaper wallpaper "$monitor,$display" >/dev/null

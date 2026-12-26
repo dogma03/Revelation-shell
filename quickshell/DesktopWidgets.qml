@@ -15,20 +15,38 @@ PanelWindow {
     readonly property bool usesTop: corners[0].length > 0 || corners[1].length > 0
     readonly property bool usesBottom: corners[2].length > 0 || corners[3].length > 0
 
-    visible: usesLeft || usesRight
-    anchors { left: desktop.usesLeft; right: desktop.usesRight; top: desktop.usesTop; bottom: desktop.usesBottom }
+    readonly property bool interactive: WidgetPrefs.asciiRepel && !Sys.telemetry.history.locked
+    readonly property int topInset: Theme.barPosition === "top" ? Theme.barHeight + 14 : 16
+    readonly property int bottomInset: (Theme.barPosition === "bottom" ? Theme.barHeight + 14 : 16) + (WidgetPrefs.edgeWave ? 52 : 0)
+    visible: interactive || usesLeft || usesRight
+    anchors {
+        left: desktop.interactive || desktop.usesLeft
+        right: desktop.interactive || desktop.usesRight
+        top: desktop.interactive || desktop.usesTop
+        bottom: desktop.interactive || desktop.usesBottom
+    }
     margins {
-        left: 16; right: 16
-        top: Theme.barPosition === "top" ? Theme.barHeight + 14 : 16
-        bottom: Theme.barPosition === "bottom" ? Theme.barHeight + 14 : 16
+        left: desktop.interactive ? 0 : 16
+        right: desktop.interactive ? 0 : 16
+        top: desktop.interactive ? 0 : desktop.topInset
+        bottom: desktop.interactive ? 0 : desktop.bottomInset
     }
     implicitWidth: Math.max(1, topLeft.implicitWidth, topRight.implicitWidth,
                             bottomLeft.implicitWidth, bottomRight.implicitWidth)
     implicitHeight: Math.max(1, topLeft.implicitHeight, topRight.implicitHeight,
                              bottomLeft.implicitHeight, bottomRight.implicitHeight)
     exclusiveZone: 0
+    exclusionMode: interactive ? ExclusionMode.Ignore : ExclusionMode.Normal
+    focusable: false
     color: "transparent"
-    mask: Region {}
+    mask: interactive ? null : emptyInput
+    Region { id: emptyInput }
+    Loader {
+        id: field
+        anchors.fill: parent
+        active: desktop.interactive
+        sourceComponent: WallpaperField {}
+    }
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "kiroshi-desktop-widgets"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -41,7 +59,7 @@ PanelWindow {
         // Top and bottom grids share a side. Wrap into another column before
         // a newly placed card can cover the opposite corner.
         readonly property int rowsAvailable: {
-            const rows = Math.max(1, Math.floor((outputScreen.height-80)/155))
+            const rows = Math.max(1, Math.floor((outputScreen.height-80-(WidgetPrefs.edgeWave ? 52 : 0))/155))
             const top = desktop.corners[corner%2].length
             const bottom = desktop.corners[corner%2+2].length
             if (!top || !bottom || top+bottom <= rows) return rows
@@ -61,8 +79,15 @@ PanelWindow {
         }
     }
 
-    CornerGrid { id: topLeft; anchors.top: parent.top; anchors.left: parent.left; corner: 0 }
-    CornerGrid { id: topRight; anchors.top: parent.top; anchors.right: parent.right; corner: 1 }
-    CornerGrid { id: bottomLeft; anchors.bottom: parent.bottom; anchors.left: parent.left; corner: 2 }
-    CornerGrid { id: bottomRight; anchors.bottom: parent.bottom; anchors.right: parent.right; corner: 3 }
+    Item {
+        anchors.fill: parent
+        anchors.leftMargin: desktop.interactive ? 16 : 0
+        anchors.rightMargin: desktop.interactive ? 16 : 0
+        anchors.topMargin: desktop.interactive ? desktop.topInset : 0
+        anchors.bottomMargin: desktop.interactive ? desktop.bottomInset : 0
+        CornerGrid { id: topLeft; anchors.top: parent.top; anchors.left: parent.left; corner: 0 }
+        CornerGrid { id: topRight; anchors.top: parent.top; anchors.right: parent.right; corner: 1 }
+        CornerGrid { id: bottomLeft; anchors.bottom: parent.bottom; anchors.left: parent.left; corner: 2 }
+        CornerGrid { id: bottomRight; anchors.bottom: parent.bottom; anchors.right: parent.right; corner: 3 }
+    }
 }

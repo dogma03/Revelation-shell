@@ -280,5 +280,5 @@
      // ---- поведение ------------------------------------------------
 -    readonly property string barPosition: "top"     // "top" или "bottom"
 +    readonly property string barPosition: WidgetPrefs.values.barEdge === "bottom" ? "bottom" : "top"     // "top" или "bottom"
-     readonly property string brand: "KIROSHI"       // "" — скрыть логотип
+     readonly property string brand: "REVELATION"       // "" — скрыть логотип
      readonly property bool kanjiWeekday: true       // 金 вместо Fri

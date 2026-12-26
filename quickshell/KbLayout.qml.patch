@@ -18,7 +18,7 @@
 +                    const label = layout === "English (US)" ? "US" : layout === "Russian" ? "RU" : layout
 +                    root.layouts = label ? [label] : []
 +                } catch (error) {
-+                    console.warn("Kiroshi: неверное событие раскладки Mango", error)
++                    console.warn("Revelation: неверное событие раскладки Mango", error)
 +                }
 +            }
 +        }

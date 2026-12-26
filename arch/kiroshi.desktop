@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=Kiroshi
-Comment=Kiroshi Shell on MangoWM
+Name=Revelation
+Comment=Revelation Shell on MangoWM
 Exec=/usr/local/bin/kiroshi-session
 TryExec=/usr/local/bin/kiroshi-session
 Type=Application

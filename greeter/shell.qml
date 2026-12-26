@@ -21,7 +21,7 @@ ShellRoot {
         property bool echoReply: false
         property string message: ""
         property bool isError: false
-        title: preview ? "Kiroshi · предпросмотр входа" : "Kiroshi"
+        title: preview ? "Revelation · предпросмотр входа" : "Revelation"
         implicitWidth: 820
         implicitHeight: 540
         visible: true
@@ -166,7 +166,7 @@ ShellRoot {
                 RowLayout {
                     Layout.fillWidth: true
                     Glyph {
-                        text: loginWindow.preview ? "KIROSHI  /  ПРЕДПРОСМОТР" : Qt.formatDate(clock.date, "dd.MM.yyyy")
+                        text: loginWindow.preview ? "REVELATION  /  ПРЕДПРОСМОТР" : Qt.formatDate(clock.date, "dd.MM.yyyy")
                         font.pixelSize: 14
                     }
                     Item { Layout.fillWidth: true }
@@ -178,16 +178,17 @@ ShellRoot {
                     font.pixelSize: 15
                     lineHeightMode: Text.FixedHeight
                     lineHeight: 9
+                    Accessible.name: "REVELATION"
                     text: [
-                        " ▄▄  ▄██  ▄██████▄  ▄██████▄  ▄██████▄   ▄██████  ▄▄    ▄▄  ▄██████▄",
-                        " ██ ▄██      ██     ██    ██  ██    ██  ██        ██    ██     ██   ",
-                        " ████▀       ██     ██   ▄██  ██    ██  ▀██▄▄     ██    ██     ██   ",
-                        " ███▄        ██     ██████▀   ██    ██    ▀▀██▄   ████████     ██   ",
-                        " ██▀██       ██     ██  ██▄   ██    ██        ██  ██    ██     ██   ",
-                        " ██  ██      ██     ██   ██   ██    ██        ██  ██    ██     ██   ",
-                        " ▓█  ▀██  ▀██████▀  ██   ▀██  ▀██████▀  ██████▀   ██    ██  ▀██████▀",
-                        " ▒▓   ▀▓     ▒░     ▓▒    ▀▓    ▀▀▀▀    ▀▀▀       ▓▒    ▓▒     ▒░   ",
-                        " ░▒    ░            ▒░     ░                      ▒░    ░░          "
+                        "▄████▄ ▄█████ ▄▄   ▄▄ ▄█████ ▄▄     ▄██▄  ██████ ████ ▄████▄ ▄▄   ▄▄",
+                        "██  ██ ██     ██   ██ ██     ██    ▄█▀▀█▄ ▀▀██▀▀  ██  ██  ██ ██▄  ██",
+                        "██ ▄██ ██     ██   ██ ██     ██    ██  ██   ██    ██  ██  ██ ███▄ ██",
+                        "████▀  █████  ██   ██ █████  ██    ██████   ██    ██  ██  ██ ██▀█▄██",
+                        "██ ██▄ ██     ▀█▄ ▄█▀ ██     ██    ██  ██   ██    ██  ██  ██ ██ ▀███",
+                        "██  ██ ██      ▀█▄█▀  ██     ██    ██  ██   ██    ██  ██  ██ ██  ▀██",
+                        "▓█  ██ ▀█████   ▀█▀   ▀█████ ▀████ ██  ██   ██   ████ ▀████▀ ██   ██",
+                        "▒▓  ▀▓  ▀▀▀      ▒     ▀▀▀    ▀▀   ▓▒  ▓▒   ▓▒    ▒░   ▀▀▀▀  ▓▒   ▓▒",
+                        "░▒   ░   ░       ░      ░      ░   ▒░  ░░   ░░    ░      ░   ▒░   ░░"
                     ].join("\n")
                 }
                 Glyph {

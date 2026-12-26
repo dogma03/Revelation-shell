@@ -14,7 +14,8 @@ Item {
     readonly property var observation: weather ? WidgetFeeds.weather : null
     readonly property string message: {
         if (weather) {
-            if (!WidgetPrefs.weatherCity) return WidgetPrefs.label("Укажи город в Kiroshi Control → Рабочий стол", "Set a city in Kiroshi Control → Desktop")
+            if (!WidgetPrefs.weatherCity) return WidgetPrefs.label("Укажи город в", "Set a city in")
+                + "\nLife Vision Revelation Control\n→ " + WidgetPrefs.label("Рабочий стол", "Desktop")
             if (!observation) return WidgetPrefs.label("Получаю погоду…", "Getting weather…")
             if (observation.error === "city") return WidgetPrefs.label("Город не найден", "City not found")
             if (observation.error) return WidgetPrefs.label("Нет данных о погоде", "Weather unavailable")

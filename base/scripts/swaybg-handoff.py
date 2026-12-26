@@ -1,4 +1,4 @@
-"""Replace Kiroshi's swaybg after Mango has mapped its replacement."""
+"""Replace Revelation's swaybg after Mango has mapped its replacement."""
 import collections
 import json
 import os
@@ -30,7 +30,7 @@ def layers():
 
 
 def previous_players(previous_image):
-    # Match the executable, owner, display and exact command used by pywal/Kiroshi.
+    # Match the executable, owner, display and exact command used by pywal/Revelation.
     players = []
     for proc in Path("/proc").glob("[0-9]*"):
         fd = None

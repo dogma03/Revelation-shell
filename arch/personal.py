@@ -1,4 +1,4 @@
-"""Pack or restore only wallpaper images and portable Kiroshi preferences."""
+"""Pack or restore only wallpaper images and portable Revelation preferences."""
 import os
 from pathlib import Path
 import shutil

@@ -16,9 +16,9 @@
 +                    Process {
 +                        id: closeTrayProcess
 +                        command: [Quickshell.shellPath("kiroshi-tray-close"), trayItem.modelData.id]
-+                        stderr: SplitParser { onRead: line => console.warn("Kiroshi tray:", line) }
++                        stderr: SplitParser { onRead: line => console.warn("Revelation tray:", line) }
 +                        onExited: code => {
-+                            if (code !== 0) console.warn("Kiroshi tray: не удалось закрыть процесс")
++                            if (code !== 0) console.warn("Revelation tray: не удалось закрыть процесс")
 +                        }
 +                    }
 +

@@ -15,10 +15,10 @@ QtObject {
         onLoaded: colors.wal.custom = text().trim().startsWith("custom:")
         onLoadFailed: colors.wal.custom = false
     }
-    readonly property color background: wal.scheme?.special.background ?? "#081020"
-    readonly property color foreground: wal.scheme?.special.foreground ?? "#c9d1db"
+    readonly property color background: WidgetPrefs.tone(wal.scheme?.special.background ?? "#081020")
+    readonly property color foreground: WidgetPrefs.tone(wal.scheme?.special.foreground ?? "#c9d1db")
     readonly property color paletteAccent: wal.scheme?.colors.color4 ?? "#4fa3ae"
-    readonly property color rawAccent: WidgetPrefs.accent || paletteAccent
+    readonly property color rawAccent: WidgetPrefs.tone(WidgetPrefs.accent || paletteAccent)
     readonly property color ink: readable(foreground, background, 7)
     readonly property color accent: readable(rawAccent, background, 4.5)
     readonly property color surface: wal.blend(background, ink, 0.06)

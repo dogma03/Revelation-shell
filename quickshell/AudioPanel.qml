@@ -6,8 +6,9 @@ import Quickshell.Wayland
 
 PanelWindow {
     id: panel
-    property bool mixerOpen: true
-    onVisibleChanged: if (!visible) mixerOpen = true
+    property bool mixerPage: true
+    readonly property bool mixerOpen: mixerPage && !WidgetPrefs.presenting
+    onVisibleChanged: if (!visible) mixerPage = true
     onMixerOpenChanged: if (visible && Ui.audioOpen && card.effect === "ascii") card.replay()
     screen: card.shownScreen
     visible: card.present
@@ -25,6 +26,7 @@ PanelWindow {
         anchors.fill: parent
         focus: true
         Keys.onEscapePressed: Ui.closeAll()
+        PanelShade { progress: card.progress }
         MouseArea { anchors.fill: parent; onClicked: Ui.closeAll() }
         PanelEntrance {
             id: card
@@ -59,10 +61,11 @@ PanelWindow {
                     }
                     C.Button {
                         id: switchPage
+                        visible: !WidgetPrefs.presenting
                         text: panel.mixerOpen ? WidgetPrefs.label("Выходы ›", "Outputs ›") : WidgetPrefs.label("‹ Микшер", "‹ Mixer")
                         leftPadding: 9
                         rightPadding: 9
-                        onClicked: panel.mixerOpen = !panel.mixerOpen
+                        onClicked: panel.mixerPage = !panel.mixerPage
                         contentItem: Text { text: switchPage.text; font.family: Theme.mono; color: Theme.fg; font.pixelSize: Theme.fontSize }
                         background: Rectangle {
                             color: switchPage.hovered ? Theme.line : Theme.bg

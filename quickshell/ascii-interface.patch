@@ -133,7 +133,7 @@
 -                    text: root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER")
 -                    color: Theme.accent
 -                    font.family: Theme.mono
-+                    text: (root.terminal ? "▰▰ KIROSHI / " : "")
++                    text: (root.terminal ? "▰▰ REVELATION / " : "")
 +                        + (root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER"))
 +                    Layout.fillWidth: root.terminal
 +                    elide: Text.ElideRight
@@ -377,7 +377,7 @@
 +    }
  
      readonly property var items: [
-         { label: "lock",       hint: "Kiroshi",  danger: false,
+         { label: "lock",       hint: "Revelation",  danger: false,
 @@ -77,8 +82,17 @@
          }
      }

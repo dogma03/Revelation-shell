@@ -16,7 +16,7 @@ ColumnLayout {
     }
 
     readonly property var items: [
-        { label: "lock",       hint: "Kiroshi",  danger: false,
+        { label: "lock",       hint: "Revelation",  danger: false,
           cmd: [Quickshell.shellPath("kiroshi-lock/lock")] },
         { label: "screenshot", hint: WidgetPrefs.label("область", "region"),    danger: false,
           cmd: ["bash", "-c", "mkdir -p ~/Pictures/Screenshots && f=~/Pictures/Screenshots/$(date +%F_%H-%M-%S).png && grim -g \"$(slurp)\" \"$f\" && wl-copy < \"$f\""] },
@@ -53,18 +53,14 @@ ColumnLayout {
 
     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
-    Controls.Button {
-        id: minimalAction
+    component QuickAction: Controls.Button {
+        id: quick
         Layout.fillWidth: true
         implicitHeight: 26
         leftPadding: 10
         rightPadding: 8
-        text: WidgetPrefs.minimalBar
-            ? WidgetPrefs.label("Выключить минимализм", "Disable minimal mode")
-            : WidgetPrefs.label("Включить минимализм", "Enable minimal mode")
-        onClicked: WidgetPrefs.save("minimalBar", !WidgetPrefs.minimalBar)
         contentItem: Text {
-            text: minimalAction.text
+            text: quick.text
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             font.family: Theme.mono
@@ -72,14 +68,32 @@ ColumnLayout {
             color: Theme.fg
         }
         background: Rectangle {
-            color: minimalAction.hovered || minimalAction.visualFocus ? Theme.line : "transparent"
+            color: quick.hovered || quick.visualFocus ? Theme.line : "transparent"
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: 2; height: 14
                 color: Theme.accent
-                visible: minimalAction.hovered || minimalAction.visualFocus
+                visible: quick.hovered || quick.visualFocus
             }
         }
+    }
+
+    QuickAction {
+        text: WidgetPrefs.minimalBar
+            ? WidgetPrefs.label("Выключить минимализм", "Disable minimal mode")
+            : WidgetPrefs.label("Включить минимализм", "Enable minimal mode")
+        onClicked: WidgetPrefs.save("minimalBar", !WidgetPrefs.minimalBar)
+    }
+    QuickAction {
+        text: WidgetPrefs.presenting
+            ? WidgetPrefs.label("Показать личные данные", "Show private details")
+            : WidgetPrefs.label("Режим демонстрации", "Presentation mode")
+        onClicked: WidgetPrefs.save("presenting", !WidgetPrefs.presenting)
+    }
+    QuickAction {
+        visible: IdlePause.active
+        text: WidgetPrefs.label("Снять паузу · ", "Resume idle · ") + IdlePause.label
+        onClicked: IdlePause.start("stop")
     }
 
     Loader {

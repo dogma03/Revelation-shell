@@ -27,7 +27,7 @@ if [[ -n $display ]]; then image_args=(-i "$display"); fi
 if [[ $1 != custom:* ]]; then
     wal -q -n "${image_args[@]}" --theme "$work/theme.json"
 fi
-python3 "$(dirname "$0")/mango-borders.py" "$work/theme.json" "$1" || echo "Kiroshi: не удалось обновить рамку MangoWM" >&2
+python3 "$(dirname "$0")/mango-borders.py" "$work/theme.json" "$1" || echo "Revelation: не удалось обновить рамку MangoWM" >&2
 if [[ $1 == custom:* ]]; then mv -f -- "$work/theme.json" "$state/interface-colors.json"; fi
 printf '%s\n' "$1" > "$work/preset"
 mv -f -- "$work/preset" "$state/wallpaper-preset"

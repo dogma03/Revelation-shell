@@ -2,9 +2,28 @@ import QtQuick
 import QtTest
 import "../lock/Gallery.js" as Gallery
 import "../lock/Glyphs.js" as Glyphs
+import "../lock/TypeArt.js" as Lettering
+import "../lock/Wordmark.js" as Wordmark
 
 TestCase {
     name: "AsciiSaver"
+
+    function test_wordmark() {
+        for (const style of Wordmark.styles)
+            verify(style.every(line => line.length === style[0].length))
+        for (const width of [64,112,160]) {
+            const g = Gallery.grid(width,28,false)
+            g.clear()
+            Lettering.typewriter(g,4)
+            verify(g.chars.join("").includes("REVELATION"))
+            const letters = new Set()
+            Lettering.each(g,(x,y,p) => {
+                verify(x >= 0 && x < width && y >= 0 && y < g.h)
+                letters.add(p.letter)
+            })
+            compare(letters.size,10)
+        }
+    }
 
     function test_playlist() {
         const total = Gallery.groups.reduce((n, group) => n + group.scenes.length, 0)
