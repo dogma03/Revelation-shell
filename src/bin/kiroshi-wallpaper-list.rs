@@ -58,6 +58,11 @@ fn collect(
         }
         if let Ok(meta) = fs::metadata(&path) {
             if meta.is_file() {
+                let path = if kind.is_symlink() {
+                    path.canonicalize().unwrap_or(path)
+                } else {
+                    path
+                };
                 files.push((meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), path));
             }
         }
@@ -136,7 +141,10 @@ fn main() -> io::Result<()> {
         }
         let fd = unsafe { File::from_raw_fd(raw) };
         let mut files = Vec::new();
-        if let Err(e) = collect(&dir, &fd, false, &mut files) {
+        // wallpaper-set.sh records readlink -f. Use the same names in the
+        // gallery so opening it selects the current image even via a symlink.
+        let root = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+        if let Err(e) = collect(&root, &fd, false, &mut files) {
             if let Some(parent) = dir.parent() {
                 watch(&fd, parent)?;
             }
@@ -146,6 +154,7 @@ fn main() -> io::Result<()> {
             }
         }
         files.sort_by(|(at, ap), (bt, bp)| bt.cmp(at).then_with(|| ap.cmp(bp)));
+        files.dedup();
         if previous.as_ref() != Some(&files) {
             let encoded = files
                 .iter()
@@ -157,7 +166,16 @@ fn main() -> io::Result<()> {
                 let mut ready = Vec::new();
                 let mut pending = Vec::new();
                 for (modified, path) in &files {
-                    let target = thumbnail_path(cache, path, *modified);
+                    let mut target = thumbnail_path(cache, path, *modified);
+                    // Preserve warm thumbnails keyed by the old linked path.
+                    if root != dir && !target.is_file() {
+                        if let Ok(relative) = path.strip_prefix(&root) {
+                            let old = thumbnail_path(cache, &dir.join(relative), *modified);
+                            if old.is_file() {
+                                target = old;
+                            }
+                        }
+                    }
                     let key = kiroshi_calc::quote_json(&path.to_string_lossy());
                     if target.is_file() {
                         ready.push(format!(

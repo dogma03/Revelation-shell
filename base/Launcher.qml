@@ -8,32 +8,20 @@ import Quickshell.Wayland
 //   qs -c kiroshi ipc call kiroshi toggleLauncher
 PanelWindow {
     id: root
+    readonly property bool terminal: WidgetPrefs.asciiLauncher
+    readonly property color ink: terminal ? WidgetPrefs.asciiColor || Theme.accent : Theme.accent
+    readonly property color hint: terminal ? Theme.muted : Theme.dim
+    readonly property string typeface: terminal ? WidgetPrefs.asciiFont : Theme.mono
+    Component {
+        id: blockCursor
+        Rectangle { width: 8; color: root.ink; opacity: 0.72 }
+    }
 
     readonly property var requestedScreen: Ui.launcherOpen && launcherOutput.ready ? launcherOutput.target : null
-    property var lastOutput: null
-    property real launcherOpacity: 0
-    onRequestedScreenChanged: {
-        if (requestedScreen) {
-            closeFade.stop()
-            lastOutput = requestedScreen
-            launcherOpacity = 1
-        } else if (launcherOpacity > 0) {
-            closeFade.start()
-        }
-    }
-    NumberAnimation {
-        id: closeFade
-        target: root
-        property: "launcherOpacity"
-        to: 0
-        duration: 110
-        easing.type: Easing.OutQuad
-    }
-
-    visible: launcherOpacity > 0 && (Ui.launcherOpen ? requestedScreen !== null && screen === requestedScreen : lastOutput !== null)
+    visible: card.present
     mask: Ui.launcherOpen ? null : emptyInput
     Region { id: emptyInput }
-    focusable: true
+    focusable: Ui.launcherOpen
     color: "transparent"
     exclusiveZone: 0
     anchors.top: true
@@ -46,7 +34,7 @@ PanelWindow {
     WlrLayershell.keyboardFocus: root.visible && Ui.launcherOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     ActiveOutput { id: launcherOutput; requested: Ui.launcherOpen }
-    screen: requestedScreen || lastOutput
+    screen: card.shownScreen
 
     // ---------------------------------------------------------------
     property var apps: {
@@ -214,7 +202,7 @@ PanelWindow {
     // ---- затемнение фона ------------------------------------------
     Rectangle {
         anchors.fill: parent
-        opacity: root.launcherOpacity
+        opacity: card.progress
         color: Qt.rgba(0.02, 0.05, 0.10, 0.55)
 
         MouseArea {
@@ -224,22 +212,28 @@ PanelWindow {
     }
 
     // ---- карточка ---------------------------------------------------
-    Rectangle {
+    PanelEntrance {
         id: card
-        opacity: root.launcherOpacity
+        requested: !!root.requestedScreen
+        requestedScreen: root.requestedScreen
+        fromBottom: false
+        pivot: 0.5
+        effectInk: root.ink
+        allowAscii: root.terminal
         width: Math.min(Theme.launcherWidth, root.width - 80)
         height: body.implicitHeight
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: Math.round(root.height * 0.14)
 
-        color: Theme.surfaceA
-        border.width: Theme.edgeWidth
+        color: root.terminal ? Theme.bg : Theme.surfaceA
+        border.width: root.terminal ? 0 : Theme.edgeWidth
         border.color: Theme.line
         radius: Theme.radius
 
         // перехватываем клики, чтобы они не закрывали лаунчер
         MouseArea { anchors.fill: parent }
+        AsciiFrame { visible: root.terminal; heavy: true; ink: root.ink }
 
         ColumnLayout {
             id: body
@@ -251,6 +245,7 @@ PanelWindow {
             // акцентная кромка
             Rectangle {
                 Layout.fillWidth: true
+                visible: !root.terminal
                 Layout.preferredHeight: 2
                 color: Theme.accent
             }
@@ -260,24 +255,27 @@ PanelWindow {
                 Layout.fillWidth: true
                 Layout.leftMargin: 14
                 Layout.rightMargin: 14
-                Layout.topMargin: 8
+                Layout.topMargin: root.terminal ? 16 : 8
                 Layout.bottomMargin: 4
                 spacing: 8
 
                 Text {
-                    text: root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER")
-                    color: Theme.accent
-                    font.family: Theme.mono
+                    text: (root.terminal ? "▰▰ KIROSHI / " : "")
+                        + (root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER"))
+                    Layout.fillWidth: root.terminal
+                    elide: Text.ElideRight
+                    color: root.ink
+                    font.family: root.typeface
                     font.pixelSize: Theme.fontSize - 1
                     font.letterSpacing: 3
                 }
 
-                Item { Layout.fillWidth: true }
+                Item { Layout.fillWidth: true; visible: !root.terminal }
 
                 Text {
                     text: root.matches.length + " / " + (root.clipMode ? root.clipHistory.length : root.apps.length)
-                    color: Theme.dim
-                    font.family: Theme.mono
+                    color: root.hint
+                    font.family: root.typeface
                     font.pixelSize: Theme.fontSize - 1
                 }
             }
@@ -293,9 +291,9 @@ PanelWindow {
 
                 Text {
                     Layout.alignment: Qt.AlignVCenter
-                    text: "❯"
-                    color: Theme.accent
-                    font.family: Theme.mono
+                    text: root.terminal ? (root.clipMode ? "clip>" : "~ $") : "❯"
+                    color: root.ink
+                    font.family: root.typeface
                     font.pixelSize: Theme.fontSize + 2
                 }
 
@@ -309,7 +307,8 @@ PanelWindow {
                         anchors.leftMargin: 0
                         verticalAlignment: TextInput.AlignVCenter
                         color: Theme.fg
-                        font.family: Theme.mono
+                        cursorDelegate: root.terminal ? blockCursor : null
+                        font.family: root.typeface
                         font.pixelSize: Theme.fontSize + 2
                         selectionColor: Theme.accent
                         selectedTextColor: Theme.bg
@@ -344,10 +343,12 @@ PanelWindow {
                     Text {
                         anchors.fill: parent
                         verticalAlignment: Text.AlignVCenter
+                        anchors.leftMargin: root.terminal ? 12 : 0
+                        elide: Text.ElideRight
                         visible: input.text === ""
                         text: WidgetPrefs.label("приложение   ·   2+2   ·   клип   ·   > команда", "app   ·   2+2   ·   clip   ·   > command")
-                        color: Theme.dim
-                        font.family: Theme.mono
+                        color: root.hint
+                        font.family: root.typeface
                         font.pixelSize: Theme.fontSize + 2
                     }
                 }
@@ -377,10 +378,11 @@ PanelWindow {
 
                     width: list.width
                     height: Theme.launcherRowHeight
-                    color: index === root.selected ? Qt.rgba(0.31, 0.64, 0.68, 0.14) : "transparent"
+                    color: index === root.selected ? (root.terminal ? Qt.rgba(root.ink.r,root.ink.g,root.ink.b,0.18)
+                            : Qt.rgba(0.31, 0.64, 0.68, 0.14)) : "transparent"
 
                     Rectangle {
-                        visible: row.index === root.selected
+                        visible: !root.terminal && row.index === root.selected
                         width: 2
                         height: parent.height
                         color: Theme.accent
@@ -393,19 +395,20 @@ PanelWindow {
                         spacing: 10
 
                         Text {
-                            Layout.preferredWidth: 22
-                            text: (row.index + 1 < 10 ? "0" : "") + (row.index + 1)
-                            color: row.index === root.selected ? Theme.accent : Theme.dim
-                            font.family: Theme.mono
+                            Layout.preferredWidth: root.terminal ? 52 : 22
+                            readonly property string number: String(row.index + 1).padStart(2,"0")
+                            text: root.terminal ? (row.index === root.selected ? "▶ " : "  ") + "[" + number + "]" : number
+                            color: row.index === root.selected ? root.ink : root.hint
+                            font.family: root.typeface
                             font.pixelSize: Theme.fontSize - 1
                         }
 
                         Image {
-                            visible: source !== ""
+                            visible: !root.terminal && source !== ""
                             Layout.preferredWidth: 16
                             Layout.preferredHeight: 16
                             fillMode: Image.PreserveAspectFit
-                            source: Quickshell.iconPath(row.modelData.icon, true)
+                            source: root.terminal ? "" : Quickshell.iconPath(row.modelData.icon, true)
                         }
 
                         Text {
@@ -414,17 +417,17 @@ PanelWindow {
                             text: row.modelData.name
                             color: row.index === root.selected ? Theme.fg : Theme.muted
                             elide: Text.ElideRight
-                            font.family: Theme.mono
+                            font.family: root.typeface
                             font.pixelSize: Theme.fontSize
                         }
 
                         Text {
                             Layout.maximumWidth: 240
                             text: row.modelData.comment || ""
-                            color: Theme.dim
+                            color: root.hint
                             elide: Text.ElideRight
                             visible: text !== ""
-                            font.family: Theme.mono
+                            font.family: root.typeface
                             font.pixelSize: Theme.fontSize - 1
                         }
                     }
@@ -451,8 +454,8 @@ PanelWindow {
                 text: root.clipMode && !clipWatcher.running ? WidgetPrefs.label("История недоступна · проверь wl-paste", "History unavailable · check wl-paste")
                     : root.clipMode && !root.clipHistory.length ? WidgetPrefs.label("Скопируй текст, чтобы он появился здесь", "Copy text to see it here")
                     : WidgetPrefs.label("— нет совпадений —", "— No matches —")
-                color: Theme.dim
-                font.family: Theme.mono
+                color: root.hint
+                font.family: root.typeface
                 font.pixelSize: Theme.fontSize
             }
 
@@ -468,7 +471,7 @@ PanelWindow {
                 Layout.leftMargin: 14
                 Layout.rightMargin: 14
                 Layout.topMargin: 6
-                Layout.bottomMargin: 8
+                Layout.bottomMargin: root.terminal ? 16 : 8
                 spacing: 14
 
                 Repeater {
@@ -482,15 +485,15 @@ PanelWindow {
                         required property var modelData
                         spacing: 5
                         Text {
-                            text: modelData[0]
+                            text: root.terminal ? "[" + modelData[0] + "]" : modelData[0]
                             color: Theme.muted
-                            font.family: Theme.mono
+                            font.family: root.typeface
                             font.pixelSize: Theme.fontSize - 1
                         }
                         Text {
                             text: modelData[1]
-                            color: Theme.dim
-                            font.family: Theme.mono
+                            color: root.hint
+                            font.family: root.typeface
                             font.pixelSize: Theme.fontSize - 1
                         }
                     }

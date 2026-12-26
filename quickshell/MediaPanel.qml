@@ -11,7 +11,12 @@ PanelWindow {
     readonly property real duration: player?.lengthSupported ? Math.max(0, player.length) : 0
     property real elapsed: 0
 
+    property bool requested: Ui.mediaScreen === origin
+    readonly property bool presented: card.present
     screen: origin
+    visible: presented
+    mask: requested ? null : emptyInput
+    Region { id: emptyInput }
     anchors { left: true; right: true; top: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
@@ -62,7 +67,11 @@ PanelWindow {
     }
 
     MouseArea { anchors.fill: parent; onClicked: Ui.closeAll() }
-    Rectangle {
+    PanelEntrance {
+        id: card
+        requested: panel.requested
+        pivot: 0.5
+        effectInk: Theme.accent
         width: Math.min(332, panel.width - 12)
         height: content.implicitHeight + 24
         x: Math.max(6, Math.min(panel.titleX, panel.width - width - 6))
@@ -71,6 +80,8 @@ PanelWindow {
         anchors.margins: Theme.barHeight + 6
         color: Theme.surface
         border.color: Theme.line
+        border.width: WidgetPrefs.asciiShell ? 0 : 1
+        AsciiFrame { visible: WidgetPrefs.asciiShell }
         radius: Theme.radius
         MouseArea { anchors.fill: parent }
 
@@ -78,6 +89,12 @@ PanelWindow {
             id: content
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
             spacing: 5
+            Loader {
+                Layout.alignment: Qt.AlignHCenter
+                active: WidgetPrefs.asciiArtwork && !!panel.player?.trackArtUrl
+                visible: active
+                sourceComponent: AsciiCover { url: panel.player?.trackArtUrl || "" }
+            }
             Label { Layout.fillWidth: true; text: Sys.media.title; font.bold: true }
             Label { Layout.fillWidth: true; visible: text.length > 0; text: Sys.media.artist; color: Theme.muted }
             RowLayout {

@@ -12,7 +12,8 @@ QtObject {
     readonly property color bg: wal.scheme?.special.background ?? "#081020"
     readonly property color fg: wal.scheme?.special.foreground ?? "#c9d1db"
     readonly property color accent: WidgetPrefs.accent || (wal.scheme?.colors.color4 ?? "#4fa3ae")
-    readonly property color surface: wal.scheme ? wal.blend(bg, fg, 0.07) : "#0e1a30"
+    readonly property color surface: WidgetPrefs.asciiShell ? wal.blend(bg, accent, 0.055)
+        : wal.scheme ? wal.blend(bg, fg, 0.07) : "#0e1a30"
     readonly property color surfaceA: Qt.rgba(surface.r, surface.g, surface.b, 0.90)
     readonly property color line: Wallpaper.savedPreset === "Afterlife" && wal.scheme ? wal.scheme.colors.color8
         : wal.scheme ? wal.blend(bg, accent, 0.32) : "#16233a"

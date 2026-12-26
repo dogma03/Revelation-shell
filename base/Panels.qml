@@ -19,8 +19,8 @@ PanelWindow {
         ? (Ui.wallpaperOrigin || panelOutput.target)
         : (Ui.panelOrigin || panelOutput.target)
     readonly property bool interactivePanel: anyOpen && panelOutput.ready && !!panelScreen
-    visible: !!motion.shownPanel && !!motion.shownScreen
-    screen: motion.shownScreen
+    visible: card.present
+    screen: card.shownScreen
     mask: interactivePanel ? null : emptyInput
     Region { id: emptyInput }
     focusable: interactivePanel && !Ui.sysOpen
@@ -53,20 +53,19 @@ PanelWindow {
             onClicked: Ui.closeAll()
         }
 
-        Rectangle {
+        PanelEntrance {
             id: card
-            transform: PanelEntrance {
-                id: motion
-                requestedScreen: root.interactivePanel ? root.panelScreen : null
-                requestedPanel: Ui.sysOpen ? sysComponent
-                              : Ui.wallpaperOpen ? wallpaperComponent
-                              : Ui.notifyOpen ? notifyComponent
-                              : Ui.wifiOpen ? wifiComponent
-                              : Ui.batteryOpen ? batteryComponent
-                              : Ui.btOpen ? btComponent
-                              : Ui.calendarOpen ? calendarComponent
-                              : Ui.powerOpen ? powerComponent : null
-            }
+            effectInk: Theme.accent
+            requested: root.interactivePanel && !!requestedPanel
+            requestedScreen: root.panelScreen
+            requestedPanel: Ui.sysOpen ? sysComponent
+                          : Ui.wallpaperOpen ? wallpaperComponent
+                          : Ui.notifyOpen ? notifyComponent
+                          : Ui.wifiOpen ? wifiComponent
+                          : Ui.batteryOpen ? batteryComponent
+                          : Ui.btOpen ? btComponent
+                          : Ui.calendarOpen ? calendarComponent
+                          : Ui.powerOpen ? powerComponent : null
 
             anchors.top: Theme.barPosition === "top" ? parent.top : undefined
             anchors.bottom: Theme.barPosition === "bottom" ? parent.bottom : undefined
@@ -75,14 +74,14 @@ PanelWindow {
             anchors.bottomMargin: anchors.topMargin
             anchors.rightMargin: 12
 
-            width: motion.shownPanel === sysComponent ? 440
-                 : motion.shownPanel === wallpaperComponent ? 620
-                 : motion.shownPanel === calendarComponent ? 320
-                 : motion.shownPanel === powerComponent ? 240 : Theme.panelWidth
+            width: card.shownPanel === sysComponent ? 440
+                 : card.shownPanel === wallpaperComponent ? 620
+                 : card.shownPanel === calendarComponent ? 320
+                 : card.shownPanel === powerComponent ? (WidgetPrefs.asciiPower ? Math.min(382,root.width-24) : 240) : Theme.panelWidth
             height: loader.height + 28
 
             color: Theme.surface
-            border.width: Theme.edgeWidth
+            border.width: WidgetPrefs.asciiShell ? 0 : Theme.edgeWidth
             border.color: Theme.line
             radius: Theme.radius
 
@@ -90,12 +89,14 @@ PanelWindow {
             MouseArea { anchors.fill: parent }
 
             Rectangle {
+                visible: !WidgetPrefs.asciiShell
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
                 height: 2
                 color: Theme.accent
             }
+            AsciiFrame { visible: WidgetPrefs.asciiShell }
 
             Loader {
                 id: loader
@@ -106,7 +107,7 @@ PanelWindow {
                 anchors.rightMargin: 14
                 anchors.topMargin: 14
                 height: item ? item.implicitHeight : 0
-                sourceComponent: motion.shownPanel
+                sourceComponent: card.shownPanel
             }
         }
     }

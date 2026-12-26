@@ -98,9 +98,16 @@ QtObject {
     property bool redrawRequested: false
     readonly property Connections asciiChanges: Connections {
         target: WidgetPrefs
-        function onAsciiWallpaperChanged() {
+        function onAsciiWallpaperModeChanged() {
+            // The startup restorer already reads the saved settings.
+            if (WidgetPrefs.settingsLoaded) root.redrawDelay.restart()
+        }
+    }
+    readonly property Timer redrawDelay: Timer {
+        interval: 140
+        onTriggered: {
             root.redrawRequested = true
-            Qt.callLater(root.applyPending)
+            root.applyPending()
         }
     }
     function applyPending() {
@@ -115,6 +122,11 @@ QtObject {
         failure = ""
         const command = pendingCommand
         pendingCommand = null
+        // A pending image selection reads the latest ASCII settings itself.
+        if (command[1] === Quickshell.shellPath("scripts/wallpaper-set.sh")) {
+            redrawDelay.stop()
+            redrawRequested = false
+        }
         setter.exec(command)
     }
 

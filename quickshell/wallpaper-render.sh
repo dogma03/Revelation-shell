@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Preview returns a small JPEG as a data URL; apply streams a full-size PNG.
+# apply streams a full PNG. preview and detail return a data URL for QML.
 set -euo pipefail
-kind=$1 image=$2 effect=$3 strength=$4
+kind=$1 image=$2 effect=$3 strength=$4 mode=${5:-plain}
 [[ $strength =~ ^([0-9]|[1-9][0-9]|100)$ ]] || exit 2
 args=('-[0]' -auto-orient)
 case $kind in
-    preview) args+=(-thumbnail '480x240>') ;;
+    preview) if [[ $mode != ascii ]]; then args+=(-thumbnail '480x240>'); fi ;;
+    detail) [[ $mode == ascii ]] || exit 2 ;;
     apply) ;;
     *) exit 2 ;;
 esac
@@ -35,12 +36,29 @@ case $effect in
         args+=(-fill "$tint" -colorize "$((strength * 3 / 4))%") ;;
     *) exit 2 ;;
 esac
-if [[ ${5:-plain} == ascii ]]; then
-    if [[ $kind == preview ]]; then
-        printf 'data:image/jpeg;base64,'
-        magick "${args[@]}" png:- < "$image" | python3 "$(dirname "$0")/wallpaper-ascii.py" /dev/stdin | magick png:- -quality 82 jpeg:- | base64 -w0
+if [[ $mode == ascii ]]; then
+    renderer="$(dirname "$0")/wallpaper-ascii.py"
+    # The installer puts both scripts together. Also support running from checkout.
+    if [[ ! -f $renderer ]]; then renderer="$(dirname "$0")/../base/scripts/wallpaper-ascii.py"; fi
+    options=(--output "$kind" --style "${6:-classic}" --size "${7:-normal}")
+    if (( $# > 7 )); then
+        [[ $kind == detail && $# == 9 ]] || exit 2
+        options+=(--focus "$8" "$9")
+    fi
+    render_ascii() {
+        if [[ $effect == none || $strength == 0 ]]; then
+            python3 "$renderer" "${options[@]}" -- "$image"
+        else
+            # One decode and no intermediate compressed PNG. Only read frame zero.
+            magick "${args[@]}" -background black -alpha remove -alpha off -depth 8 ppm:- < "$image" |
+                python3 "$renderer" "${options[@]}" /dev/stdin
+        fi
+    }
+    if [[ $kind == apply ]]; then
+        render_ascii
     else
-        magick "${args[@]}" png:- < "$image" | python3 "$(dirname "$0")/wallpaper-ascii.py" /dev/stdin
+        printf 'data:image/png;base64,'
+        render_ascii | base64 -w0
     fi
 elif [[ $kind == preview ]]; then
     printf 'data:image/jpeg;base64,'

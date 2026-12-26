@@ -89,15 +89,21 @@ ColumnLayout {
             else if (code !== 0) picker.error = WidgetPrefs.label("Не удалось извлечь цвета из картинки", "Could not extract colors from image")
         }
     }
-    WallpaperFilter { id: filterEditor; Layout.fillWidth: true; visible: !picker.fixedMode; imagePath: visible ? picker.imagePath : ""; onEdited: if (picker.imagePath) picker.applyWallpaper(picker.imagePath) }
+    WallpaperFilter {
+        id: filterEditor
+        Layout.fillWidth: true
+        visible: !picker.fixedMode || !!picker.imagePath
+        imagePath: picker.imagePath
+        onEdited: if (picker.imagePath) picker.applyWallpaper(picker.imagePath)
+    }
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
         WallpaperComboBox {
-            widthSample: WidgetPrefs.label("Кастомные", "Custom")
+            widthSample: WidgetPrefs.label("Кастомные", "From wallpaper")
             Accessible.name: WidgetPrefs.label("Источник палитры", "Palette source")
             model: [WidgetPrefs.label("Из обоев", "From wallpaper"), WidgetPrefs.label("Киберпанк", "Cyberpunk"), WidgetPrefs.label("Кастомные", "Custom")]
-            currentIndex: picker.category
+            currentIndex: model.length ? picker.category : -1
             onActivated: index => {
                 if (index !== picker.category)
                     picker.choosePreset(["Auto", "Arasaka", "custom:purple-white palette"][index])
@@ -108,7 +114,7 @@ ColumnLayout {
             Accessible.name: WidgetPrefs.label("Палитра", "Palette")
             onPressedChanged: if (pressed && picker.customMode) debounce.restart()
             model: picker.options.map(key => picker.optionLabel(key))
-            currentIndex: picker.options.indexOf(picker.customMode ? picker.preset.slice(7) : picker.preset)
+            currentIndex: model.length ? picker.options.indexOf(picker.customMode ? picker.preset.slice(7) : picker.preset) : -1
             onActivated: index => picker.choosePreset((picker.customMode ? "custom:" : "") + picker.options[index])
         }
         Text {

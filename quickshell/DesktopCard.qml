@@ -15,9 +15,10 @@ Rectangle {
     implicitHeight: body.implicitHeight+18
     height: implicitHeight
     color: Qt.rgba(Theme.surface.r,Theme.surface.g,Theme.surface.b,WidgetPrefs.opacity)
-    border.width: Theme.edgeWidth
+    border.width: WidgetPrefs.asciiShell ? 0 : Theme.edgeWidth
     border.color: Theme.line
-    radius: Math.max(4, Theme.radius)
+    radius: WidgetPrefs.asciiShell ? 0 : Math.max(4, Theme.radius)
+    AsciiFrame { visible: WidgetPrefs.asciiShell; ink: Theme.line }
 
     component Label: Text {
         color: Theme.fg
@@ -51,11 +52,16 @@ Rectangle {
             }
         }
         Loader {
-            sourceComponent: ({nowPlaying:nowPlaying, uptime:uptime, inbox:inbox, yearDots:yearDots,
+            sourceComponent: card.kind.startsWith("art") ? artworkCard
+                : ({nowPlaying:nowPlaying, uptime:uptime, inbox:inbox, yearDots:yearDots,
                 dayClock:dayClock, week:week, storage:storage, swatches:swatches,
                 cpu:cpu,ram:ram,packets:packets,radar:radar,heat:heat,disk:disk,
                 tags:tags,moon:moon,music:music,events:events,battery:battery,wifi:wifi,updates:updates})[card.kind]
         }
+    }
+    Component {
+        id: artworkCard
+        AsciiCard { kind: card.kind }
     }
     Component {
         id: nowPlaying
@@ -67,7 +73,7 @@ Rectangle {
                 color: Theme.line
                 Label {
                     anchors.centerIn: parent
-                    visible: artwork.status !== Image.Ready
+                    visible: !WidgetPrefs.asciiArtwork && artwork.status !== Image.Ready
                     text: "♫"
                     font.pixelSize: 30
                     color: card.ink
@@ -76,10 +82,15 @@ Rectangle {
                     id: artwork
                     anchors.fill: parent
                     readonly property string url: Sys.media.player?.trackArtUrl || ""
-                    source: url.startsWith("file:") || url.startsWith("data:image/") ? url : ""
+                    source: !WidgetPrefs.asciiArtwork && (url.startsWith("file:") || url.startsWith("data:image/")) ? url : ""
                     asynchronous: true
                     sourceSize: Qt.size(128, 128)
                     fillMode: Image.PreserveAspectCrop
+                }
+                Loader {
+                    anchors.fill: parent
+                    active: WidgetPrefs.asciiArtwork
+                    sourceComponent: AsciiCover { url: artwork.url }
                 }
             }
             Column {

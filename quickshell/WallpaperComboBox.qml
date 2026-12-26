@@ -4,7 +4,8 @@ import QtQuick.Controls.Basic as Controls
 Controls.ComboBox {
     id: selector
     required property string widthSample
-    implicitWidth: presetMeasure.width + leftPadding + rightPadding
+    readonly property int optionHeight: 23
+    implicitWidth: Math.ceil(presetMeasure.advanceWidth) + leftPadding + rightPadding + 2
     TextMetrics { id: presetMeasure; font: selector.font; text: selector.widthSample }
     font.family: Theme.mono
     font.pixelSize: Theme.fontSize - 1
@@ -43,9 +44,10 @@ Controls.ComboBox {
         required property int index
         required property string modelData
         width: ListView.view.width
-        height: 23
+        height: selector.optionHeight
         horizontalPadding: 8
         verticalPadding: 0
+        hoverEnabled: selector.hoverEnabled
         highlighted: selector.highlightedIndex === index
         background: Rectangle { color: option.highlighted ? Theme.line : "transparent" }
         contentItem: Text {
@@ -62,14 +64,21 @@ Controls.ComboBox {
         y: selector.height + 2
         width: selector.width
         padding: 1
-        implicitHeight: presetList.contentHeight + 2
+        topMargin: 4
+        bottomMargin: 4
+        implicitHeight: Math.min(selector.count * selector.optionHeight + 2,
+                                 selector.Window.height - topMargin - bottomMargin)
         background: Rectangle { color: Theme.surface; border.color: Theme.line; radius: Theme.radius }
         contentItem: ListView {
-            id: presetList
             clip: true
             implicitHeight: contentHeight
             model: selector.popup.visible ? selector.delegateModel : null
             currentIndex: selector.highlightedIndex
+            highlightMoveDuration: 0
+            Controls.ScrollIndicator.vertical: Controls.ScrollIndicator {
+                visible: size < 1
+                contentItem: Rectangle { implicitWidth: 3; color: Theme.accent }
+            }
         }
     }
 }

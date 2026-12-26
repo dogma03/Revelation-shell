@@ -68,7 +68,18 @@ QtObject {
         onExited: code => { if (code !== 0) feeds.updateError = "error" }
     }
     property string spectrum: ""
-    readonly property bool needsAudio: !WidgetPrefs.savingPower && WidgetPrefs.enabled("music") && Sys.media.playing
+    property var levels: []
+    // Some games and browsers do not publish MPRIS playback. Track output
+    // links only while the ASCII wave needs them. Exclude capture streams
+    // so that CAVA cannot keep itself alive through its monitor input.
+    readonly property bool waveEnabled: !WidgetPrefs.savingPower && WidgetPrefs.enabled("artSpectrum")
+    readonly property var playbackLinks: waveEnabled && !Sys.media.playing
+        ? Pipewire.links.values.filter(link => link.source?.type === PwNodeType.AudioOutStream) : []
+    readonly property PwObjectTracker playbackTracker: PwObjectTracker { objects: feeds.playbackLinks }
+    readonly property bool wavePlaying: waveEnabled && (Sys.media.playing
+        || playbackLinks.some(link => link.state === PwLinkState.Active))
+    readonly property bool needsAudio: wavePlaying
+        || (!WidgetPrefs.savingPower && Sys.media.playing && WidgetPrefs.enabled("music"))
     readonly property Timer audioRetry: Timer {
         interval: 5000
         onTriggered: if (feeds.needsAudio && !feeds.analyzer.running) feeds.analyzer.exec(feeds.analyzer.command)
@@ -78,6 +89,7 @@ QtObject {
         running: feeds.needsAudio
         onExited: {
             feeds.spectrum = ""
+            feeds.levels = []
             if (feeds.needsAudio) feeds.audioRetry.restart()
         }
         stdout: SplitParser {
@@ -85,9 +97,50 @@ QtObject {
                 const values = line.trim().split(";").filter(s => s.length)
                 if (values.length === 20) {
                     const levels = values.map(v => Math.max(0, Math.min(8, Number(v) || 0)))
+                    feeds.levels = levels
                     feeds.spectrum = levels.map(v => " ▂▃▄▅▆▇██"[v] || " ").join("")
                 }
             }
+        }
+    }
+    // One request for the entire session, independent of the number of outputs.
+    property var weather: null
+    readonly property string weatherKey: WidgetPrefs.enabled("artWeather") && WidgetPrefs.weatherCity
+        ? WidgetPrefs.language + "/" + WidgetPrefs.weatherCity : ""
+    onWeatherKeyChanged: {
+        weather = null
+        weatherInterval.stop()
+        weatherDelay.stop()
+        if (weatherQuery.running) weatherQuery.running = false
+        if (weatherKey) weatherDelay.restart()
+    }
+    readonly property Timer weatherDelay: Timer {
+        interval: 350
+        onTriggered: {
+            if (!feeds.weatherKey) return
+            if (feeds.weatherQuery.running) { restart(); return }
+            feeds.weatherQuery.key = feeds.weatherKey
+            feeds.weatherQuery.exec(["python3", Quickshell.shellPath("scripts/ascii-weather.py"),
+                                     WidgetPrefs.weatherCity, WidgetPrefs.language])
+        }
+    }
+    readonly property Timer weatherInterval: Timer {
+        interval: (WidgetPrefs.savingPower ? 60 : 20) * 60000
+        onTriggered: feeds.weatherDelay.restart()
+    }
+    readonly property Process weatherQuery: Process {
+        property string key: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (feeds.weatherQuery.key !== feeds.weatherKey) return
+                try { feeds.weather = JSON.parse(text) }
+                catch (error) { feeds.weather = {error:"network"} }
+            }
+        }
+        onExited: code => {
+            if (!feeds.weatherKey || key !== feeds.weatherKey) return
+            if (code !== 0) feeds.weather = {error:"network"}
+            feeds.weatherInterval.restart()
         }
     }
     property var events: []

@@ -9,7 +9,7 @@ ColumnLayout {
 
     property string editingKey: ""
     property string editingName: ""
-    readonly property int rowHeight: 64
+    readonly property int rowHeight: WidgetPrefs.asciiNotifications ? 78 : 64
     readonly property int maxListHeight: 420
     readonly property real listH: Math.min(maxListHeight,
                                            Math.max(1, Notif.history.length) * rowHeight)
@@ -146,8 +146,13 @@ ColumnLayout {
             width: list.width
             height: root.rowHeight
             color: rowHover.hovered ? Qt.rgba(0.31, 0.64, 0.68, 0.08) : "transparent"
+            AsciiFrame {
+                visible: WidgetPrefs.asciiNotifications
+                ink: row.modelData.urgency === 2 ? Theme.alert : row.modelData.read ? Theme.line : WidgetPrefs.asciiColor || Theme.accent
+            }
 
             Rectangle {
+                visible: !WidgetPrefs.asciiNotifications
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
@@ -161,9 +166,9 @@ ColumnLayout {
                 anchors.left: parent.left
                 anchors.leftMargin: 10
                 anchors.right: parent.right
-                anchors.rightMargin: 6
+                anchors.rightMargin: WidgetPrefs.asciiNotifications ? 12 : 6
                 anchors.top: parent.top
-                anchors.topMargin: 5
+                anchors.topMargin: WidgetPrefs.asciiNotifications ? 10 : 5
                 spacing: 1
 
                 RowLayout {

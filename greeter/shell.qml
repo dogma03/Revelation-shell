@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls.Basic as C
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Greetd
@@ -10,12 +9,10 @@ ShellRoot {
     FloatingWindow {
         id: loginWindow
         readonly property bool preview: Quickshell.env("KIROSHI_GREETER_PREVIEW") === "1"
-        readonly property color accent: "#77d9cf"
-        readonly property color ink: "#d8e6eb"
-        readonly property color faint: "#91a5b3"
-        readonly property color fieldText: "#f1f5f8"
-        readonly property color fieldBase: "#101d29"
-        readonly property color edge: "#304657"
+        readonly property color ink: "#e7e9ed"
+        readonly property color faint: "#a4a8b2"
+        readonly property string mono: "JetBrainsMono Nerd Font Mono"
+        property int sessionIndex: -1
         property var accounts: []
         property var sessions: []
         property var targetSession: null
@@ -24,16 +21,11 @@ ShellRoot {
         property bool echoReply: false
         property string message: ""
         property bool isError: false
-        readonly property Palette controlColors: Palette {
-            window: "#142630"; windowText: loginWindow.ink; base: "#0c1822"; text: loginWindow.ink
-            button: "#142630"; buttonText: loginWindow.ink; highlight: loginWindow.accent
-            dark: loginWindow.faint; highlightedText: "#09111a"; placeholderText: loginWindow.faint
-        }
         title: preview ? "Kiroshi · предпросмотр входа" : "Kiroshi"
         implicitWidth: 820
         implicitHeight: 540
         visible: true
-        color: "#09111a"
+        color: "#0c0d10"
 
         function reset(text, error) {
             reply.clear()
@@ -50,17 +42,17 @@ ShellRoot {
                 needsReply = false
                 Greetd.respond(reply.text)
                 reply.clear()
-            } else if (!waiting && user.editText.trim() && session.currentIndex >= 0) {
+            } else if (!waiting && user.text.trim() && sessionIndex >= 0) {
                 message = ""
                 isError = false
-                targetSession = sessions[session.currentIndex]
+                targetSession = sessions[sessionIndex]
                 waiting = true
                 if (preview) {
                     message = "Демонстрация запроса пароля"
                     needsReply = true
-                    submitButton.forceActiveFocus()
+                    commands.forceActiveFocus()
                 } else if (Greetd.available) {
-                    Greetd.createSession(user.editText.trim())
+                    Greetd.createSession(user.text.trim())
                 } else reset("Нет соединения с greetd", true)
             }
         }
@@ -91,7 +83,7 @@ ShellRoot {
                     loginWindow.accounts = text.trim().split("\n").map(s => s.split(":"))
                         .filter(f => Number(f[2]) >= 1000 && Number(f[2]) < 65534 && f[6] && !/(nologin|false)$/.test(f[6]))
                         .map(f => f[0]).sort()
-                    if (!user.editText && loginWindow.accounts.length) user.currentIndex = 0
+                    if (!user.text && loginWindow.accounts.length) user.text = loginWindow.accounts[0]
                 }
             }
         }
@@ -101,152 +93,180 @@ ShellRoot {
             stdout: StdioCollector {
                 onStreamFinished: {
                     try { loginWindow.sessions = JSON.parse(text) } catch (e) { loginWindow.sessions = [] }
-                    session.currentIndex = loginWindow.sessions.length ? 0 : -1
+                    loginWindow.sessionIndex = loginWindow.sessions.length ? 0 : -1
                     if (!loginWindow.sessions.length) loginWindow.reset("Нет доступных Wayland-сеансов", true)
                 }
             }
         }
         SystemClock { id: clock; precision: SystemClock.Minutes }
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: 3
-            color: loginWindow.accent
+        function cycleUser(step) {
+            if (waiting || !accounts.length) return
+            const index = accounts.indexOf(user.text)
+            user.text = accounts[index < 0 ? 0 : (index + step + accounts.length) % accounts.length]
+            user.forceActiveFocus()
         }
-        ColumnLayout {
-            anchors.centerIn: parent
-            width: Math.min(390, parent.width - 36)
-            spacing: 9
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                visible: loginWindow.height >= 480
-                color: loginWindow.accent
-                font.pixelSize: 15
-                text: "      .--------.      \n  .--'   [::]   '--.  \n  '---.________.---'  "
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Label { text: "> KIROSHI_"; font.pixelSize: 27; font.bold: true; color: loginWindow.accent }
-                Item { Layout.fillWidth: true }
-                Label { text: Qt.formatTime(clock.date, "HH:mm"); font.pixelSize: 18 }
-            }
-            Label { text: "+---[ tty / login ]----------------+"; color: loginWindow.accent }
-            Label { text: loginWindow.preview ? "ПРЕДПРОСМОТР ВХОДА" : "ВХОД В СИСТЕМУ"; color: loginWindow.faint }
-            Label {
-                visible: !loginWindow.preview
-                text: "US / RU   ·   Super + Пробел"
-                color: loginWindow.faint
-            }
-            Label { text: "$ пользователь" }
-            LoginChoice {
-                id: user
-                Layout.fillWidth: true
-                editable: true
-                enabled: !loginWindow.waiting
-                model: loginWindow.accounts
-                font.family: "monospace"
-                Component.onCompleted: forceActiveFocus()
-            }
-            Label { text: "$ сеанс" }
-            LoginChoice {
-                id: session
-                Layout.fillWidth: true
-                enabled: !loginWindow.waiting
-                model: loginWindow.sessions
-                textRole: "name"
-                font.family: "monospace"
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: !!text
-                text: loginWindow.message
-                color: loginWindow.isError ? "#ff8890" : loginWindow.faint
-                wrapMode: Text.Wrap
-            }
-            LoginField {
-                id: reply
-                Layout.fillWidth: true
-                visible: loginWindow.needsReply && !loginWindow.preview
-                echoMode: loginWindow.echoReply ? TextInput.Normal : TextInput.Password
-                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
-                onAccepted: loginWindow.submit()
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                C.Button {
-                    palette: loginWindow.controlColors
-                    id: submitButton
-                    Layout.fillWidth: true
-                    enabled: loginWindow.needsReply || (!loginWindow.waiting && !!user.editText.trim() && session.currentIndex >= 0)
-                    text: loginWindow.needsReply ? (loginWindow.preview ? "Завершить демонстрацию" : "Подтвердить") : "Войти"
-                    onClicked: loginWindow.submit()
-                    contentItem: Label { text: submitButton.text; horizontalAlignment: Text.AlignHCenter }
-                    background: Rectangle {
-                        implicitHeight: 36
-                        color: submitButton.down ? loginWindow.edge : "#142630"
-                        border.color: submitButton.enabled ? loginWindow.accent : loginWindow.edge
-                    }
-                }
-                C.Button {
-                    palette: loginWindow.controlColors
-                    visible: loginWindow.waiting
-                    text: "Отмена"
-                    onClicked: {
-                        if (!loginWindow.preview) Greetd.cancelSession()
-                        loginWindow.reset("", false)
-                    }
-                }
-            }
+        function cycleSession(step) {
+            if (waiting || !sessions.length) return
+            sessionIndex = (sessionIndex + step + sessions.length) % sessions.length
+            session.forceActiveFocus()
         }
-        component LoginField: C.TextField {
-            id: field
-            color: enabled ? loginWindow.fieldText : loginWindow.faint
-            selectionColor: loginWindow.accent
-            selectedTextColor: loginWindow.fieldBase
-            placeholderTextColor: loginWindow.faint
-            font.family: "monospace"
-            background: Rectangle {
-                implicitHeight: 38
-                color: loginWindow.fieldBase
-                border.color: field.activeFocus ? loginWindow.accent : loginWindow.edge
-            }
+        function cancel() {
+            if (!waiting) return
+            if (!preview) Greetd.cancelSession()
+            reset("", false)
         }
-        component LoginChoice: C.ComboBox {
-            id: choice
-            palette: loginWindow.controlColors
-            contentItem: LoginField {
-                text: choice.editable ? choice.editText : choice.displayText
-                readOnly: !choice.editable || choice.down
-                enabled: choice.editable
-                color: choice.enabled ? loginWindow.fieldText : loginWindow.faint
-                selectByMouse: choice.selectTextByMouse
-                inputMethodHints: choice.inputMethodHints
-                background: null
-            }
-            background: Rectangle {
-                implicitHeight: 38
-                color: loginWindow.fieldBase
-                border.color: choice.activeFocus ? loginWindow.accent : loginWindow.edge
-            }
-            delegate: C.ItemDelegate {
-                id: option
-                required property int index
-                width: ListView.view.width
-                highlighted: index === choice.highlightedIndex
-                contentItem: Label {
-                    text: choice.textAt(option.index)
-                    color: option.highlighted ? loginWindow.fieldBase : loginWindow.fieldText
-                }
-                background: Rectangle {
-                    color: option.highlighted ? loginWindow.accent : loginWindow.fieldBase
-                }
-            }
-        }
-        component Label: Text {
+
+        component Glyph: Text {
             color: loginWindow.ink
-            font.family: "monospace"
-            font.pixelSize: 14
+            font.family: loginWindow.mono
+            font.pixelSize: 16
             textFormat: Text.PlainText
             verticalAlignment: Text.AlignVCenter
+        }
+        component Prompt: TextInput {
+            Layout.fillWidth: true
+            activeFocusOnTab: true
+            clip: true
+            color: loginWindow.ink
+            selectionColor: loginWindow.ink
+            selectedTextColor: loginWindow.color
+            font.family: loginWindow.mono
+            font.pixelSize: 17
+            passwordMaskDelay: 0
+            passwordCharacter: "*"
+            onAccepted: loginWindow.submit()
+        }
+        component Link: Glyph {
+            signal activate()
+            color: hover.hovered || activeFocus ? loginWindow.ink : loginWindow.faint
+            font.underline: hover.hovered || activeFocus
+            HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+            id: commandLink
+            TapHandler { onTapped: commandLink.activate() }
+        }
+        component Tag: Glyph {
+            required property bool selected
+            Layout.preferredWidth: 174
+            font.bold: true
+            color: selected ? loginWindow.ink : loginWindow.faint
+        }
+
+        Rectangle {
+            id: page
+            color: loginWindow.color
+            anchors.centerIn: parent
+            width: 624
+            height: layout.implicitHeight
+            scale: Math.min(1.45, (parent.width - 40) / width, (parent.height - 36) / height)
+            Keys.onEscapePressed: loginWindow.cancel()
+            ColumnLayout {
+                id: layout
+                width: parent.width
+                spacing: 12
+                RowLayout {
+                    Layout.fillWidth: true
+                    Glyph {
+                        text: loginWindow.preview ? "KIROSHI  /  ПРЕДПРОСМОТР" : Qt.formatDate(clock.date, "dd.MM.yyyy")
+                        font.pixelSize: 14
+                    }
+                    Item { Layout.fillWidth: true }
+                    Glyph { text: Qt.formatTime(clock.date, "HH:mm"); font.bold: true }
+                }
+                Glyph {
+                    id: wordmark
+                    Layout.alignment: Qt.AlignHCenter
+                    font.pixelSize: 15
+                    lineHeightMode: Text.FixedHeight
+                    lineHeight: 9
+                    text: [
+                        " ▄▄  ▄██  ▄██████▄  ▄██████▄  ▄██████▄   ▄██████  ▄▄    ▄▄  ▄██████▄",
+                        " ██ ▄██      ██     ██    ██  ██    ██  ██        ██    ██     ██   ",
+                        " ████▀       ██     ██   ▄██  ██    ██  ▀██▄▄     ██    ██     ██   ",
+                        " ███▄        ██     ██████▀   ██    ██    ▀▀██▄   ████████     ██   ",
+                        " ██▀██       ██     ██  ██▄   ██    ██        ██  ██    ██     ██   ",
+                        " ██  ██      ██     ██   ██   ██    ██        ██  ██    ██     ██   ",
+                        " ▓█  ▀██  ▀██████▀  ██   ▀██  ▀██████▀  ██████▀   ██    ██  ▀██████▀",
+                        " ▒▓   ▀▓     ▒░     ▓▒    ▀▓    ▀▀▀▀    ▀▀▀       ▓▒    ▓▒     ▒░   ",
+                        " ░▒    ░            ▒░     ░                      ▒░    ░░          "
+                    ].join("\n")
+                }
+                Glyph {
+                    text: "▀".repeat(79)
+                    font.pixelSize: 13
+                    color: loginWindow.ink
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Tag { selected: user.activeFocus; text: (selected ? "█ " : "░ ") + "ПОЛЬЗОВАТЕЛЬ" }
+                    Prompt {
+                        id: user
+                        enabled: !loginWindow.waiting
+                        Accessible.name: "Пользователь"
+                        Component.onCompleted: forceActiveFocus()
+                        Keys.onUpPressed: loginWindow.cycleUser(-1)
+                        Keys.onDownPressed: loginWindow.cycleUser(1)
+                    }
+                    Link { visible: !loginWindow.waiting && loginWindow.accounts.length > 1; text: "‹  "; onActivate: loginWindow.cycleUser(-1) }
+                    Link { visible: !loginWindow.waiting && loginWindow.accounts.length > 1; text: "  ›"; onActivate: loginWindow.cycleUser(1) }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Tag { selected: session.activeFocus; text: (selected ? "█ " : "░ ") + "СЕАНС" }
+                    Glyph {
+                        id: session
+                        Layout.fillWidth: true
+                        activeFocusOnTab: true
+                        enabled: !loginWindow.waiting
+                        text: loginWindow.sessions[loginWindow.sessionIndex]?.name || "—"
+                        elide: Text.ElideRight
+                        Keys.onLeftPressed: loginWindow.cycleSession(-1)
+                        Keys.onRightPressed: loginWindow.cycleSession(1)
+                        Keys.onReturnPressed: loginWindow.submit()
+                        Keys.onEnterPressed: loginWindow.submit()
+                        TapHandler { onTapped: loginWindow.cycleSession(1) }
+                    }
+                    Link { visible: !loginWindow.waiting && loginWindow.sessions.length > 1; text: "‹  "; onActivate: loginWindow.cycleSession(-1) }
+                    Link { visible: !loginWindow.waiting && loginWindow.sessions.length > 1; text: "  ›"; onActivate: loginWindow.cycleSession(1) }
+                }
+                Glyph {
+                    Layout.fillWidth: true
+                    visible: !!text && (loginWindow.isError || !loginWindow.needsReply
+                        || !/^(password|пароль)\s*:?\s*$/i.test(text.trim()))
+                    wrapMode: Text.Wrap
+                    text: loginWindow.message
+                    color: loginWindow.isError ? "#ff909a" : loginWindow.faint
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: loginWindow.needsReply && !loginWindow.preview
+                    Tag { selected: reply.activeFocus; text: "█ " + (loginWindow.echoReply ? "ОТВЕТ" : "ПАРОЛЬ") }
+                    Prompt {
+                        id: reply
+                        echoMode: loginWindow.echoReply ? TextInput.Normal : TextInput.Password
+                        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
+                    }
+                }
+                Glyph { text: "─".repeat(79); font.pixelSize: 13; color: loginWindow.faint }
+                RowLayout {
+                    id: commands
+                    Layout.fillWidth: true
+                    Keys.onReturnPressed: loginWindow.submit()
+                    Keys.onEnterPressed: loginWindow.submit()
+                    Link {
+                        enabled: loginWindow.needsReply || (!loginWindow.waiting && !!user.text.trim() && loginWindow.sessionIndex >= 0)
+                        font.bold: true
+                        text: loginWindow.needsReply ? "▓▒ ENTER  Подтвердить" : "▓▒ ENTER  Войти"
+                        onActivate: loginWindow.submit()
+                    }
+                    Link {
+                        visible: loginWindow.waiting
+                        text: "  ESC  Отмена"
+                        onActivate: loginWindow.cancel()
+                    }
+                    Item { Layout.fillWidth: true }
+                    Glyph { text: loginWindow.preview ? "TAB  /  ↑↓  /  ←→" : "US / RU   Super + Пробел"; font.pixelSize: 13 }
+                }
+            }
         }
     }
 }

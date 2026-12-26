@@ -1,50 +1,95 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
-Translate {
-    id: motion
-    required property Component requestedPanel
-    required property var requestedScreen
+// Keep the outgoing content on its original output until the last frame. The
+// window drops keyboard focus and pointer input as soon as requested is false.
+Rectangle {
+    id: panelCard
+    required property bool requested
+    required property color effectInk
+    property Component requestedPanel: null
+    property var requestedScreen: null
     property Component shownPanel: null
     property var shownScreen: null
+    property bool present: false
+    property bool fromBottom: WidgetPrefs.values.barEdge === "bottom"
+    property real pivot: 1
+    property bool allowAscii: true
     property real progress: 0
-    y: (Theme.barPosition === "top" ? -6 : 6) * (1 - progress)
+    readonly property string effect: WidgetPrefs.panelEffect === "ascii" && !allowAscii
+        ? "slide" : WidgetPrefs.panelEffect
+    readonly property int duration: WidgetPrefs.panelDuration(effect)
+    readonly property bool animating: transition.running
+    readonly property real distance: 1 - progress
+    // Keep the same frame when reversing a partially opened panel.
+    opacity: !present ? 0 : effect === "ascii" ? Math.min(1, progress * 4) : progress
+    transform: [
+        Scale {
+            origin.x: panelCard.width * panelCard.pivot
+            origin.y: panelCard.fromBottom ? panelCard.height : 0
+            xScale: panelCard.effect === "zoom" ? 1 - 0.12*panelCard.distance : 1
+            yScale: panelCard.effect === "unfold" ? 1 - 0.86*panelCard.distance : xScale
+        },
+        Translate {
+            x: panelCard.effect === "side" ? 32*panelCard.distance : 0
+            y: (panelCard.fromBottom ? 1 : -1) * panelCard.distance
+                * (panelCard.effect === "slide" ? 22 : panelCard.effect === "ascii" ? 6 : 0)
+        }
+    ]
 
+    function finish() {
+        if (!requested && progress === 0) {
+            shownPanel = null
+            shownScreen = null
+            present = false
+        }
+    }
     function sync() {
-        const opening = requestedPanel !== null && !!requestedScreen
-        if (!opening && !shownPanel) return
-        slide.stop()
-        if (opening) {
-            if (shownPanel !== requestedPanel || shownScreen !== requestedScreen)
+        if (!requested && !present) return
+        transition.stop()
+        if (requested) {
+            if (!present || requestedPanel !== shownPanel || requestedScreen !== shownScreen)
                 progress = 0
             shownScreen = requestedScreen
             shownPanel = requestedPanel
+            present = true
         }
-        const end = opening ? 1 : 0
-        if (WidgetPrefs.savingPower || progress === end) {
+        const end = requested ? 1 : 0
+        if (!duration || progress === end) {
             progress = end
-            if (!opening) releasePanel()
+            finish()
             return
         }
-        slide.to = end
-        slide.duration = Math.max(1, Math.round(120 * Math.abs(end - progress)))
-        slide.easing.type = opening ? Easing.OutCubic : Easing.InCubic
-        slide.start()
+        transition.to = end
+        transition.duration = Math.max(1, Math.round(duration * Math.abs(end-progress)))
+        transition.easing.type = effect === "ascii" ? Easing.Linear
+            : requested ? Easing.OutCubic : Easing.InCubic
+        transition.start()
+    }
+    function replay() {
+        if (!requested || !duration) return
+        transition.stop()
+        progress = 0
+        sync()
     }
 
-    function releasePanel() {
-        shownPanel = null
-        shownScreen = null
-    }
-
-    readonly property NumberAnimation slide: NumberAnimation {
-        target: motion
+    NumberAnimation {
+        id: transition
+        target: panelCard
         property: "progress"
-        onFinished: if (to === 0 && !(motion.requestedPanel && motion.requestedScreen))
-                        motion.releasePanel()
+        onFinished: panelCard.finish()
     }
-
-    // Resolve the panel and its output together after Ui finishes switching.
-    onRequestedPanelChanged: Qt.callLater(sync)
-    onRequestedScreenChanged: Qt.callLater(sync)
+    AsciiReveal {
+        visible: panelCard.present && panelCard.effect === "ascii"
+        progress: panelCard.progress
+        fromBottom: panelCard.fromBottom
+        background: panelCard.color
+        ink: WidgetPrefs.asciiColor || panelCard.effectInk
+    }
+    // Coalesce the Ui.closeAll() and open calls made in the same event.
+    onRequestedChanged: Qt.callLater(sync)
+    onRequestedScreenChanged: if (requested) Qt.callLater(sync)
+    onRequestedPanelChanged: if (requested) Qt.callLater(sync)
+    onDurationChanged: if (present) Qt.callLater(sync)
     Component.onCompleted: Qt.callLater(sync)
 }

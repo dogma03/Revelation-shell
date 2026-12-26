@@ -5,9 +5,30 @@ cd -- "$(dirname -- "$(realpath -- "$0")")"
 case ${1:-} in
     "") system=true ;;
     --user-only) system=false ;;
-    *) echo "Использование: ./install.sh [--user-only]" >&2; exit 2 ;;
+    --boot-only) system=boot ;;
+    *) echo "Использование: ./install.sh [--user-only | --boot-only]" >&2; exit 2 ;;
 esac
 if (( EUID == 0 )); then echo "Запусти установку от обычного пользователя с sudo." >&2; exit 1; fi
+
+# Opt in separately. Never take over the active VT, restart the greeter, or
+# make the display manager depend on the success of the splash.
+if [[ $system == boot ]]; then
+    sudo install -Dm644 base/scripts/ascii-boot.py /usr/local/share/kiroshi/ascii-boot.py
+    sudo install -Dm644 systemd/kiroshi-boot@.service /etc/systemd/system/kiroshi-boot@.service
+    unit="kiroshi-boot@$(id -u).service"
+    config=${XDG_CONFIG_HOME:-$HOME/.config}
+    # Quote substitutions for the unit file and store the same settings path
+    # even when XDG_CONFIG_HOME is only set in the graphical session.
+    python3 - "$config" <<'PY' | sudo install -Dm644 /dev/stdin "/etc/systemd/system/$unit.d/config.conf"
+import json, sys
+print('[Service]')
+print('Environment=' + json.dumps('XDG_CONFIG_HOME=' + sys.argv[1].replace('%', '%%'), ensure_ascii=False))
+PY
+    sudo systemctl daemon-reload
+    sudo systemctl enable "$unit"
+    echo "Заставка до входа включена со следующей загрузки. Её можно отключить в Kiroshi Control → ASCII."
+    exit 0
+fi
 
 if "$system"; then
     [[ -f /etc/arch-release ]] || { echo "Системная установка рассчитана на Arch Linux." >&2; exit 1; }
@@ -15,7 +36,7 @@ if "$system"; then
         greetd cage qt6-svg qt6-wayland qt6-multimedia kitty ttf-jetbrains-mono-nerd inter-font
         imagemagick swaybg swayidle hyprlock networkmanager bluez bluez-utils polkit-gnome
         pipewire-pulse pipewire-audio wireplumber wl-clipboard grim slurp libnotify
-        playerctl cava sound-theme-freedesktop xdg-utils xdg-desktop-portal-wlr xdg-desktop-portal-gtk
+        playerctl cava brightnessctl sound-theme-freedesktop xdg-utils xdg-desktop-portal-wlr xdg-desktop-portal-gtk
         xorg-xrdb dbus mesa)
     if ! (cargo --version && rustc --version) >/dev/null 2>&1; then packages+=(rust); fi
     sudo pacman -Syu --needed "${packages[@]}"

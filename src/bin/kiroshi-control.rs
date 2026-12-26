@@ -44,6 +44,20 @@ const CONFIG_FILES: &[&str] = &[
     "shell.qml",
 ];
 const WIDGETS: &[&str] = &[
+    "AsciiArt.js",
+    "AsciiBacklight.qml",
+    "AsciiBattery.qml",
+    "AsciiBoot.qml",
+    "AsciiBootCard.qml",
+    "AsciiCanvas.qml",
+    "AsciiCard.qml",
+    "AsciiCover.qml",
+    "AsciiDecode.qml",
+    "AsciiFrame.qml",
+    "AsciiGauge.qml",
+    "AsciiOsd.qml",
+    "AsciiPower.qml",
+    "AsciiReveal.qml",
     "BatteryContent.qml",
     "PanelEntrance.qml",
     "MediaPanel.qml",
@@ -54,7 +68,9 @@ const WIDGETS: &[&str] = &[
     "kiroshi-wallpaper-list",
     "kiroshi-palette",
     "PalettePicker.qml",
+    "WallpaperComboBox.qml",
     "WallpaperFilter.qml",
+    "WallpaperPreview.qml",
     "WalPalette.qml",
     "NotificationRules.qml",
     "TrayAction.qml",
@@ -157,6 +173,7 @@ fn locker(root: &Path, stage: &Path, layout: &Path, qml: &Path) -> io::Result<()
             copy(&path, &stage.join(item.file_name()))?;
         }
     }
+    copy(&root.join("quickshell/WalPalette.qml"), &stage.join("WalPalette.qml"))?;
     copy(layout, &stage.join("kiroshi-layout"))?;
     copy(
         &root.join("control/WidgetPrefs.qml"),
@@ -185,10 +202,9 @@ fn fresh(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
             &stage.join("scripts").join(name),
         )?;
     }
-    copy(
-        &root.join("control/WidgetPrefs.qml"),
-        &stage.join("WidgetPrefs.qml"),
-    )?;
+    for name in ["WidgetPrefs.qml", "AsciiArt.js", "AsciiCanvas.qml", "WallpaperPreview.qml"] {
+        copy(&root.join("control").join(name), &stage.join(name))?;
+    }
     for bin_name in HELPERS {
         let name = format!("kiroshi-{bin_name}");
         copy(&bin.join(&name), &stage.join(&name))?;
@@ -223,6 +239,15 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         if reverse { patch.arg("-R"); }
         run(&mut patch)
     };
+    if fs::read_to_string(stage.join("Panels.qml"))?.contains("sourceComponent: card.shownPanel") {
+        apply_patch("panel-animations.patch", true)?;
+    }
+    if fs::read_to_string(stage.join("shell.qml"))?.contains("AsciiOsd {}") {
+        apply_patch("ascii-interface.patch", true)?;
+    }
+    if fs::read_to_string(stage.join("Bar.qml"))?.contains("Wayland.IdleInhibitor {") {
+        apply_patch("prevent-idle.patch", true)?;
+    }
     if fs::read_to_string(stage.join("Theme.qml"))?.contains("mono: WidgetPrefs.interfaceFont") {
         apply_patch("interface-font.patch", true)?;
     }
@@ -292,15 +317,15 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     apply_patch("minimal-bar-indicators.patch", false)?;
     apply_patch("modular-bar.patch", false)?;
     apply_patch("conditional-bar.patch", false)?;
-    if !fs::read_to_string(stage.join("Wallpaper.qml"))?.contains("property Connections asciiChanges:") {
-        apply_patch("ascii-wallpaper.patch", false)?;
-    }
     apply_patch("edge-reveal.patch", false)?;
     if !fs::read_to_string(stage.join("Wallpaper.qml"))?.contains("property Timer rotationTimer:") {
         apply_patch("wallpaper-rotation.patch", false)?;
     }
     apply_patch("reveal-reserve-space.patch", false)?;
     apply_patch("interface-font.patch", false)?;
+    apply_patch("prevent-idle.patch", false)?;
+    apply_patch("ascii-interface.patch", false)?;
+    apply_patch("panel-animations.patch", false)?;
     copy(&helpers(root)?.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
     copy(&root.join("quickshell/WalPalette.qml"), &stage.join("WalPalette.qml"))?;
     copy(&root.join("quickshell/WallpaperFilter.qml"), &stage.join("WallpaperFilter.qml"))?;
@@ -319,7 +344,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     }
     let scripts = stage.join("scripts");
     fs::create_dir_all(&scripts)?;
-    let base_scripts = ["wallpaper-ascii.py", "count-updates.sh", "custom-palettes.py", "swaybg-handoff.py", "mango-borders.py", "wallpaper-set.sh"];
+    let base_scripts = ["ascii-boot.py", "ascii-weather.py", "wallpaper-ascii.py", "count-updates.sh", "custom-palettes.py", "swaybg-handoff.py", "mango-borders.py", "wallpaper-set.sh", "wallpaper-restore.sh"];
     for name in base_scripts {
         copy(&root.join("base/scripts").join(name), &scripts.join(name))?;
     }

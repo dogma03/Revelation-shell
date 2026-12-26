@@ -34,13 +34,14 @@ ShellRoot {
         implicitWidth: 840
         implicitHeight: 720
         screen: controlOutput.target
-        color: "#101615"
-        readonly property color accent: WidgetPrefs.accent || "#78cbbb"
-        readonly property color ink: "#e1e9e5"
-        readonly property color muted: "#a0b2aa"
-        readonly property color surface: "#19221f"
-        readonly property color line: "#37473e"
-        readonly property color hoverColor: "#304039"
+        Kiroshi.ControlPalette { id: theme }
+        color: theme.background
+        readonly property color accent: theme.accent
+        readonly property color ink: theme.ink
+        readonly property color muted: theme.muted
+        readonly property color surface: theme.surface
+        readonly property color line: theme.line
+        readonly property color hoverColor: theme.hover
         readonly property string mono: WidgetPrefs.interfaceFont
         property int page: 0
         property string status: ""
@@ -49,7 +50,10 @@ ShellRoot {
         property var firmware: ({active:"", targets:{}})
         property string powerError: ""
         readonly property string firmwareTarget: firmware.targets[WidgetPrefs.powerMode] || ""
-        onPageChanged: if (page === 3) probe.running = true
+        onPageChanged: {
+            if (page === 3) probe.running = true
+            Qt.callLater(() => scroll.contentItem.contentY = 0)
+        }
         Process {
             id: probe
             command: [Quickshell.env("KIROSHI_CONTROL_BIN"), "power-status"]
@@ -128,7 +132,7 @@ ShellRoot {
             background: Rectangle {
                 radius: 0
                 color: button.marked ? win.accent : button.hovered ? win.hoverColor : win.surface
-                border.color: button.visualFocus ? "#ffffff" : button.marked ? win.accent : win.line
+                border.color: button.visualFocus ? win.ink : button.marked ? win.accent : win.line
             }
         }
         component SettingCheck: C.CheckBox {
@@ -175,6 +179,17 @@ ShellRoot {
             indicator: Label { x: choice.width-width-11; anchors.verticalCenter: parent.verticalCenter; text: "⌄"; color: win.accent }
             background: Rectangle { radius: 0; color: win.surface; border.color: choice.activeFocus || choice.hovered ? win.accent : win.line }
         }
+        component AsciiField: C.TextField {
+            font.family: WidgetPrefs.asciiFont
+            font.pixelSize: 13
+            color: win.ink
+            padding: 8
+            selectByMouse: true
+            placeholderTextColor: win.muted
+            selectionColor: win.accent
+            selectedTextColor: win.color
+            background: Rectangle { color: win.surface; border.color: parent.activeFocus ? win.accent : win.line }
+        }
         component Section: Label { font.pixelSize: 17; font.bold: true; color: win.accent }
         Process {
             id: installer
@@ -194,7 +209,7 @@ ShellRoot {
         property var chosenSections: []
         property string backupUrl: ""
         property string backupMessage: ""
-        readonly property var sectionNames: ({widgets:WidgetPrefs.label("Расположение виджетов", "Widget positions"), appearance:WidgetPrefs.label("Цвет и прозрачность", "Colors and opacity"),
+        readonly property var sectionNames: ({ascii:WidgetPrefs.label("Оформление ASCII", "ASCII effects"), widgets:WidgetPrefs.label("Расположение виджетов", "Widget positions"), appearance:WidgetPrefs.label("Оформление и анимации", "Appearance and animations"),
                                               power:WidgetPrefs.label("Режим питания Kiroshi", "Kiroshi power mode"), notifications:WidgetPrefs.label("Правила уведомлений", "Notification rules")})
         function runBackup(action, url) {
             backupMessage = ""
@@ -279,14 +294,16 @@ ShellRoot {
                     onActivated: index => WidgetPrefs.save("language", index === 1 ? "en" : "ru")
                 }
             }
-            RowLayout {
+            Flow {
+                Layout.fillWidth: true
                 spacing: 5
                 Repeater {
-                    model: [WidgetPrefs.label("Рабочий стол", "Desktop"),WidgetPrefs.label("Оформление", "Appearance"),WidgetPrefs.label("Оболочка", "Shell"),WidgetPrefs.label("Питание", "Power"),WidgetPrefs.label("Диагностика", "Diagnostics"),WidgetPrefs.label("Бар", "Bar")]
+                    model: [WidgetPrefs.label("Рабочий стол", "Desktop"),WidgetPrefs.label("Оформление", "Appearance"),WidgetPrefs.label("Оболочка", "Shell"),WidgetPrefs.label("Питание", "Power"),WidgetPrefs.label("Диагностика", "Diagnostics"),WidgetPrefs.label("Бар", "Bar"),"ASCII"]
                     Action {
                         required property string modelData
                         required property int index
                         text: modelData
+                        leftPadding: 10; rightPadding: 10
                         marked: win.page === index
                         onClicked: win.page = index
                     }
@@ -295,6 +312,17 @@ ShellRoot {
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
             C.ScrollView {
                 id: scroll
+                palette.window: win.color
+                palette.base: win.surface
+                palette.button: win.surface
+                palette.text: win.ink
+                palette.windowText: win.ink
+                palette.buttonText: win.ink
+                palette.highlight: win.accent
+                palette.highlightedText: win.color
+                palette.mid: win.line
+                palette.toolTipBase: win.surface
+                palette.toolTipText: win.ink
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 contentWidth: availableWidth
@@ -302,7 +330,225 @@ ShellRoot {
                 ColumnLayout {
                     width: scroll.availableWidth
                     spacing: 12
-                    Section { text: [WidgetPrefs.label("Виджеты", "Widgets"),WidgetPrefs.label("Цвет и прозрачность", "Colors and opacity"),WidgetPrefs.label("Управление оболочкой", "Shell controls"),WidgetPrefs.label("Питание и производительность", "Power and performance"),WidgetPrefs.label("Диагностика оболочки", "Shell diagnostics"),WidgetPrefs.label("Настройка бара", "Bar settings")][win.page] }
+                    Section { text: [WidgetPrefs.label("Виджеты", "Widgets"),WidgetPrefs.label("Внешний вид", "Appearance"),WidgetPrefs.label("Управление оболочкой", "Shell controls"),WidgetPrefs.label("Питание и производительность", "Power and performance"),WidgetPrefs.label("Диагностика оболочки", "Shell diagnostics"),WidgetPrefs.label("Настройка бара", "Bar settings"),WidgetPrefs.label("Режим ASCII", "ASCII mode")][win.page] }
+                    Loader {
+                        active: win.page === 6
+                        visible: active
+                        Layout.fillWidth: true
+                        sourceComponent: ColumnLayout {
+                            spacing: 12
+                            SettingCheck {
+                                objectName: "asciiEnabled"
+                                text: WidgetPrefs.label("Включить ASCII в оболочке", "Enable ASCII in the shell")
+                                checked: WidgetPrefs.asciiEnabled
+                                onClicked: WidgetPrefs.save("asciiEnabled", checked)
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                color: win.muted
+                                text: WidgetPrefs.label(
+                                    "Общий выключатель сохраняет расположение виджетов и настройки эффектов. Выбор анимации панелей находится в разделе «Оформление». Обои и блокировка настраиваются отдельно.",
+                                    "Switching off preserves your layout and effects. Choose panel animations under Appearance. Wallpaper and lock screen settings are independent.")
+                            }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: win.width < 730 ? 1 : 2
+                                columnSpacing: 14
+                                rowSpacing: 2
+                                enabled: WidgetPrefs.asciiEnabled
+                                Repeater {
+                                    model: [
+                                        ["asciiShell", WidgetPrefs.label("Терминальный стиль оболочки", "Terminal shell style")],
+                                        ["asciiVolume", WidgetPrefs.label("Индикатор громкости", "Volume indicator")],
+                                        ["asciiBrightness", WidgetPrefs.label("Индикатор яркости", "Brightness indicator")],
+                                        ["asciiNotifications", WidgetPrefs.label("Уведомления с расшифровкой", "Decoding notifications")],
+                                        ["asciiLauncher", WidgetPrefs.label("Терминальный лаунчер", "Terminal launcher")],
+                                        ["asciiPower", WidgetPrefs.label("Меню питания с анимацией", "Animated power menu")],
+                                        ["asciiArtwork", WidgetPrefs.label("Обложки в плеере", "Cover art in player")],
+                                        ["asciiWebCovers", WidgetPrefs.label("Загружать обложки по HTTPS", "Download covers over HTTPS")],
+                                        ["asciiBoot", WidgetPrefs.label("Заставка при запуске", "Startup animation")],
+                                        ["asciiLowBattery", WidgetPrefs.label("Помехи в баре при заряде ≤ 20%", "Bar glitch at ≤ 20% battery")]
+                                    ]
+                                    SettingCheck {
+                                        required property var modelData
+                                        objectName: modelData[0]
+                                        text: modelData[1]
+                                        checked: WidgetPrefs.asciiSelected(modelData[0])
+                                        onClicked: WidgetPrefs.save(modelData[0], checked)
+                                    }
+                                }
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Action {
+                                    text: WidgetPrefs.label("Показать заставку", "Preview startup")
+                                    enabled: WidgetPrefs.ascii("asciiBoot") && !bootPreview.running
+                                    onClicked: bootPreview.running = true
+                                    Process {
+                                        id: bootPreview
+                                        command: ["qs", "-c", "kiroshi", "ipc", "call", "kiroshiAscii", "previewBoot"]
+                                        onExited: code => asciiMessage.text = code === 0 ? "" : WidgetPrefs.label("Запусти обновлённую оболочку Kiroshi.", "Start the updated Kiroshi shell.")
+                                    }
+                                }
+                                Action {
+                                    text: {
+                                        switch (brightnessKeys.mode) {
+                                        case "remove": return WidgetPrefs.label("Убрать клавиши яркости Kiroshi", "Remove Kiroshi brightness keys")
+                                        case "bound": return WidgetPrefs.label("Яркость уже настроена", "Brightness keys already assigned")
+                                        case "tool": return WidgetPrefs.label("Нужен brightnessctl", "Install brightnessctl")
+                                        default: return WidgetPrefs.label("Добавить клавиши яркости", "Add brightness keys")
+                                        }
+                                    }
+                                    visible: !["missing","error"].includes(brightnessKeys.mode)
+                                    enabled: !brightnessKeys.running && ["add","remove"].includes(brightnessKeys.mode)
+                                    onClicked: brightnessKeys.exec(["python3", Quickshell.shellPath("brightness-keys.py"), brightnessKeys.mode])
+                                    Process {
+                                        id: brightnessKeys
+                                        property string mode: "status"
+                                        command: ["python3", Quickshell.shellPath("brightness-keys.py"), "status"]
+                                        running: true
+                                        stdout: StdioCollector {
+                                            onStreamFinished: {
+                                                const result = JSON.parse(text || "{}")
+                                                brightnessKeys.mode = result.mode || "error"
+                                                if (result.changed) asciiMessage.text = WidgetPrefs.label("Клавиши изменены. Перезагрузи конфигурацию MangoWM. ", "Keys updated. Reload your MangoWM configuration. ") + result.path
+                                                if (result.mode === "error") asciiMessage.text = WidgetPrefs.label("Не удалось прочитать или обновить конфигурацию MangoWM.", "Could not read or update the MangoWM configuration.")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: !!text
+                                id: asciiMessage
+                                wrapMode: Text.Wrap
+                                color: win.muted
+                            }
+                            Section { text: WidgetPrefs.label("Редактор эффектов", "Effect editor") }
+                            SettingCheck {
+                                objectName: "asciiCustom"
+                                enabled: WidgetPrefs.asciiEnabled
+                                text: WidgetPrefs.label("Использовать мои параметры", "Use my settings")
+                                checked: WidgetPrefs.values.asciiCustom !== false
+                                onClicked: WidgetPrefs.save("asciiCustom", checked)
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 158
+                                visible: WidgetPrefs.asciiEnabled
+                                color: WidgetPrefs.asciiShell ? theme.wal.blend(win.color, theme.rawAccent, 0.055) : win.surface
+                                border.color: win.line
+                                Kiroshi.AsciiCanvas {
+                                    anchors.centerIn: parent
+                                    width: Math.min(420,parent.width-24)
+                                    height: parent.height-22
+                                    kind: WidgetPrefs.asciiWidgets[Math.max(0,example.currentIndex)][0]
+                                    demo: true
+                                    objectName: "asciiPreview"
+                                    moving: win.visible && !win.minimized
+                                    foreground: theme.foreground
+                                    accent: theme.rawAccent
+                                    ink: WidgetPrefs.asciiCustom && /^#[a-f0-9]{6}$/i.test(tint.text) ? tint.text : accent
+                                    symbols: WidgetPrefs.asciiCustom && WidgetPrefs.validSymbols(glyphInput.text)
+                                        ? glyphInput.text : WidgetPrefs.asciiSymbols
+                                    uptime: 25920
+                                    weatherCode: 95
+                                }
+                            }
+                            ColumnLayout {
+                                enabled: WidgetPrefs.asciiCustom
+                                Layout.fillWidth: true
+                                spacing: 8
+                                RowLayout {
+                                    Label { Layout.fillWidth: true; text: WidgetPrefs.label("Пример", "Example") }
+                                    Choice {
+                                        id: example
+                                        implicitWidth: 242
+                                        currentIndex: 2
+                                        model: WidgetPrefs.asciiWidgets.slice(0,5).map(item => item[1])
+                                    }
+                                }
+                                RowLayout {
+                                    Label { Layout.fillWidth: true; text: WidgetPrefs.label("Плотность", "Density") }
+                                    Choice {
+                                        objectName: "asciiDensity"
+                                        model: ["75%", "100%", "125%"]
+                                        currentIndex: [0.75,1,1.25].indexOf(WidgetPrefs.asciiDensity)
+                                        onActivated: i => WidgetPrefs.save("asciiDensity",[0.75,1,1.25][i])
+                                    }
+                                }
+                                RowLayout {
+                                    Label { Layout.fillWidth: true; text: WidgetPrefs.label("Скорость", "Speed") }
+                                    Choice {
+                                        objectName: "asciiSpeed"
+                                        model: ["0.5×", "1×", "1.5×", "2×"]
+                                        currentIndex: [0.5,1,1.5,2].indexOf(WidgetPrefs.asciiSpeed)
+                                        onActivated: i => WidgetPrefs.save("asciiSpeed",[0.5,1,1.5,2][i])
+                                    }
+                                }
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Repeater {
+                                        model: [WidgetPrefs.defaultSymbols, ".:-=+*#%@", "░▒▓█", "⠂⠆⠖⠶⣶⣿", "01X#"]
+                                        Action {
+                                            required property string modelData
+                                            text: modelData
+                                            marked: WidgetPrefs.asciiSymbols === modelData
+                                            onClicked: WidgetPrefs.save("asciiSymbols",modelData)
+                                        }
+                                    }
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    color: win.muted
+                                    text: WidgetPrefs.label("От 3 до 24 символов от светлых штрихов к сплошной заливке. Оставь цвет пустым для системной палитры.", "Use 3–24 glyphs, from sparse strokes to solid fill. Leave color empty for the system palette.")
+                                }
+                                RowLayout {
+                                    AsciiField {
+                                        id: glyphInput
+                                        objectName: "asciiSymbols"
+                                        Layout.fillWidth: true
+                                        maximumLength: 24
+                                        text: WidgetPrefs.asciiSymbols
+                                        Accessible.name: WidgetPrefs.label("Символы", "Characters")
+                                        onAccepted: if (applyStyle.enabled) applyStyle.clicked()
+                                    }
+                                    AsciiField {
+                                        id: tint
+                                        objectName: "asciiColor"
+                                        Layout.preferredWidth: 114
+                                        maximumLength: 7
+                                        text: WidgetPrefs.asciiColor
+                                        placeholderText: "#RRGGBB"
+                                        Accessible.name: WidgetPrefs.label("Цвет ASCII", "ASCII color")
+                                        onAccepted: if (applyStyle.enabled) applyStyle.clicked()
+                                    }
+                                    Action {
+                                        id: applyStyle
+                                        text: WidgetPrefs.label("Применить", "Apply")
+                                        enabled: WidgetPrefs.validSymbols(glyphInput.text) && (!tint.text || /^#[a-f0-9]{6}$/i.test(tint.text))
+                                        onClicked: WidgetPrefs.saveValues({asciiSymbols:glyphInput.text,asciiColor:tint.text})
+                                    }
+                                }
+                                Label {
+                                    visible: !applyStyle.enabled
+                                    Layout.fillWidth: true
+                                    color: win.accent
+                                    wrapMode: Text.Wrap
+                                    text: WidgetPrefs.label("Проверь символы без пробелов и формат цвета #RRGGBB.", "Check the glyphs (no spaces) and the #RRGGBB color.")
+                                }
+                                Action {
+                                    text: WidgetPrefs.label("Сбросить параметры эффектов", "Reset effect settings")
+                                    onClicked: WidgetPrefs.saveValues({asciiColor:"",asciiSymbols:WidgetPrefs.defaultSymbols,asciiSpeed:1,asciiDensity:1})
+                                }
+                            }
+                        }
+                    }
                     ColumnLayout {
                         visible: win.page === 5
                         Layout.fillWidth: true
@@ -409,6 +655,20 @@ ShellRoot {
                             onClicked: WidgetPrefs.save("barGroups", WidgetPrefs.barDefaults)
                         }
                     }
+                    RowLayout {
+                        visible: win.page === 0 && !WidgetPrefs.asciiEnabled
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: win.muted
+                            text: WidgetPrefs.label("ASCII выключен. Можно заранее расставить виджеты.", "ASCII is off. You can still arrange its widgets.")
+                        }
+                        Action {
+                            text: WidgetPrefs.label("Включить ASCII", "Enable ASCII")
+                            onClicked: WidgetPrefs.save("asciiEnabled",true)
+                        }
+                    }
                     Kiroshi.WidgetPreview {
                         visible: win.page === 0
                         Layout.fillWidth: true
@@ -419,6 +679,7 @@ ShellRoot {
                         visible: win.page === 0
                         Action {
                             id: widgetList
+                            objectName: "widgetList"
                             checkable: true
                             text: checked ? WidgetPrefs.label("Свернуть список", "Collapse list") : WidgetPrefs.label("Настроить списком", "Edit as list")
                         }
@@ -427,16 +688,50 @@ ShellRoot {
                             onClicked: WidgetPrefs.resetWidgets()
                         }
                     }
+                    ColumnLayout {
+                        visible: win.page === 0 && (WidgetPrefs.values.artWeather > 0 || !!WidgetPrefs.weatherCity)
+                        Layout.fillWidth: true
+                        spacing: 6
+                        RowLayout {
+                            Label { text: WidgetPrefs.label("Погода", "Weather") }
+                            AsciiField {
+                                id: city
+                                objectName: "weatherCity"
+                                Layout.fillWidth: true
+                                maximumLength: 80
+                                text: WidgetPrefs.weatherCity
+                                placeholderText: WidgetPrefs.label("Город для погоды", "Weather city")
+                                Accessible.name: placeholderText
+                                onAccepted: if (saveCity.enabled) saveCity.clicked()
+                            }
+                            Action {
+                                id: saveCity
+                                objectName: "saveWeatherCity"
+                                text: WidgetPrefs.label("Сохранить город", "Save city")
+                                enabled: city.text.trim() !== WidgetPrefs.weatherCity && city.text.trim().length !== 1
+                                onClicked: WidgetPrefs.save("weatherCity",city.text.trim())
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: win.muted
+                            text: WidgetPrefs.label("Когда виджет виден, он передаёт указанный город в Open-Meteo. Чтобы остановить запросы, скрой виджет или очисти город и сохрани.", "The visible widget sends your chosen city to Open-Meteo. Hide it or clear and save the city to stop requests.")
+                        }
+                    }
                     Repeater {
                         model: win.page === 0 && widgetList.checked ? WidgetPrefs.catalog : []
                         RowLayout {
                             id: setting
                             required property var modelData
                             Layout.fillWidth: true
-                            Label { Layout.fillWidth: true; text: setting.modelData[1] }
+                            Label { Layout.fillWidth: true; text: setting.modelData[1]; elide: Text.ElideRight }
                             Choice {
+                                objectName: setting.modelData[0]
+                                Accessible.name: setting.modelData[1]
+                                implicitWidth: 192
                                 model: WidgetPrefs.positions
-                                currentIndex: WidgetPrefs.position(setting.modelData)
+                                currentIndex: model.length ? WidgetPrefs.position(setting.modelData) : -1
                                 onActivated: i => WidgetPrefs.placeWidget(setting.modelData[0], i, WidgetPrefs.widgetZones[i].length)
                             }
                         }
@@ -454,6 +749,134 @@ ShellRoot {
                                 onActivated: index => WidgetPrefs.save("minimalBar", index === 1)
                             }
                         }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Section { text: WidgetPrefs.label("Анимация панелей", "Panel animations"); Layout.fillWidth: true }
+                            SettingCheck {
+                                objectName: "panelAnimations"
+                                Layout.fillWidth: false
+                                checked: WidgetPrefs.panelAnimations
+                                text: checked ? WidgetPrefs.label("Включена", "Enabled") : WidgetPrefs.label("Выключена", "Disabled")
+                                Accessible.name: WidgetPrefs.label("Анимация панелей", "Panel animations")
+                                onClicked: WidgetPrefs.save("panelAnimations",checked)
+                            }
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: win.width < 650 ? 1 : 2
+                            columnSpacing: 20
+                            rowSpacing: 10
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 350
+                                spacing: 9
+                                enabled: WidgetPrefs.panelAnimations
+                                opacity: enabled ? 1 : 0.52
+                                RowLayout {
+                                    Label { text: WidgetPrefs.label("Эффект", "Effect"); Layout.fillWidth: true }
+                                    Choice {
+                                        objectName: "panelStyle"
+                                        Accessible.name: WidgetPrefs.label("Эффект панели", "Panel effect")
+                                        implicitWidth: 202
+                                        model: [WidgetPrefs.label("Сборка ASCII", "ASCII reveal"),
+                                                WidgetPrefs.label("От края бара", "From the bar"),
+                                                WidgetPrefs.label("Справа", "From the right"),
+                                                WidgetPrefs.label("Проявление", "Fade"),
+                                                WidgetPrefs.label("Масштаб", "Zoom"),
+                                                WidgetPrefs.label("Разворачивание", "Unfold")]
+                                        // ComboBox resets to zero when the label model is translated.
+                                        currentIndex: model.length ? WidgetPrefs.panelStyles.indexOf(WidgetPrefs.panelStyle) : -1
+                                        onActivated: i => WidgetPrefs.save("panelStyle",WidgetPrefs.panelStyles[i])
+                                    }
+                                }
+                                RowLayout {
+                                    Label { text: WidgetPrefs.label("Скорость", "Speed"); Layout.fillWidth: true }
+                                    Label {
+                                        color: win.muted
+                                        visible: WidgetPrefs.panelEffect !== "none"
+                                        text: WidgetPrefs.panelDuration(WidgetPrefs.panelEffect, panelSpeed.value) + WidgetPrefs.label(" мс", " ms")
+                                    }
+                                    Label {
+                                        Layout.preferredWidth: 55
+                                        horizontalAlignment: Text.AlignRight
+                                        text: panelSpeed.value.toLocaleString(WidgetPrefs.locale, "f",
+                                            Number.isInteger(panelSpeed.value) ? 0 : Number.isInteger(panelSpeed.value*2) ? 1 : 2) + "×"
+                                        color: win.accent
+                                        font.bold: true
+                                    }
+                                }
+                                C.Slider {
+                                    id: panelSpeed
+                                    objectName: "panelSpeed"
+                                    Accessible.name: WidgetPrefs.label("Скорость анимации панелей", "Panel animation speed")
+                                    Layout.fillWidth: true
+                                    from: 0.5
+                                    to: 3
+                                    stepSize: 0.25
+                                    snapMode: C.Slider.SnapAlways
+                                    value: WidgetPrefs.panelSpeed
+                                    // Save once on release, including when using arrow keys.
+                                    property bool edited: false
+                                    function commit() {
+                                        if (!edited || pressed) return
+                                        edited = false
+                                        if (value !== WidgetPrefs.panelSpeed)
+                                            WidgetPrefs.save("panelSpeed", value)
+                                    }
+                                    onMoved: { edited = true; commit() }
+                                    onPressedChanged: if (!pressed) commit()
+                                    padding: 2
+                                    implicitHeight: 24
+                                    background: Rectangle {
+                                        x: panelSpeed.leftPadding
+                                        y: Math.round((panelSpeed.height-height)/2)
+                                        height: 4; width: panelSpeed.availableWidth
+                                        color: win.line
+                                        Rectangle { width: parent.width*panelSpeed.visualPosition; height: parent.height; color: win.accent }
+                                    }
+                                    handle: Rectangle {
+                                        x: panelSpeed.leftPadding + panelSpeed.visualPosition * (panelSpeed.availableWidth-width)
+                                        y: Math.round((panelSpeed.height-height)/2)
+                                        width: 12; height: 18
+                                        color: panelSpeed.pressed ? win.ink : win.accent
+                                        border.color: panelSpeed.visualFocus ? win.ink : win.accent
+                                    }
+                                }
+                                RowLayout {
+                                    Action {
+                                        objectName: "replayPanel"
+                                        text: WidgetPrefs.label("Повторить", "Replay")
+                                        enabled: WidgetPrefs.panelEffect !== "none"
+                                        onClicked: panelPreview.replay()
+                                    }
+                                    Action {
+                                        objectName: "resetPanelSpeed"
+                                        text: WidgetPrefs.label("Скорость 1×", "Speed 1×")
+                                        enabled: WidgetPrefs.panelSpeed !== 1
+                                        onClicked: WidgetPrefs.save("panelSpeed",1)
+                                    }
+                                }
+                            }
+                            Kiroshi.PanelPreview {
+                                id: panelPreview
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 306
+                                theme: win
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            color: win.muted
+                            wrapMode: Text.Wrap
+                            text: !WidgetPrefs.panelAnimations
+                                ? WidgetPrefs.label("Панели открываются и закрываются сразу. Эффект и скорость сохранены.", "Panels open and close instantly. Your effect and speed are saved.")
+                                : WidgetPrefs.savingPower
+                                ? WidgetPrefs.label("Энергосбережение временно отключило анимацию панелей.", "Power saving temporarily disables panel animations.")
+                                : WidgetPrefs.panelStyle === "ascii" && !WidgetPrefs.asciiEnabled
+                                ? WidgetPrefs.label("ASCII выключен. Пока панели выезжают от края бара.", "ASCII is off. Panels slide from the bar for now.")
+                                : WidgetPrefs.label("Применяется к меню бара и лаунчеру. Нажми на пример, чтобы повторить.", "Applies to bar menus and the launcher. Click the preview to replay.")
+                        }
+                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
                         RowLayout {
                             Layout.fillWidth: true
                             Label { text: WidgetPrefs.label("Шрифт интерфейса", "Interface font") }
@@ -486,6 +909,8 @@ ShellRoot {
                                 font.family: WidgetPrefs.defaultFont
                                 color: win.ink
                                 placeholderTextColor: win.muted
+                                selectionColor: win.accent
+                                selectedTextColor: win.color
                                 background: Rectangle { color: win.surface; border.color: win.accent }
                                 Keys.onEscapePressed: fontPicker.checked = false
                                 onTextChanged: fonts.positionViewAtBeginning()
@@ -541,10 +966,89 @@ ShellRoot {
                                 }
                             }
                         }
-                        SettingCheck {
-                            text: "ASCII"
-                            checked: WidgetPrefs.asciiWallpaper
-                            onClicked: WidgetPrefs.save("asciiWallpaper", checked)
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Section { text: WidgetPrefs.label("Обои", "Wallpaper"); Layout.fillWidth: true }
+                            SettingCheck {
+                                objectName: "asciiWallpaper"
+                                text: "ASCII"
+                                Layout.fillWidth: false
+                                Accessible.name: WidgetPrefs.label("Обои ASCII", "ASCII wallpaper")
+                                checked: WidgetPrefs.asciiWallpaper
+                                onClicked: WidgetPrefs.save("asciiWallpaper", checked)
+                            }
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: win.width < 620 ? 1 : 2
+                            columnSpacing: 20
+                            rowSpacing: 10
+                            visible: WidgetPrefs.asciiWallpaper
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Label { text: WidgetPrefs.label("Стиль", "Style"); Layout.fillWidth: true }
+                                    Choice {
+                                        id: wallpaperStylePicker
+                                        objectName: "asciiWallpaperStyle"
+                                        hoverEnabled: true
+                                        Accessible.name: WidgetPrefs.label("Стиль ASCII", "ASCII style")
+                                        model: WidgetPrefs.wallpaperStyleNames
+                                        currentIndex: model.length ? WidgetPrefs.wallpaperStyles.indexOf(WidgetPrefs.asciiWallpaperStyle) : -1
+                                        onActivated: i => WidgetPrefs.save("asciiWallpaperStyle", WidgetPrefs.wallpaperStyles[i])
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Label { text: WidgetPrefs.label("Размер знаков", "Glyph size"); Layout.fillWidth: true }
+                                    Choice {
+                                        objectName: "asciiWallpaperSize"
+                                        Accessible.name: WidgetPrefs.label("Размер знаков", "Glyph size")
+                                        model: WidgetPrefs.wallpaperSizeNames
+                                        currentIndex: model.length ? WidgetPrefs.wallpaperSizes.indexOf(WidgetPrefs.asciiWallpaperSize) : -1
+                                        onActivated: i => WidgetPrefs.save("asciiWallpaperSize", WidgetPrefs.wallpaperSizes[i])
+                                    }
+                                }
+                            }
+                            Loader {
+                                active: win.page === 1 && WidgetPrefs.asciiWallpaper
+                                Layout.alignment: Qt.AlignHCenter
+                                sourceComponent: Kiroshi.WallpaperPreview {
+                                    id: wallPreview
+                                    objectName: "asciiWallpaperPreview"
+                                    highlightedStyle: wallpaperStylePicker.popup.visible ? wallpaperStylePicker.highlightedIndex : -1
+                                    readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME")
+                                        || Quickshell.env("HOME") + "/.local/state") + "/kiroshi/"
+                                    script: Quickshell.shellPath("../quickshell/wallpaper-render.sh")
+                                    color: win.surface
+                                    border.color: win.line
+                                    textColor: win.muted
+                                    imagePath: ""
+                                    effect: "none"
+                                    strength: 0
+                                    FileView {
+                                        path: wallPreview.stateDir + "wallpaper"
+                                        printErrors: false
+                                        watchChanges: true
+                                        onFileChanged: reload()
+                                        onLoaded: wallPreview.imagePath = text().trim()
+                                    }
+                                    FileView {
+                                        path: wallPreview.stateDir + "wallpaper-filter"
+                                        printErrors: false
+                                        watchChanges: true
+                                        onFileChanged: reload()
+                                        onLoaded: {
+                                            const fields = text().trim().split(/\s+/)
+                                            if (fields.length < 2) return
+                                            wallPreview.effect = fields[0]
+                                            wallPreview.strength = Number(fields[1])
+                                        }
+                                    }
+                                }
+                            }
                         }
                         SettingCheck {
                             text: WidgetPrefs.label("Менять обои случайным образом каждые 10 минут", "Change to a random wallpaper every 10 minutes")
@@ -607,7 +1111,7 @@ ShellRoot {
                                     Rectangle {
                                         x: 12; anchors.verticalCenter: parent.verticalCenter
                                         width: 9; height: 9; radius: 0
-                                        color: parent.modelData[1] || "#c0ccc5"
+                                        color: parent.modelData[1] || theme.paletteAccent
                                         border.color: win.line
                                     }
                                     onClicked: WidgetPrefs.save("accent",modelData[1])
@@ -702,6 +1206,18 @@ ShellRoot {
                         visible: win.page === 3
                         Layout.fillWidth: true
                         spacing: 12
+                        SettingCheck {
+                            text: WidgetPrefs.label("Отключить заставку при бездействии", "Disable the idle screensaver")
+                            checked: WidgetPrefs.preventIdle
+                            onClicked: WidgetPrefs.save("preventIdle", checked)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: win.muted
+                            text: WidgetPrefs.label("Экран останется включённым. Блокировка вручную и перед сном сохранится.",
+                                "The screen stays awake. Manual locking and locking before sleep still work.")
+                        }
                         Repeater {
                             model: [
                                 ["ultra",WidgetPrefs.label("Макс. экономия", "Ultra saving"),WidgetPrefs.label("Отключает CPU Boost при поддержке драйвером и убирает виджеты рабочего стола. Метрики раз в минуту, в открытой панели — раз в 5 с.", "Disables CPU Boost on supported drivers and hides desktop widgets. Metrics update every minute, or every 5 seconds in an open panel.")],

@@ -9,8 +9,7 @@ PanelWindow {
     screen: modelData
 
     readonly property var corners: [1, 2, 3, 4].map(
-        position => WidgetPrefs.desktopWidgetsEnabled
-            ? WidgetPrefs.widgetZones[position] : [])
+        position => WidgetPrefs.widgetZones[position].filter(item => WidgetPrefs.widgetAllowed(item[0])))
     readonly property bool usesLeft: corners[0].length > 0 || corners[2].length > 0
     readonly property bool usesRight: corners[1].length > 0 || corners[3].length > 0
     readonly property bool usesTop: corners[0].length > 0 || corners[1].length > 0
@@ -36,9 +35,19 @@ PanelWindow {
 
     component CornerGrid: Grid {
         id: grid
-        required property var items
-        required property var outputScreen
-        readonly property int rowsAvailable: Math.max(1, Math.floor((outputScreen.height - 80) / 155))
+        required property int corner
+        readonly property var items: desktop.corners[corner]
+        readonly property var outputScreen: desktop.modelData
+        // Top and bottom grids share a side. Wrap into another column before
+        // a newly placed card can cover the opposite corner.
+        readonly property int rowsAvailable: {
+            const rows = Math.max(1, Math.floor((outputScreen.height-80)/155))
+            const top = desktop.corners[corner%2].length
+            const bottom = desktop.corners[corner%2+2].length
+            if (!top || !bottom || top+bottom <= rows) return rows
+            const split = Math.max(1, Math.min(rows-1, Math.round(rows*top/(top+bottom))))
+            return corner < 2 ? split : Math.max(1,rows-split)
+        }
         columns: Math.max(1, Math.ceil(items.length / rowsAvailable))
         spacing: 6
         Repeater {
@@ -52,8 +61,8 @@ PanelWindow {
         }
     }
 
-    CornerGrid { id: topLeft; anchors.top: parent.top; anchors.left: parent.left; items: desktop.corners[0]; outputScreen: desktop.modelData }
-    CornerGrid { id: topRight; anchors.top: parent.top; anchors.right: parent.right; items: desktop.corners[1]; outputScreen: desktop.modelData }
-    CornerGrid { id: bottomLeft; anchors.bottom: parent.bottom; anchors.left: parent.left; items: desktop.corners[2]; outputScreen: desktop.modelData }
-    CornerGrid { id: bottomRight; anchors.bottom: parent.bottom; anchors.right: parent.right; items: desktop.corners[3]; outputScreen: desktop.modelData }
+    CornerGrid { id: topLeft; anchors.top: parent.top; anchors.left: parent.left; corner: 0 }
+    CornerGrid { id: topRight; anchors.top: parent.top; anchors.right: parent.right; corner: 1 }
+    CornerGrid { id: bottomLeft; anchors.bottom: parent.bottom; anchors.left: parent.left; corner: 2 }
+    CornerGrid { id: bottomRight; anchors.bottom: parent.bottom; anchors.right: parent.right; corner: 3 }
 }

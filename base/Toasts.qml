@@ -59,8 +59,13 @@ Variants {
                 width: column.width
                 height: content.implicitHeight + 24
                 color: Theme.surface
-                border.width: 1
+                border.width: WidgetPrefs.asciiNotifications ? 0 : 1
                 border.color: toastHover.hovered ? Theme.muted : Theme.line
+                AsciiFrame {
+                    visible: WidgetPrefs.asciiNotifications
+                    heavy: toast.n.urgency === NotificationUrgency.Critical
+                    ink: heavy ? Theme.alert : toastHover.hovered ? Theme.fg : WidgetPrefs.asciiColor || Theme.accent
+                }
 
                 MouseArea {
                     anchors.fill: parent
@@ -70,6 +75,7 @@ Variants {
 
                 // цветная кромка по важности
                 Rectangle {
+                    visible: !WidgetPrefs.asciiNotifications
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
@@ -92,18 +98,19 @@ Variants {
                         spacing: 6
 
                         Image {
-                            visible: source !== ""
+                            visible: !WidgetPrefs.asciiNotifications && source !== ""
                             Layout.preferredWidth: 22
                             Layout.preferredHeight: 22
                             Layout.alignment: Qt.AlignVCenter
                             fillMode: Image.PreserveAspectFit
-                            source: Notif.iconSource(toast.n)
+                            source: WidgetPrefs.asciiNotifications ? "" : Notif.iconSource(toast.n)
                         }
 
                         Text {
                             Layout.fillWidth: true
-                            text: Notif.appLabel(toast.n)
-                            color: Theme.accent
+                            text: WidgetPrefs.asciiNotifications ? "[ " + Notif.appLabel(toast.n) + " ]" : Notif.appLabel(toast.n)
+                            textFormat: Text.PlainText
+                            color: WidgetPrefs.asciiNotifications ? WidgetPrefs.asciiColor || Theme.accent : Theme.accent
                             elide: Text.ElideRight
                             font.family: Theme.mono
                             font.pixelSize: Theme.fontSize
@@ -118,7 +125,7 @@ Variants {
                         }
 
                         Text {
-                            text: "×"
+                            text: WidgetPrefs.asciiNotifications ? "[×]" : "×"
                             color: closeHover.hovered ? Theme.alert : Theme.dim
                             font.family: Theme.mono
                             font.pixelSize: Theme.fontSize + 2
@@ -132,29 +139,29 @@ Variants {
                         }
                     }
 
-                    Text {
+                    AsciiDecode {
                         Layout.fillWidth: true
                         visible: text !== ""
                         text: toast.n.summary
-                        textFormat: Text.PlainText
+                        critical: toast.n.urgency === NotificationUrgency.Critical
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
-                        color: Theme.fg
+                        ink: Theme.fg
                         font.family: Theme.mono
                         font.pixelSize: Theme.fontSize + 3
                         font.bold: true
                     }
 
-                    Text {
+                    AsciiDecode {
                         Layout.fillWidth: true
                         visible: text !== ""
                         text: toast.n.body
-                        textFormat: Text.PlainText
+                        critical: toast.n.urgency === NotificationUrgency.Critical
                         wrapMode: Text.Wrap
                         maximumLineCount: 4
                         elide: Text.ElideRight
-                        color: Theme.muted
+                        ink: Theme.muted
                         font.family: Theme.mono
                         font.pixelSize: Theme.fontSize + 1
                         lineHeight: 1.15
@@ -176,13 +183,14 @@ Variants {
                                 implicitWidth: actionLabel.implicitWidth + 14
                                 implicitHeight: 26
                                 color: actionHover.hovered ? Theme.line : "transparent"
-                                border.width: 1
+                                border.width: WidgetPrefs.asciiNotifications ? 0 : 1
                                 border.color: Theme.line
 
                                 Text {
                                     id: actionLabel
                                     anchors.centerIn: parent
-                                    text: actionBtn.modelData.text
+                                    text: WidgetPrefs.asciiNotifications ? "[ " + actionBtn.modelData.text + " ]" : actionBtn.modelData.text
+                                    textFormat: Text.PlainText
                                     color: actionHover.hovered ? Theme.fg : Theme.muted
                                     font.family: Theme.mono
                                     font.pixelSize: Theme.fontSize

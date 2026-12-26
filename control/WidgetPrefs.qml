@@ -21,7 +21,72 @@ QtObject {
         ["battery",prefs.label("Автономность", "Battery runtime"),0],
         ["wifi",prefs.label("Подключение Wi-Fi", "Wi-Fi connection"),0],
         ["updates",prefs.label("Обновления пакетов", "Package updates"),0]
+    ].concat(asciiWidgets)
+    readonly property var asciiWidgets: [
+        ["artSpectrum", label("ASCII · Звуковая волна", "ASCII · Sound wave"), 0],
+        ["artWeather", label("ASCII · Погода", "ASCII · Weather"), 0],
+        ["artPlanet", label("ASCII · Земля", "ASCII · Earth"), 0],
+        ["artAquarium", label("ASCII · Аквариум", "ASCII · Aquarium"), 0],
+        ["artTree", label("ASCII · Дерево", "ASCII · Tree"), 0],
+        ["artCover", label("ASCII · Обложка", "ASCII · Cover art"), 0]
     ]
+    function isAsciiWidget(key) { return asciiWidgets.some(item => item[0] === key) }
+    // The master switch gates presentation and data sources. Keep each
+    // individual preference and widget position intact while it is off.
+    // Avoid constructing default widgets or starting their data sources
+    // during the first read of a profile that has them switched off.
+    property bool settingsLoaded: false
+    readonly property bool asciiEnabled: settingsLoaded && values.asciiEnabled !== false
+    function asciiSelected(key) {
+        return key === "asciiWebCovers" ? values[key] === true : values[key] !== false
+    }
+    function ascii(key) { return asciiEnabled && asciiSelected(key) }
+    readonly property bool asciiShell: ascii("asciiShell")
+    function barSymbol(key, normal) {
+        if (!asciiShell) return normal
+        return ({brand:">_" + normal, wifi:"▂▅▇", bluetooth:"BT", notifications:"[!]",
+                 wallpaper:"[▦]", power:"[⏻]"})[key] || normal
+    }
+    function batteryGlitch(level, state) {
+        return ascii("asciiLowBattery") && !savingPower && !minimalBar && level >= 0
+            && level <= 20 && state === "Discharging"
+    }
+    // Before panel effects had dedicated controls, the sweep was a single ASCII
+    // switch. Keep existing choices when opening an older profile.
+    readonly property var panelStyles: ["ascii", "slide", "side", "fade", "zoom", "unfold"]
+    readonly property bool panelAnimations: values.panelAnimations !== false
+    readonly property string panelStyle: panelStyles.includes(values.panelStyle)
+        ? values.panelStyle : values.asciiPanels === false ? "slide" : "ascii"
+    readonly property real panelSpeed: typeof values.panelSpeed === "number"
+        && values.panelSpeed >= 0.5 && values.panelSpeed <= 3 ? values.panelSpeed : 1
+    readonly property string panelEffect: !settingsLoaded || !panelAnimations || savingPower ? "none"
+        : panelStyle === "ascii" && !asciiEnabled ? "slide" : panelStyle
+    function panelDuration(effect, speed) {
+        const ms = {ascii: 240, slide: 160, side: 160, fade: 160, zoom: 180, unfold: 200}
+        return Math.round((ms[effect] || 0) / (speed || panelSpeed))
+    }
+    readonly property bool asciiNotifications: ascii("asciiNotifications")
+    readonly property bool asciiLauncher: ascii("asciiLauncher")
+    readonly property bool asciiPower: ascii("asciiPower")
+    readonly property bool asciiArtwork: ascii("asciiArtwork")
+    readonly property bool asciiCustom: ascii("asciiCustom")
+    readonly property string defaultSymbols: "·:+=*#▓█"
+    function validSymbols(s) {
+        return typeof s === "string" && s.length >= 3 && s.length <= 24
+            && !/[^\x21-\x7e\u00a1-\u02ff\u0370-\u052f\u2190-\u22ff\u2500-\u28ff]/.test(s)
+    }
+    readonly property string asciiSymbols: asciiCustom && validSymbols(values.asciiSymbols)
+        ? values.asciiSymbols : defaultSymbols
+    readonly property real asciiDensity: asciiCustom && [0.75,1,1.25].includes(values.asciiDensity)
+        ? values.asciiDensity : 1
+    readonly property real asciiSpeed: asciiCustom && [0.5,1,1.5,2].includes(values.asciiSpeed)
+        ? values.asciiSpeed : 1
+    readonly property string asciiColor: asciiCustom && /^#[a-f0-9]{6}$/i.test(values.asciiColor || "")
+        ? values.asciiColor : ""
+    readonly property string asciiFont: [defaultFont, "Iosevka Nerd Font Mono", "DejaVu Sans Mono"]
+        .find(name => installedFonts.includes(name)) || "monospace"
+    readonly property string weatherCity: typeof values.weatherCity === "string"
+        ? values.weatherCity.trim().slice(0, 80) : ""
     readonly property var positions: [prefs.label("Скрыт", "Hidden"),prefs.label("Сверху слева", "Top left"),prefs.label("Сверху справа", "Top right"),prefs.label("Снизу слева", "Bottom left"),prefs.label("Снизу справа", "Bottom right")]
     readonly property var barDefaults: ([["brand", "tags", "title"], [], ["media", "volume", "mic", "cpu", "mem", "battery", "tray", "layout", "wifi", "bluetooth", "notifications", "clock", "wallpaper", "power"], ["cursor", "updates"]])
     readonly property var barNames: ({
@@ -93,12 +158,38 @@ QtObject {
     function showWhen(key, needed) { return conditional(key) ? needed : !minimalBar }
     property var values: ({})
     readonly property bool asciiWallpaper: values.asciiWallpaper === true
+    readonly property var wallpaperStyleOptions: [
+        ["classic", label("Символы", "Text")],
+        ["block", label("Блоки", "Blocks")],
+        ["braille", label("Брайль", "Braille")],
+        ["matrix", label("Матрица", "Matrix")],
+        ["eye", label("Глаз", "Eye")],
+        ["glitch", label("Глитч", "Glitch")],
+        ["hex", "HEX"],
+        ["lines", label("Линии", "Lines")],
+        ["petscii", "PETSCII"],
+        ["flow", label("Потоки", "Flow")],
+        ["stars", label("Звёзды", "Stars")],
+        ["teletext", label("Телетекст", "Teletext")]
+    ]
+    readonly property var wallpaperStyles: wallpaperStyleOptions.map(option => option[0])
+    readonly property var wallpaperStyleNames: wallpaperStyleOptions.map(option => option[1])
+    readonly property var wallpaperSizes: ["fine", "normal", "large"]
+    readonly property var wallpaperSizeNames: [label("Мелкие", "Small"), label("Средние", "Medium"), label("Крупные", "Large")]
+    readonly property string asciiWallpaperStyle: wallpaperStyles.includes(values.asciiWallpaperStyle)
+        ? values.asciiWallpaperStyle : "classic"
+    readonly property string asciiWallpaperSize: wallpaperSizes.includes(values.asciiWallpaperSize)
+        ? values.asciiWallpaperSize : "normal"
+    // A single change notification for the active render, including backup restores.
+    readonly property string asciiWallpaperMode: asciiWallpaper
+        ? asciiWallpaperStyle + "/" + asciiWallpaperSize : "plain"
     readonly property bool rotateWallpaper: values.rotateWallpaper === true
     readonly property bool autoHideBar: values.autoHideBar === true
     readonly property bool minimalBar: values.minimalBar === true
     readonly property string language: values.language === "en" ? "en" : "ru"
     readonly property var locale: Qt.locale(language === "en" ? "en_US" : "ru_RU")
     function label(ru, en) { return language === "en" ? en : ru }
+    readonly property bool preventIdle: values.preventIdle === true
     readonly property string powerMode: ["ultra","eco","balanced","performance"].includes(values.powerMode) ? values.powerMode : "balanced"
     readonly property bool ultraSaving: powerMode === "ultra"
     readonly property bool desktopWidgetsEnabled: !minimalBar && !ultraSaving
@@ -140,7 +231,13 @@ QtObject {
         for (const item of catalog) defaults[item[0]] = item[2]
         saveValues(defaults)
     }
-    function enabled(key) { return desktopWidgetsEnabled && position(catalog.find(item => item[0] === key)) > 0 }
+    function widgetAllowed(key) {
+        return settingsLoaded && desktopWidgetsEnabled && (asciiEnabled || !isAsciiWidget(key))
+    }
+    function enabled(key) {
+        const item = catalog.find(item => item[0] === key)
+        return !!item && widgetAllowed(key) && position(item) > 0
+    }
     readonly property string defaultFont: "JetBrainsMono Nerd Font Mono"
     readonly property var installedFonts: Qt.fontFamilies()
     readonly property string interfaceFont: typeof values.interfaceFont === "string"
@@ -175,11 +272,13 @@ QtObject {
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
+        onLoadFailed: prefs.settingsLoaded = true
         onLoaded: {
             try {
                 const data = JSON.parse(text())
                 if (data && typeof data === "object" && !Array.isArray(data)) prefs.values = data
             } catch(e) { prefs.message = prefs.label("Не удалось прочитать настройки", "Could not read settings") }
+            prefs.settingsLoaded = true
         }
         onSaveFailed: prefs.message = prefs.label("Не удалось записать настройки", "Could not save settings")
         onSaved: prefs.message = ""

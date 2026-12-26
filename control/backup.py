@@ -1,6 +1,7 @@
 """Read and restore the user-facing Kiroshi settings, one section at a time."""
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -8,10 +9,18 @@ from urllib.parse import urlsplit, unquote
 
 CONFIG = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "kiroshi-control.json"
 RULES = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "kiroshi/notification-rules.json"
+ASCII_SWITCHES = ("asciiEnabled asciiShell asciiVolume asciiBrightness asciiPanels asciiNotifications "
+                  "asciiLauncher asciiPower asciiArtwork asciiWebCovers asciiBoot asciiLowBattery asciiCustom").split()
+WALLPAPER_STYLES = ("classic", "block", "braille", "matrix", "eye", "glitch", "hex",
+                    "lines", "petscii", "flow", "stars", "teletext")
 GROUPS = {
-    "widgets": "cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week storage swatches nowPlaying uptime inbox yearDots widgetOrder".split(),
-    "appearance": ["interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper", "asciiWallpaper"],
-    "power": ["powerMode"],
+    "widgets": ("cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week "
+                "storage swatches nowPlaying uptime inbox yearDots widgetOrder artSpectrum artWeather "
+                "artPlanet artAquarium artTree artCover").split(),
+    "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity"],
+    "appearance": ["panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
+                   "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize"],
+    "power": ["powerMode", "preventIdle"],
 }
 SECTIONS = {*GROUPS, "notifications"}
 
@@ -67,6 +76,12 @@ def validate(sections):
                 ok = type(value) is int and 0 <= value <= 4
             elif key == "conditionalModules":
                 ok = isinstance(value, list) and all(item in ("battery", "mic", "updates") for item in value)
+            elif key == "panelAnimations":
+                ok = type(value) is bool
+            elif key == "panelStyle":
+                ok = value in ("ascii", "slide", "side", "fade", "zoom", "unfold")
+            elif key == "panelSpeed":
+                ok = type(value) in (float, int) and 0.5 <= value <= 3
             elif key == "barEdge":
                 ok = value in ("top", "bottom")
             elif key == "barFrame":
@@ -80,16 +95,27 @@ def validate(sections):
                 if ok:
                     items = [item for group in value for item in group]
                     ok = len(items) == len(set(items))
-            elif key in ("minimalBar", "autoHideBar", "rotateWallpaper", "asciiWallpaper"):
+            elif key in ASCII_SWITCHES or key in ("preventIdle", "minimalBar", "autoHideBar", "rotateWallpaper", "asciiWallpaper"):
                 ok = type(value) is bool
+            elif key == "asciiWallpaperStyle":
+                ok = value in WALLPAPER_STYLES
+            elif key == "asciiWallpaperSize":
+                ok = value in ("fine", "normal", "large")
+            elif key == "asciiSymbols":
+                ok = isinstance(value, str) and bool(re.fullmatch(
+                    r"[\x21-\x7e\u00a1-\u02ff\u0370-\u052f\u2190-\u22ff\u2500-\u28ff]{3,24}", value))
+            elif key in ("asciiDensity", "asciiSpeed"):
+                choices = (0.75, 1, 1.25) if key == "asciiDensity" else (0.5, 1, 1.5, 2)
+                ok = type(value) in (float, int) and value in choices
+            elif key == "weatherCity":
+                ok = isinstance(value, str) and len(value) <= 80 and all(c.isprintable() for c in value)
             elif key == "interfaceFont":
                 ok = isinstance(value, str) and len(value) <= 512 and not any(ord(c) < 32 for c in value)
             elif key == "language":
                 ok = value in ("ru", "en")
             elif key == "opacity":
                 ok = type(value) in (int, float) and value in (0.6, 0.8, 1)
-            elif key == "accent":
-                import re
+            elif key in ("accent", "asciiColor"):
                 ok = isinstance(value, str) and (value == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", value))
             else:
                 ok = value in ("ultra", "eco", "balanced", "performance")

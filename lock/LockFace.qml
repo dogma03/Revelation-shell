@@ -14,6 +14,8 @@ Rectangle {
     required property string prompt
     property bool retryAvailable: false
     required property bool awake
+    property Item previewControls: null
+    property alias screensaver: saver
     signal wakeRequested()
     signal submitted(string answer)
     signal retryRequested()
@@ -145,6 +147,8 @@ Rectangle {
         anchors.fill: parent
         visible: !face.awake
         focus: visible
+        preview: face.previewControls !== null
+        Keys.forwardTo: face.previewControls ? [face.previewControls] : []
         Keys.onPressed: event => { event.accepted = true }
         Keys.onReleased: event => {
             event.accepted = true

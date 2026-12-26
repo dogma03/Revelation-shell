@@ -22,4 +22,6 @@ ShellRoot {
     Panels {}
     AudioPanel {}
     Toasts {}
+    AsciiOsd {}
+    AsciiBoot {}
 }

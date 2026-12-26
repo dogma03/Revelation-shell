@@ -24,7 +24,8 @@ fi
 preset="${preset:-Auto}"
 work=$(mktemp -d "$STATE_DIR/palette.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-helper="$(dirname "$(readlink -f "$0")")/../kiroshi-palette"
+scripts="$(dirname "$(readlink -f "$0")")"
+helper="$scripts/../kiroshi-palette"
 "$helper" "$wall" "$preset" > "$work/theme.json"
 # Keep the original as the source for the palette and the wallpaper browser.
 effect=none strength=45 slot=0
@@ -33,14 +34,55 @@ if [[ -s "$STATE_DIR/wallpaper-filter" ]]; then
 fi
 effect="${3:-$effect}"
 strength="${4:-$strength}"
-ascii=plain
-if python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])).get("asciiWallpaper") is not True)' "${XDG_CONFIG_HOME:-$HOME/.config}/kiroshi-control.json" >/dev/null 2>&1; then ascii=ascii; fi
+# Read the switch, glyph set and size from a single settings revision.
+read -r ascii style size < <(python3 - "${XDG_CONFIG_HOME:-$HOME/.config}/kiroshi-control.json" <<'PY'
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as file:
+        prefs = json.load(file)
+except (OSError, ValueError):
+    prefs = {}
+if not isinstance(prefs, dict):
+    prefs = {}
+styles = ("classic", "block", "braille", "matrix", "eye", "glitch", "hex",
+          "lines", "petscii", "flow", "stars", "teletext")
+style = prefs.get("asciiWallpaperStyle")
+size = prefs.get("asciiWallpaperSize")
+print("ascii" if prefs.get("asciiWallpaper") is True else "plain",
+      style if style in styles else "classic",
+      size if size in ("fine", "large") else "normal")
+PY
+)
+# Reuse the two existing slots on restore or when switching ASCII back on.
+# A change to the source, renderer or rendered file invalidates the entry.
+revision() {
+    LC_ALL=C TZ=UTC stat -Lc '%d:%i:%s:%y:%z' -- "$@"
+}
 display="$wall"
-if [[ $ascii == ascii || ( $effect != none && $strength != 0 ) ]]; then
+cached=false
+if [[ $ascii == ascii ]]; then
+    key="$effect $strength $style $size $(revision "$wall" "$scripts/wallpaper-render.sh" "$scripts/wallpaper-ascii.py")"
+    for candidate in 0 1; do
+        png="$STATE_DIR/filtered-$candidate.png"
+        if [[ -s $png && -f $png.key && $(<"$png.key") == "$key $(revision "$png")" ]]; then
+            slot=$candidate display=$png cached=true
+            break
+        fi
+    done
+fi
+if [[ $cached == false && ( $ascii == ascii || ( $effect != none && $strength != 0 ) ) ]]; then
     if [[ $slot == 1 ]]; then slot=0; else slot=1; fi
     display="$STATE_DIR/filtered-$slot.png"
-    bash "$(dirname "$helper")/scripts/wallpaper-render.sh" apply "$wall" "$effect" "$strength" "$ascii" > "$work/image.png"
+    bash "$scripts/wallpaper-render.sh" apply "$wall" "$effect" "$strength" "$ascii" "$style" "$size" > "$work/image.png"
     mv -f -- "$work/image.png" "$display"
+    if [[ $ascii == ascii ]]; then
+        printf '%s %s\n' "$key" "$(revision "$display")" > "$work/key"
+        mv -f -- "$work/key" "$display.key"
+    else
+        rm -f -- "$display.key"
+    fi
 fi
 desktop="${XDG_CURRENT_DESKTOP:-}"
 mango=false
@@ -51,7 +93,7 @@ if "$mango"; then
         cache="${PYWAL_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/wal}"
         previous=""
         if [[ -s "$cache/wal" ]]; then previous=$(cat "$cache/wal"); fi
-        python3 "$(dirname "$helper")/scripts/swaybg-handoff.py" "$display" "$previous"
+        python3 "$scripts/swaybg-handoff.py" "$display" "$previous"
 
     elif [[ $preset == custom:* ]]; then
         "${KIROSHI_PYWAL_PYTHON:-python3}" -c 'from pywal import wallpaper; import sys; wallpaper.change(sys.argv[1])' "$display"
@@ -90,7 +132,7 @@ if [[ $preset != custom:* && $applied == false ]]; then
     wal -q -n -i "$display" --theme "$work/theme.json"
 fi
 
-python3 "$(dirname "$0")/mango-borders.py" "$work/theme.json" "$preset" || echo "Kiroshi: не удалось обновить рамку MangoWM" >&2
+python3 "$scripts/mango-borders.py" "$work/theme.json" "$preset" || echo "Kiroshi: не удалось обновить рамку MangoWM" >&2
 if [[ $preset == custom:* ]]; then mv -f -- "$work/theme.json" "$STATE_DIR/interface-colors.json"; fi
 printf '%s\n' "$preset" > "$work/preset"
 mv -f -- "$work/preset" "$STATE_DIR/wallpaper-preset"

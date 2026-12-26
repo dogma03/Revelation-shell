@@ -30,7 +30,7 @@ ColumnLayout {
         font.pixelSize: 12
     }
     function tokenWidth(key) {
-        return Math.max(22, Math.ceil(tokenFont.advanceWidth(labels[key])) + 9)
+        return Math.max(22, Math.ceil(tokenFont.advanceWidth(WidgetPrefs.barSymbol(key,labels[key]))) + 9)
     }
 
     function aim(point) {
@@ -104,7 +104,7 @@ ColumnLayout {
                     Text {
                         id: glyph
                         anchors.centerIn: parent
-                        text: editor.labels[chip.modelData]
+                        text: WidgetPrefs.barSymbol(chip.modelData,editor.labels[chip.modelData])
                         color: editor.ink
                         font.family: ["wifi", "notifications", "bluetooth", "power", "wallpaper"].includes(chip.modelData)
                             ? WidgetPrefs.defaultFont : tokenFont.font.family

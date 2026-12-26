@@ -9,24 +9,24 @@ ColumnLayout {
     required property var viewport
     property var dragged: null
     property point cursor
-    property int target: -1
+    property var target: null
     property int insertion: -1
     spacing: 8
 
     function aim(point) {
         cursor = point
-        target = -1
-        for (const zone of [topLeft, topRight, bottomLeft, bottomRight, hidden]) {
+        target = null
+        for (const zone of [topLeft, topRight, bottomLeft, bottomRight, ascii, hidden]) {
             const local = zone.mapFromItem(viewport, point)
             if (!zone.contains(local)) continue
-            target = zone.number
+            target = zone
             insertion = zone.gap(local)
             return
         }
     }
     function cancel() {
         dragged = null
-        target = -1
+        target = null
     }
     onVisibleChanged: if (!visible) cancel()
     Timer {
@@ -50,9 +50,11 @@ ColumnLayout {
     component Zone: Rectangle {
         id: zone
         required property int number
-        objectName: "widget-zone-" + number
-        readonly property bool active: editor.target === number
-        readonly property var entries: WidgetPrefs.widgetZones[number]
+        property bool asciiGroup: false
+        objectName: asciiGroup ? "widget-zone-ascii" : "widget-zone-" + number
+        readonly property bool active: editor.target === zone
+        readonly property var entries: number ? WidgetPrefs.widgetZones[number]
+            : WidgetPrefs.widgetZones[0].filter(item => WidgetPrefs.isAsciiWidget(item[0]) === asciiGroup)
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredWidth: 1
@@ -69,10 +71,22 @@ ColumnLayout {
             }
             return cards.count
         }
+        // Both shelves represent position zero in the saved layout. Translate
+        // their visual indexes back to the shared list before a drop.
+        function dropIndex(key, index) {
+            if (number) return index
+            const all = WidgetPrefs.widgetZones[0]
+            if (WidgetPrefs.isAsciiWidget(key) !== asciiGroup || !entries.length) return all.length
+            const anchor = entries[Math.min(index,entries.length-1)][0]
+            return all.findIndex(item => item[0] === anchor) + (index === entries.length ? 1 : 0)
+        }
         Caption {
-            x: 9; y: 7
-            text: (zone.number ? WidgetPrefs.positions[zone.number] : WidgetPrefs.label("Скрытые виджеты", "Hidden widgets")) + "  ·  " + cards.count
-            color: zone.active ? editor.theme.accent : editor.theme.muted
+            x: 9; y: 7; width: parent.width - 18
+            elide: Text.ElideRight
+            text: (zone.number ? WidgetPrefs.positions[zone.number] : zone.asciiGroup
+                  ? WidgetPrefs.label("Виджеты ASCII", "ASCII widgets")
+                  : WidgetPrefs.label("Скрытые виджеты", "Hidden widgets")) + "  ·  " + cards.count
+            color: zone.active || zone.asciiGroup ? editor.theme.accent : editor.theme.muted
         }
         Flow {
             id: flow
@@ -102,7 +116,7 @@ ColumnLayout {
                         x: 22
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - 26
-                        text: chip.modelData[1]
+                        text: zone.asciiGroup ? chip.modelData[1].replace(/^ASCII · /,"") : chip.modelData[1]
                         color: editor.theme.ink
                         elide: Text.ElideRight
                     }
@@ -138,7 +152,7 @@ ColumnLayout {
                             editor.aim(mapToItem(editor.viewport, e.x, e.y))
                             const key = chip.modelData[0], to = editor.target, gap = editor.insertion
                             editor.cancel()
-                            if (to >= 0) WidgetPrefs.placeWidget(key, to, gap)
+                            if (to) WidgetPrefs.placeWidget(key, to.number, to.dropIndex(key, gap))
                         }
                     }
                 }
@@ -147,14 +161,15 @@ ColumnLayout {
         Caption {
             visible: !cards.count
             x: 10; y: 36
-            text: WidgetPrefs.label("Перетащи сюда", "Drop here")
+            text: zone.number ? WidgetPrefs.label("Перетащи сюда", "Drop here")
+                              : WidgetPrefs.label("Перетащи сюда, чтобы скрыть", "Drop here to hide")
         }
     }
     Caption {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
         text: WidgetPrefs.desktopWidgetsEnabled
-            ? WidgetPrefs.label("Перетаскивай виджеты между углами и меняй их порядок. Чтобы скрыть виджет, перенеси его вниз.", "Drag widgets between corners or reorder them. Move a widget below to hide it.")
+            ? WidgetPrefs.label("Перетаскивай виджеты между углами или меняй их порядок. Чтобы скрыть виджет, верни его вниз.", "Drag a widget into a corner, reorder it or move it back below to hide it.")
             : WidgetPrefs.label("Виджеты скрыты текущим режимом. Раскладку можно настроить заранее.", "The current mode hides widgets. You can still edit their layout.")
     }
     GridLayout {
@@ -169,6 +184,7 @@ ColumnLayout {
         Zone { id: bottomLeft; number: 3 }
         Zone { id: bottomRight; number: 4 }
     }
+    Zone { id: ascii; number: 0; asciiGroup: true }
     Zone { id: hidden; number: 0 }
     Rectangle {
         parent: topLeft

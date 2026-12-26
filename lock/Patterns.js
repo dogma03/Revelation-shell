@@ -1,3 +1,4 @@
+.pragma library
 // Coordinates are character cells. Project circular shapes at a 2:1 aspect ratio.
 const tau = Math.PI * 2
 const {sin, cos, floor, abs, min, max} = Math
@@ -682,6 +683,54 @@ function diffractionSlit(g) {
         }
 }
 
+function horizon(g) {
+    for (let y = 1; y <= g.cy; y++) {
+        const gap = 2 + y * 1.8
+        for (let x = 0; x < g.w; x++) {
+            if (wrap(x - g.cx + 4 * sin(g.t / 16), gap) < 1) g.put(x, g.cy + y, x < g.cx ? "/" : "\\", y)
+            else if (wrap(12 * Math.log(y) - g.t / 3, 6) < 1) g.put(x, g.cy + y, "_", y)
+        }
+    }
+}
+function slalom(g) {
+    for (let y = 0; y < g.h; y++)
+        for (let lane = -2; lane <= 2; lane++) {
+            const a = y / 5 + g.t / 9 + lane
+            g.put(g.cx + lane * g.w / 6 + 6 * sin(a), y, cos(a) > 0 ? "\\" : "/", lane + y / 3)
+        }
+}
+function pearls(g) {
+    for (let i = 0; i < 32; i++) {
+        const y = wrap(noise(i) * g.h - g.t * (0.2 + noise(i+5)), g.h)
+        const x = g.w * noise(i+13) + 3 * sin(y / 4)
+        for (let j = 0; j < 12; j++) {
+            const a = j * tau / 12
+            g.put(x + 3 * cos(a), y + 1.6 * sin(a), "o.$o"[j % 4], j / 2)
+        }
+    }
+}
+function pinwheelDust(g) {
+    for (let i = 0; i < 220; i++) {
+        const r = wrap(g.t / 4 + i / 8, g.cy + 1)
+        polar(g, i * 2.4 + g.t / 15 - r / 4, r, ".o$"[i % 3], r)
+    }
+}
+function blinds(g) {
+    for (let x = 0; x < g.w; x++) {
+        const length = (1 + sin(g.t / 8 + x / 9)) * g.h / 5
+        for (let y = 0; y < length; y++)
+            g.put(x, x % 6 < 3 ? y : g.h - 1 - y, "█▓▒░"[floor(4*y/length)], x / 4)
+    }
+}
+function dominoes(g) {
+    for (let y = 2; y < g.h; y += 6)
+        for (let x = 1; x < g.w; x += 6) {
+            const a = g.t / 8 + x / 8 + y / 6
+            for (let i = -2; i <= 2; i++)
+                g.put(x + 2*i*cos(a), y + i*sin(a), "░▒█▒░"[i+2], x + y)
+        }
+}
+
 const effects = [rain, waves, rings, spiral, radar, snow, warp, comets, helix, scope,
                  equalizer, tunnel, lissajous, petals, galaxy, orbits, highway, dunes,
                  fireworks, swarm, checker, bubbles, pendulums, ticker, cube,
@@ -695,78 +744,40 @@ const effects = [rain, waves, rings, spiral, radar, snow, warp, comets, helix, s
                  bats, seedPods, skaters, submarines, rovers, spinningKeys, willowWisps,
                  stingrays, clockworkBees, pinwheels, liftBaskets, paperPlanes,
                  clockHands, pistonBank, binaryTree, fanBlades, foldingSteps, oscilloscopeXY,
-                 slidingDoors, stepSequencer, mooringLines, fountainJets, conveyor, diffractionSlit]
-const ocean = ["#405966", "#567584", "#819395", "#54796e", "#36585a"]
-const ember = ["#704435", "#9f573a", "#bb7844", "#d39853", "#8c653e"]
-const twilight = ["#4b5060", "#677181", "#849092", "#756e69", "#555361"]
-const forest = ["#405b46", "#637649", "#92925a", "#80734c", "#50685c"]
-const prism = ["#486574", "#799293", "#ac8746", "#986244", "#536c55"]
-const solar = ["#783f32", "#a54e30", "#c27834", "#e0ac50", "#986437"]
-const abyss = ["#395365", "#4a7081", "#618786", "#99a69a", "#526a72"]
-const mineral = ["#505d55", "#647e61", "#95a26a", "#b19a65", "#796957"]
-
-function gradient(stops) {
-    const colors = []
-    for (let i = 0; i < stops.length; i++) {
-        const a = parseInt(stops[i].slice(1),16)
-        const b = parseInt(stops[(i+1)%stops.length].slice(1),16)
-        for (let step=0; step<5; step++) {
-            let rgb = 0
-            for (const shift of [16,8,0]) {
-                const lo = (a >> shift) & 255, hi = (b >> shift) & 255
-                rgb = rgb*256 + Math.round(lo + (hi-lo)*step/5)
-            }
-            colors.push("#"+rgb.toString(16).padStart(6,"0"))
-        }
-    }
-    return colors
-}
-const palettes = [ocean, ember, twilight, forest, prism, solar, abyss, mineral,
-    ["#4e3b37","#884b38","#b08250","#55837e","#9ca78d"], // oxidized copper
-    ["#423947","#775565","#9b7066","#bf9e76","#5f6470"], // iron and garnet
-    ["#344c5a","#637f92","#a3aea8","#838166","#515d65"], // glacier
-    ["#443b35","#73604c","#a98c65","#c8b98a","#696350"], // sandstone
-    ["#374c3d","#526e60","#839c78","#b1a567","#766646"], // lichen
-    ["#4c454e","#686174","#89819a","#b6a591","#7a7374"], // graphite and mica
-    ["#67433b","#9c4f36","#c0864e","#b6a271","#70786e"], // fired clay
-    ["#364954","#4a7272","#759a8d","#b49f6f","#716958"]  // verdigris
-].map(gradient)
-function paletteFor(pattern) {
-    const scene = effects[pattern]
-    if (scene === autumn) return palettes[1]
-    if ([volcano, fireworks, dunes, eclipse, lanterns].includes(scene)) return palettes[5]
-    if ([aquarium, lighthouse, rain, waves, hail, thunderstorm, jellyfish, waterfall, tidePools].includes(scene)) return palettes[6]
-    if ([aurora, migration, railway, balloons, geodes, dandelions].includes(scene)) return palettes[7]
-    if ([neonCanal, moths, loom, saturn, solarSails].includes(scene)) return palettes[4]
-    return palettes[pattern % palettes.length]
+                 slidingDoors, stepSequencer, mooringLines, fountainJets, conveyor, diffractionSlit,
+                 horizon, slalom, pearls, pinwheelDust, blinds, dominoes]
+function block(ch, tone) {
+    if ("█▓▒░▀▄▌▐".includes(ch)) return ch
+    if ("._-═=".includes(ch)) return "▄"
+    if ("~^".includes(ch)) return "▀"
+    if ("|/╱".includes(ch)) return "▌"
+    if ("\\╲".includes(ch)) return "▐"
+    if (":,·".includes(ch)) return "░"
+    if ("*+@#".includes(ch)) return "█"
+    return "░▒▓█▓▒"[tone % 6]
 }
 
-function randomPattern(previous) {
-    if (previous === undefined) return floor(Math.random()*effects.length)
-    return (previous + 1 + floor(Math.random()*(effects.length-1))) % effects.length
-}
-
-function paint(ctx, pattern, t, w, h) {
-    const palette = paletteFor(pattern)
-    ctx.clearRect(0,0,w*10,h*18)
-    ctx.font = "16px monospace"
-    ctx.textBaseline = "middle"
-    ctx.textAlign = "center"
-    const cells = new Array(w*h)
+// One unit of classic scene time is 170 ms. Preserve the fractional part
+// for motion and quantise only when choosing a cell or ink.
+function draw(grid, pattern, t, style) {
+    const alphabet = style === 1 ? "/_\\|=-" : ".o$S$:'"
+    const {w, h, cx, cy, chars, inks} = grid
     effects[pattern]({
-        w, h, t, cx:(w-1)/2, cy:(h-1)/2,
+        w, h, t, cx, cy,
         put(x,y,ch,tone) {
-            x=Math.round(x)
-            y=Math.round(y)
-            if (x<0 || x>=w || y<0 || y>=h) return
+            x = Math.round(x)
+            y = Math.round(y)
+            if (x < 0 || x >= w || y < 0 || y >= h) return
+            const i = y*w+x
+            if (ch === " ") {
+                chars[i] = " "
+                return
+            }
             if (tone === undefined) tone = ch.charCodeAt(0) + x/9 + y/4 + t/10
-            cells[y*w+x] = [ch,wrap(floor(tone),palette.length)]
+            const ink = wrap(floor(tone),8)
+            inks[i] = ink
+            chars[i] = style === 0 ? block(ch,ink)
+                : alphabet.includes(ch) ? ch : alphabet[(ch.charCodeAt(0)+ink) % alphabet.length]
         }
     })
-    for (let i=0; i<cells.length; i++) {
-        const cell=cells[i]
-        if (!cell || cell[0]===" ") continue
-        ctx.fillStyle=palette[cell[1]]
-        ctx.fillText(cell[0], (i%w+0.5)*10, (floor(i/w)+0.5)*18)
-    }
 }

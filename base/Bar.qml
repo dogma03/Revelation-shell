@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Basic as C
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland as Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
@@ -33,6 +34,11 @@ PanelWindow {
     exclusiveZone: expanded ? Theme.barHeight : 0
     color: "transparent"
 
+    Wayland.IdleInhibitor {
+        window: bar
+        enabled: WidgetPrefs.preventIdle
+    }
+
     property bool revealed: false
     property var openTrayItem: null
     readonly property bool keepOpen: edgeHover.hovered || !!openTrayItem
@@ -60,8 +66,17 @@ PanelWindow {
     }
 
     LazyLoader {
-        active: modules.shown("media") && !WidgetPrefs.minimalBar && Sys.media.active && Ui.mediaScreen === bar.modelData
-        MediaPanel { origin: bar.modelData; titleX: Ui.mediaX }
+        id: mediaPopup
+        readonly property bool wanted: modules.shown("media") && !WidgetPrefs.minimalBar
+            && Sys.media.active && Ui.mediaScreen === bar.modelData
+        property bool retained: false
+        active: wanted || retained
+        MediaPanel {
+            origin: bar.modelData
+            titleX: Ui.mediaX
+            requested: mediaPopup.wanted
+            onPresentedChanged: mediaPopup.retained = presented
+        }
     }
 
     function weekdayKanji(d) {
@@ -99,6 +114,13 @@ PanelWindow {
         color: Theme.line
         visible: WidgetPrefs.barFrame === "flat" && Theme.barPosition === "bottom"
         anchors.top: parent.top
+    }
+
+    Loader {
+        anchors.fill: parent
+        visible: bar.expanded
+        active: WidgetPrefs.batteryGlitch(Sys.telemetry.bat, Sys.telemetry.batteryState)
+        sourceComponent: AsciiBattery { level: Sys.telemetry.bat }
     }
 
     // маленькая строка-метка:  tag value
@@ -149,7 +171,7 @@ PanelWindow {
             Layout.column: WidgetPrefs.barSlots.brand
             visible: modules.shown("brand") && !WidgetPrefs.minimalBar && Theme.brand !== ""
             Layout.alignment: Qt.AlignVCenter
-            text: Theme.brand
+            text: WidgetPrefs.barSymbol("brand", Theme.brand)
             color: brandHover.hovered ? Theme.fg : Theme.accent
             font.family: Theme.ui
             font.pixelSize: Theme.fontSize
@@ -544,7 +566,7 @@ PanelWindow {
             Layout.column: WidgetPrefs.barSlots.wifi
             visible: modules.shown("wifi") && !WidgetPrefs.minimalBar && Theme.showWifi
             Layout.alignment: Qt.AlignVCenter
-            text: "\uf1eb"
+            text: WidgetPrefs.barSymbol("wifi", "\uf1eb")
             color: wifiHover.hovered ? Theme.fg
                  : !Net.available ? Theme.dim
                  : !Net.enabled ? Theme.dim
@@ -563,7 +585,7 @@ PanelWindow {
             Layout.column: WidgetPrefs.barSlots.bluetooth
             visible: modules.shown("bluetooth") && !WidgetPrefs.minimalBar && Theme.showBluetooth
             Layout.alignment: Qt.AlignVCenter
-            text: "\uf293"
+            text: WidgetPrefs.barSymbol("bluetooth", "\uf293")
             color: btHover.hovered ? Theme.fg
                  : !Bt.available ? Theme.dim
                  : !Bt.enabled ? Theme.dim
@@ -586,7 +608,7 @@ PanelWindow {
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "\uf0f3"
+                text: WidgetPrefs.barSymbol("notifications", "\uf0f3")
                 color: Notif.unread > 0 ? Theme.warn
                      : notifHover.hovered ? Theme.fg
                      : Theme.dim
@@ -639,7 +661,7 @@ PanelWindow {
             Layout.column: WidgetPrefs.barSlots.wallpaper
             visible: modules.shown("wallpaper") && !WidgetPrefs.minimalBar && Theme.showWallpaper
             Layout.alignment: Qt.AlignVCenter
-            text: "▦"
+            text: WidgetPrefs.barSymbol("wallpaper", "▦")
             color: wallpaperHover.hovered ? Theme.accent : Theme.dim
             font.family: WidgetPrefs.defaultFont
             font.pixelSize: Theme.fontSize
@@ -654,7 +676,7 @@ PanelWindow {
             Layout.column: WidgetPrefs.barSlots.power
             visible: modules.shown("power") && Theme.showPower
             Layout.alignment: Qt.AlignVCenter
-            text: "⏻"
+            text: WidgetPrefs.barSymbol("power", "⏻")
             color: powerHover.hovered ? Theme.alert : Theme.dim
             font.family: WidgetPrefs.defaultFont
             font.pixelSize: Theme.fontSize

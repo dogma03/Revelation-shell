@@ -14,7 +14,9 @@ if [ -f "$state" ]; then
     fi
 fi
 
-first="$(find "$HOME/Wallpapers" -maxdepth 2 -type f \
+# The gallery may itself be linked into a dotfiles checkout. Follow just the
+# root directory and accept linked files without walking linked subdirectories.
+first="$(find -H "$HOME/Wallpapers" -maxdepth 2 -xtype f \
     \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) \
     2>/dev/null | shuf -n 1)"
 

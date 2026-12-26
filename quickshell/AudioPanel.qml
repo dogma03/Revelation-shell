@@ -8,23 +8,29 @@ PanelWindow {
     id: panel
     property bool mixerOpen: true
     onVisibleChanged: if (!visible) mixerOpen = true
-    screen: Ui.audioScreen || Ui.focusedScreen
-    visible: Ui.audioOpen && screen === (Ui.audioScreen || Ui.focusedScreen)
+    onMixerOpenChanged: if (visible && Ui.audioOpen && card.effect === "ascii") card.replay()
+    screen: card.shownScreen
+    visible: card.present
+    mask: Ui.audioOpen ? null : emptyInput
+    Region { id: emptyInput }
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
     exclusiveZone: 0
-    focusable: true
+    focusable: Ui.audioOpen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "kiroshi-audio"
-    WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: visible && Ui.audioOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     Item {
         anchors.fill: parent
         focus: true
         Keys.onEscapePressed: Ui.closeAll()
         MouseArea { anchors.fill: parent; onClicked: Ui.closeAll() }
-        Rectangle {
+        PanelEntrance {
             id: card
+            requested: Ui.audioOpen && !!requestedScreen
+            requestedScreen: Ui.audioScreen || Ui.focusedScreen
+            effectInk: Theme.accent
             anchors.right: parent.right
             anchors.rightMargin: 12
             anchors.top: Theme.barPosition === "top" ? parent.top : undefined
@@ -36,6 +42,8 @@ PanelWindow {
             height: body.implicitHeight + 24
             color: Theme.surface
             border.color: Theme.line
+            border.width: WidgetPrefs.asciiShell ? 0 : 1
+            AsciiFrame { visible: WidgetPrefs.asciiShell }
             MouseArea { anchors.fill: parent }
             ColumnLayout {
                 id: body

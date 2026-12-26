@@ -9,6 +9,11 @@ ColumnLayout {
     spacing: 4
 
     Runner { id: runner }
+    function choose(item) {
+        if (item.label === "lock") Quickshell.execDetached(item.cmd)
+        Ui.closeAll()
+        if (item.label !== "lock") runner.run(item.cmd)
+    }
 
     readonly property var items: [
         { label: "lock",       hint: "Kiroshi",  danger: false,
@@ -77,8 +82,17 @@ ColumnLayout {
         }
     }
 
+    Loader {
+        active: WidgetPrefs.asciiPower
+        visible: active
+        Layout.fillWidth: true
+        sourceComponent: AsciiPower {
+            actions: root.items
+            onChosen: item => root.choose(item)
+        }
+    }
     Repeater {
-        model: root.items
+        model: WidgetPrefs.asciiPower ? [] : root.items
 
         delegate: Rectangle {
             id: row
@@ -122,12 +136,7 @@ ColumnLayout {
             }
 
             TapHandler {
-                onTapped: {
-                    const item = row.modelData
-                    if (item.label === "lock") Quickshell.execDetached(item.cmd)
-                    Ui.closeAll()
-                    if (item.label !== "lock") runner.run(item.cmd)
-                }
+                onTapped: root.choose(row.modelData)
             }
             HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
         }

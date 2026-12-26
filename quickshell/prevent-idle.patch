@@ -1,0 +1,22 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -3,6 +3,7 @@
+ import QtQuick.Controls.Basic as C
+ import Quickshell
+ import Quickshell.Io
++import Quickshell.Wayland as Wayland
+ import Quickshell.Hyprland
+ import Quickshell.Services.SystemTray
+ import Quickshell.Widgets
+@@ -32,6 +33,11 @@
+     }
+     exclusiveZone: expanded ? Theme.barHeight : 0
+     color: "transparent"
++
++    Wayland.IdleInhibitor {
++        window: bar
++        enabled: WidgetPrefs.preventIdle
++    }
+ 
+     property bool revealed: false
+     property var openTrayItem: null
