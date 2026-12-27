@@ -75,8 +75,9 @@ PanelWindow {
 
     LazyLoader {
         id: mediaPopup
-        readonly property bool wanted: modules.shown("media") && !WidgetPrefs.minimalBar
-            && Sys.media.active && Ui.mediaScreen === bar.modelData
+        readonly property bool wanted: !WidgetPrefs.presenting && Sys.media.active && Ui.mediaScreen === bar.modelData
+            && ((modules.shown("media") && !WidgetPrefs.minimalBar)
+                || Object.values(WidgetPrefs.barMouse).some(row => Object.values(row).includes("media")))
         property bool retained: false
         active: wanted || retained
         MediaPanel {
@@ -744,6 +745,56 @@ PanelWindow {
                 onRunningChanged: cursor.lit = true
                 repeat: true
                 onTriggered: cursor.lit = !cursor.lit
+            }
+        }
+    }
+
+    Loader {
+        id: pointerLayer
+        x: modules.x
+        y: modules.y
+        width: modules.width
+        height: modules.height
+        active: bar.expanded && !WidgetPrefs.sessionLocked && Object.keys(WidgetPrefs.barMouse).length > 0
+        sourceComponent: BarPointer {
+            row: modules
+            positions: WidgetPrefs.barSlots
+            bindings: WidgetPrefs.barMouse
+            onRequested: (action, atX) => {
+                const player = Sys.media.player
+                switch (action) {
+                case "off": break
+                case "launcher": Ui.toggleLauncher(); break
+                case "calendar": Ui.toggleCalendar(bar.screen); break
+                case "notifications": Ui.toggleNotify(bar.screen); break
+                case "dnd": Notif.dnd = !Notif.dnd; break
+                case "audio": Ui.toggleAudio(bar.screen); break
+                case "up": case "down": case "mute": case "mic": Sys.volume.act([action]); break
+                case "play": if (player?.canTogglePlaying) player.togglePlaying(); break
+                case "previous": if (player?.canGoPrevious) player.previous(); break
+                case "next": if (player?.canGoNext) player.next(); break
+                case "media":
+                    if (WidgetPrefs.presenting || !Sys.media.active) break
+                    const openPlayer = Ui.mediaScreen !== bar.modelData
+                    Ui.closeAll()
+                    if (openPlayer) { Ui.mediaX = atX; Ui.mediaScreen = bar.modelData }
+                    break
+                case "wifi": Ui.toggleWifi(bar.screen); break
+                case "bluetooth": Ui.toggleBt(bar.screen); break
+                case "layout": KbLayout.next(); break
+                case "system": Ui.toggleSys(bar.screen); break
+                case "battery": Ui.toggleBattery(bar.screen); break
+                case "capture": if (!WidgetPrefs.presenting) Ui.toggleCapture(bar.screen); break
+                case "timer": QuickTimers.showRequested(); break
+                case "power": Ui.togglePower(bar.screen); break
+                case "wallpaper": Ui.toggleWallpaper(bar.screen); break
+                case "random": Wallpaper.random(); break
+                case "minimal": WidgetPrefs.save("minimalBar",!WidgetPrefs.minimalBar); break
+                case "control":
+                    const app = DesktopEntries.byId("kiroshi-control")
+                    Quickshell.execDetached(app?.command?.length ? Array.from(app.command) : ["kiroshi-control"])
+                    break
+                }
             }
         }
     }

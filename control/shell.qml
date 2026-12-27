@@ -51,6 +51,7 @@ ShellRoot {
         readonly property color hoverColor: theme.hover
         readonly property string mono: WidgetPrefs.interfaceFont
         property int page: 0
+        property string systemTopic: "shortcuts"
         property bool pagesReady: false
         // Build the requested page only. Keep a page alive when it owns
         // an unsaved draft, a job or an archive that is awaiting review.
@@ -71,6 +72,7 @@ ShellRoot {
         function goTo(key) {
             const topic = Settings.find(key)
             if (!topic) return
+            if (topic[1] === 9) systemTopic = key
             page = topic[1]
             navigate.destination = ({ping:"pingEnabled",energy:"batteryHistory"})[key] || "jump-"+key
             navigate.restart()
@@ -464,14 +466,14 @@ ShellRoot {
             }
             Flow {
                 Layout.fillWidth: true
-                spacing: 5
+                spacing: 4
                 Repeater {
-                    model: [WidgetPrefs.label("Рабочий стол", "Desktop"),WidgetPrefs.label("Оформление", "Appearance"),WidgetPrefs.label("Оболочка", "Shell"),WidgetPrefs.label("Питание", "Power"),WidgetPrefs.label("Диагностика", "Diagnostics"),WidgetPrefs.label("Бар", "Bar"),"ASCII",WidgetPrefs.label("Инструменты","Tools"),WidgetPrefs.label("Ресурсы","Resources")]
+                    model: [WidgetPrefs.label("Рабочий стол", "Desktop"),WidgetPrefs.label("Оформление", "Appearance"),WidgetPrefs.label("Оболочка", "Shell"),WidgetPrefs.label("Питание", "Power"),WidgetPrefs.label("Диагностика", "Diagnostics"),WidgetPrefs.label("Бар", "Bar"),"ASCII",WidgetPrefs.label("Инструменты","Tools"),WidgetPrefs.label("Ресурсы","Resources"),WidgetPrefs.label("Система","System")]
                     Action {
                         required property string modelData
                         required property int index
                         text: modelData
-                        leftPadding: 7; rightPadding: 7
+                        leftPadding: 5; rightPadding: 5
                         marked: win.page === index
                         onClicked: win.page = index
                     }
@@ -499,7 +501,13 @@ ShellRoot {
                     id: contentColumn
                     width: scroll.availableWidth
                     spacing: 12
-                    Section { text: [WidgetPrefs.label("Виджеты", "Widgets"),WidgetPrefs.label("Внешний вид", "Appearance"),WidgetPrefs.label("Управление оболочкой", "Shell controls"),WidgetPrefs.label("Питание и производительность", "Power and performance"),WidgetPrefs.label("Диагностика оболочки", "Shell diagnostics"),WidgetPrefs.label("Настройка бара", "Bar settings"),WidgetPrefs.label("Режим ASCII", "ASCII mode"),WidgetPrefs.label("Инструменты Revelation","Revelation tools"),WidgetPrefs.label("Ресурсы Revelation","Revelation resources")][win.page] }
+                    Section { text: [WidgetPrefs.label("Виджеты", "Widgets"),WidgetPrefs.label("Внешний вид", "Appearance"),WidgetPrefs.label("Управление оболочкой", "Shell controls"),WidgetPrefs.label("Питание и производительность", "Power and performance"),WidgetPrefs.label("Диагностика оболочки", "Shell diagnostics"),WidgetPrefs.label("Настройка бара", "Bar settings"),WidgetPrefs.label("Режим ASCII", "ASCII mode"),WidgetPrefs.label("Инструменты Revelation","Revelation tools"),WidgetPrefs.label("Ресурсы Revelation","Revelation resources"),WidgetPrefs.label("Система","System")][win.page] }
+                    Loader {
+                        active: win.page === 9
+                        visible: active
+                        Layout.fillWidth: true
+                        sourceComponent: Revelation.SystemPage { theme: win }
+                    }
                     Loader {
                         active: win.page === 8
                         Layout.fillWidth: true
@@ -1167,9 +1175,43 @@ ShellRoot {
                     }
                     PageSlot { number: 5; sourceComponent: BarPage {} }
                     component BarPage: SettingsPage {
+                        id: barSettings
+                        property string selectedKey: "clock"
+                        readonly property var moduleKeys: Object.keys(WidgetPrefs.barNames)
+                        readonly property var actions: [
+                                ["",WidgetPrefs.label("По умолчанию","Default")],
+                                ["off",WidgetPrefs.label("Без действия","No action")],
+                                ["launcher",WidgetPrefs.label("Лаунчер","Launcher")],
+                                ["calendar",WidgetPrefs.label("Календарь","Calendar")],
+                                ["notifications",WidgetPrefs.label("Уведомления","Notifications")],
+                                ["dnd",WidgetPrefs.label("Не беспокоить","Do not disturb")],
+                                ["audio",WidgetPrefs.label("Микшер","Mixer")],
+                                ["up",WidgetPrefs.label("Громче","Volume up")],
+                                ["down",WidgetPrefs.label("Тише","Volume down")],
+                                ["mute",WidgetPrefs.label("Выключить / включить звук","Toggle mute")],
+                                ["mic",WidgetPrefs.label("Микрофон вкл. / выкл.","Toggle microphone")],
+                                ["play",WidgetPrefs.label("Воспроизведение / пауза","Play / pause")],
+                                ["previous",WidgetPrefs.label("Предыдущий трек","Previous track")],
+                                ["next",WidgetPrefs.label("Следующий трек","Next track")],
+                                ["media",WidgetPrefs.label("Плеер","Media player")],
+                                ["wifi",WidgetPrefs.label("Панель Wi-Fi","Wi-Fi panel")],
+                                ["bluetooth",WidgetPrefs.label("Панель Bluetooth","Bluetooth panel")],
+                                ["layout",WidgetPrefs.label("Смена раскладки","Next keyboard layout")],
+                                ["system",WidgetPrefs.label("Процессы","Processes")],
+                                ["battery",WidgetPrefs.label("Батарея","Battery")],
+                                ["capture",WidgetPrefs.label("Доступ к устройствам","Device access")],
+                                ["timer",WidgetPrefs.label("Таймеры","Timers")],
+                                ["wallpaper",WidgetPrefs.label("Обои","Wallpapers")],
+                                ["random",WidgetPrefs.label("Случайные обои","Random wallpaper")],
+                                ["minimal",WidgetPrefs.label("Переключить минимализм","Toggle minimalism")],
+                                ["power",WidgetPrefs.label("Меню питания","Power menu")],
+                                ["control",WidgetPrefs.label("Открыть Control","Open Control")]
+                        ]
                         retain: listEditor.checked
                         spacing: 5
                         Revelation.BarPreview {
+                            selectedKey: barSettings.selectedKey
+                            onModuleChosen: key => barSettings.selectedKey = key
                             Layout.fillWidth: true
                             accent: win.accent
                             ink: win.ink
@@ -1179,6 +1221,47 @@ ShellRoot {
                             hoverColor: win.hoverColor
                             backgroundColor: win.color
                         }
+                        Section { objectName: "jump-mouse"; text: WidgetPrefs.label("Действия мыши","Mouse actions") }
+                        Hint { text: WidgetPrefs.label("Нажми на элемент в макете бара или выбери его в списке. Перетаскивание по-прежнему меняет положение.",
+                                                       "Click a module in the preview or choose it below. Drag to change its position.") }
+                        RowLayout {
+                            Choice {
+                                objectName: "mouseModule"
+                                Layout.fillWidth: true
+                                model: barSettings.moduleKeys.map(key => WidgetPrefs.barNames[key])
+                                currentIndex: barSettings.moduleKeys.indexOf(barSettings.selectedKey)
+                                onActivated: i => barSettings.selectedKey = barSettings.moduleKeys[i]
+                            }
+                            Action {
+                                objectName: "mouseReset"
+                                text: WidgetPrefs.label("Сбросить действия","Reset actions")
+                                enabled: !!WidgetPrefs.barMouse[barSettings.selectedKey]
+                                onClicked: WidgetPrefs.assignMouse(barSettings.selectedKey,"","")
+                            }
+                        }
+                        Repeater {
+                            model: WidgetPrefs.pointerInputs
+                            RowLayout {
+                                id: mapping
+                                required property string modelData
+                                required property int index
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: [WidgetPrefs.label("Левая кнопка","Left click"),WidgetPrefs.label("Правая кнопка","Right click"),
+                                           WidgetPrefs.label("Средняя кнопка","Middle click"),WidgetPrefs.label("Прокрутка вверх","Scroll up"),
+                                           WidgetPrefs.label("Прокрутка вниз","Scroll down")][mapping.index]
+                                }
+                                Choice {
+                                    objectName: "mouse-" + mapping.modelData
+                                    Layout.preferredWidth: Math.min(305,win.width*0.5)
+                                    model: barSettings.actions.map(pair => pair[1])
+                                    currentIndex: barSettings.actions.findIndex(pair => pair[0] ===
+                                        (WidgetPrefs.barMouse[barSettings.selectedKey]?.[mapping.modelData] || ""))
+                                    onActivated: i => WidgetPrefs.assignMouse(barSettings.selectedKey,mapping.modelData,barSettings.actions[i][0])
+                                }
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
                         SettingCheck {
                             text: WidgetPrefs.label("Показывать бар при наведении на край экрана", "Reveal the bar at the screen edge")
                             checked: WidgetPrefs.autoHideBar

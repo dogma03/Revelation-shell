@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import "DevicePolicy.js" as Policy
+import "WindowOps.js" as Ops
 
 Scope {
     id: hub
@@ -16,9 +17,35 @@ Scope {
     readonly property bool corners: borders.enabled && !!WidgetPrefs.borderCorners
         && WidgetPrefs.borderWidth > 0 && !WidgetPrefs.savingPower && !WidgetPrefs.minimalBar
         && !privateMode && !mode
+    // Remember only identifiers from a complete window feed, never titles.
+    readonly property bool trackingApps: WidgetPrefs.backgroundTracking && !privateMode
+    property var recent: null
+    // Expire records even if no more windows are opened this session.
+    Timer {
+        id: expiry
+        property double deadline: 0
+        onTriggered: if (hub.trackingApps && hub.recent)
+            hub.recent = Ops.observeApps(hub.recent,windows.clients,Date.now())
+    }
+    onRecentChanged: {
+        const closed = recent?.closed || []
+        if (!closed.length) { expiry.stop(); return }
+        const deadline = closed[closed.length-1].at+21600000
+        if (expiry.running && expiry.deadline === deadline) return
+        expiry.deadline = deadline
+        expiry.interval = Math.max(1,deadline-Date.now())
+        expiry.restart()
+    }
+    onTrackingAppsChanged: recent = trackingApps && windows.ready && !windows.failed
+        ? Ops.observeApps(null,windows.clients,Date.now()) : null
     MangoFeed {
         id: windows
-        requested: hub.mode === "overview" || hub.mode === "inspect" || hub.corners || router.watching
+        onReadyChanged: hub.recent = ready && hub.trackingApps ? Ops.observeApps(null,clients,Date.now()) : null
+        onFailedChanged: hub.recent = !failed && active && ready && hub.trackingApps
+            ? Ops.observeApps(null,clients,Date.now()) : null
+        onClientsChanged: if (hub.trackingApps && active && ready && !failed)
+            hub.recent = Ops.observeApps(hub.recent,clients,Date.now())
+        requested: hub.trackingApps || hub.mode === "overview" || hub.mode === "inspect" || hub.corners || router.watching
     }
     Binding { target: MangoTags; property: "overview"; value: hub.mode === "overview" }
     WindowRouter { id: router; feed: windows; restoring: resume.running }
@@ -90,6 +117,17 @@ Scope {
     IpcHandler {
         target: "kiroshiTools"
         function run(action: string): string { return hub.open(action) }
+        function comparison(action: string): string {
+            const t = Sys.telemetry
+            return t.trial.command(action,t.batteryWatts,t.measurable)
+        }
+        function temperatures(): string { return Sys.telemetry.heat.snapshot() }
+        function recentApps(): string {
+            if (!hub.trackingApps || !windows.ready || windows.failed || !hub.recent) return "null"
+            const now = Date.now()
+            return JSON.stringify({ open:hub.recent.open,
+                closed:hub.recent.closed.filter(r => r.at <= now && now-r.at < 21600000) })
+        }
         function barStatus(): string {
             if (Sys.telemetry.history.locked) return "locked"
             if (!Ui.barsReady()) return "missing"

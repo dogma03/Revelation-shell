@@ -2,6 +2,8 @@
 mod history;
 #[path = "telemetry/processes.rs"]
 mod processes;
+#[path = "telemetry/thermal.rs"]
+mod thermal;
 #[path = "telemetry/widgets.rs"]
 mod widgets;
 use std::{
@@ -263,6 +265,14 @@ fn main() -> io::Result<()> {
         if requested {
             loop {
                 match requests.next().transpose()? {
+                    Some(line) if line == "thermal" => {
+                        writeln!(
+                            output,
+                            "thermal {}",
+                            thermal::snapshot(Path::new("/sys/class/hwmon"))
+                        )?;
+                        output.flush()?;
+                    }
                     Some(line) if line.starts_with("tasks ") => {
                         writeln!(output, "tasks {}", processes.sample(&line))?;
                         output.flush()?;

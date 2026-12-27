@@ -119,6 +119,35 @@ QtObject {
         power: label("Питание", "Power"),
         cursor: label("Мигающий курсор", "Blinking cursor")
     })
+    readonly property var pointerInputs: ["left","right","middle","up","down"]
+    readonly property var pointerActions: ["off","launcher","calendar","notifications","dnd","audio","up","down","mute","mic","play","previous","next","media","wifi","bluetooth","layout","system","battery","capture","timer","wallpaper","random","minimal","power","control"]
+    readonly property var barMouse: {
+        const result = {}
+        const raw = values.barMouse
+        if (!raw || typeof raw !== "object") return result
+        for (const module of Object.keys(barNames)) {
+            const row = raw[module]
+            if (!row || typeof row !== "object") continue
+            const clean = {}
+            for (const key of pointerInputs) if (pointerActions.includes(row[key])) clean[key] = row[key]
+            if (Object.keys(clean).length) result[module] = clean
+        }
+        return result
+    }
+    function assignMouse(module, input, action) {
+        if (!Object.prototype.hasOwnProperty.call(barNames,module)) return
+        const next = Object.assign({},barMouse)
+        const row = Object.assign({},next[module] || {})
+        if (!input) delete next[module]
+        else {
+            if (!pointerInputs.includes(input) || (action && !pointerActions.includes(action))) return
+            if (action) row[input] = action
+            else delete row[input]
+            if (Object.keys(row).length) next[module] = row
+            else delete next[module]
+        }
+        save("barMouse",next)
+    }
     readonly property var barZones: [label("Слева", "Left"), label("В центре", "Center"), label("Справа", "Right"), label("Скрыто", "Hidden")]
     readonly property var barGroups: {
         const source = values.barGroups
@@ -206,6 +235,13 @@ QtObject {
     readonly property bool privacyIndicator: settingsLoaded && values.privacyIndicator === true
     readonly property bool restoreWorkspace: settingsLoaded && values.restoreWorkspace === true
     readonly property bool rememberLayout: settingsLoaded && values.rememberLayout === true
+    readonly property bool backgroundTracking: settingsLoaded && values.backgroundTracking === true
+    readonly property bool thermalMonitoring: settingsLoaded && values.thermalMonitoring === true
+    readonly property bool thermalAlerts: thermalMonitoring && values.thermalAlerts !== false
+    function heatLimit(type) {
+        const v = values[type === "ssd" ? "ssdLimit" : "gpuLimit"]
+        return Number.isInteger(v) && v >= 40 && v <= 110 ? v : (type === "ssd" ? 70 : 85)
+    }
     readonly property bool activityTracking: settingsLoaded && values.activityTracking === true
     readonly property var refreshPlan: {
         const plan = values.refreshPlan

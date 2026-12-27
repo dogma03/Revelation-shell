@@ -1,3 +1,26 @@
+// Match all windows, including minimized windows and other outputs. A new
+// snapshot after reconnect only establishes the baseline.
+function observeApps(previous, clients, now) {
+    const seen = new Set()
+    const open = []
+    for (const c of clients) {
+        if (!c.pid && !c.app) continue
+        const app = c.app.slice(0,180)
+        const key = c.pid ? "pid:"+c.pid : "app:"+app
+        if (seen.has(key)) continue
+        seen.add(key)
+        open.push({key,app,pid:c.pid})
+    }
+    const closed = []
+    for (const c of previous?.open || []) {
+        if (!seen.has(c.key)) closed.push({key:c.key,app:c.app,pid:c.pid,at:now})
+    }
+    for (const c of previous?.closed || []) {
+        if (!seen.has(c.key) && c.at <= now && now-c.at < 21600000) closed.push(c)
+    }
+    return {open,closed:closed.slice(0,128)}
+}
+
 function clients(data) {
     const list = Array.isArray(data) ? data : data.clients
     if (!Array.isArray(list)) throw new Error("missing clients")

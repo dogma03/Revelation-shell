@@ -13,21 +13,35 @@ ASCII_SWITCHES = ("asciiEnabled asciiShell asciiVolume asciiBrightness asciiPane
                   "asciiLauncher asciiPower asciiArtwork asciiWebCovers asciiRepel asciiTransition asciiBoot asciiLowBattery asciiCustom").split()
 WALLPAPER_STYLES = ("classic", "block", "braille", "matrix", "eye", "glitch", "hex",
                     "lines", "petscii", "flow", "stars", "teletext")
-SWITCHES = ("healthHistory rememberLayout privacyIndicator panelAnimations adaptivePalette customBorders systemScan edgeWave batteryHistory "
+SWITCHES = ("thermalAlerts healthHistory rememberLayout privacyIndicator panelAnimations adaptivePalette customBorders systemScan edgeWave batteryHistory "
             "preventIdle minimalBar autoHideBar rotateWallpaper asciiWallpaper pauseCovered pauseHeadphones safeSettings").split()
 GROUPS = {
     "widgets": ("cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week "
                 "storage swatches nowPlaying uptime inbox yearDots widgetOrder artSpectrum artWeather "
                 "artPlanet artAquarium artTree artCover activity processes ioMap latency topology monitorWidgets pauseCovered").split(),
     "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity", "systemScan", "edgeWave"],
-    "appearance": ["panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
+    "appearance": ["panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
                    "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize", "panelShade", "adaptivePalette",
                    "customBorders", "borderWidth", "borderOpacity", "borderActive", "borderInactive",
                    "borderCorners", "pingHost", "processSort", "rememberLayout", "privacyIndicator", "windowRules", "pauseHeadphones", "safeSettings"],
-    "power": ["powerMode", "preventIdle", "batteryHistory", "healthHistory", "batteryTarget"],
+    "power": ["powerMode", "preventIdle", "batteryHistory", "healthHistory", "batteryTarget", "thermalAlerts", "ssdLimit", "gpuLimit"],
 }
 SECTIONS = {*GROUPS, "notifications"}
 WIDGETS = set(GROUPS["widgets"]) - {"widgetOrder", "monitorWidgets", "pauseCovered"}
+
+
+BAR_MODULES = set(("brand tags title media volume mic cpu mem battery tray layout wifi bluetooth notifications "
+                   "privacy timer clock wallpaper power cursor updates").split())
+BAR_ACTIONS = set(("off launcher calendar notifications dnd audio up down mute mic play previous next media "
+                   "wifi bluetooth layout system battery capture timer wallpaper random minimal power control").split())
+
+
+def mouse_actions(value):
+    return (isinstance(value, dict) and all(
+        key in BAR_MODULES and isinstance(row, dict)
+        and all(button in {"left", "right", "middle", "up", "down"}
+                and isinstance(action, str) and action in BAR_ACTIONS for button, action in row.items())
+        for key, row in value.items()))
 
 
 def widget_order(value):
@@ -103,6 +117,8 @@ def validate(sections):
                 ok = monitor_layouts(value)
             elif key == "windowRules":
                 ok = window_rules(value)
+            elif key in {"ssdLimit", "gpuLimit"}:
+                ok = type(value) is int and 40 <= value <= 110
             elif key == "batteryTarget":
                 ok = isinstance(value, str) and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value)
             elif key == "pauseCovered":
@@ -133,6 +149,8 @@ def validate(sections):
                 ok = value in ("flat", "outline", "rounded")
             elif key == "barStyle":
                 ok = value in ("compact", "classic", "spacious")
+            elif key == "barMouse":
+                ok = mouse_actions(value)
             elif key == "barGroups":
                 ok = (isinstance(value, list) and len(value) == 4
                       and all(isinstance(group, list) and all(isinstance(item, str) for item in group)

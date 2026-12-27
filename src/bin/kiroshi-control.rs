@@ -85,6 +85,9 @@ const WIDGETS: &[&str] = &[
     "ScreenTool.qml",
     "ScreenshotEditor.qml",
     "SessionHistory.qml",
+    "BarPointer.qml",
+    "DeviceHeat.qml",
+    "PowerTrial.qml",
     "ToolBoard.qml",
     "ToolWindows.qml",
     "WallpaperField.qml",
@@ -296,6 +299,9 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         if reverse { patch.arg("-R"); }
         run(&mut patch)
     };
+    if fs::read_to_string(stage.join("Bar.qml"))?.contains("id: pointerLayer") {
+        apply_patch("system-center.patch", true)?;
+    }
     if fs::read_to_string(stage.join("Telemetry.qml"))?.contains("property string sampleRequest:") {
         apply_patch("efficiency.patch", true)?;
     }
@@ -399,6 +405,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     apply_patch("session-tools.patch", false)?;
     apply_patch("workstation.patch", false)?;
     apply_patch("efficiency.patch", false)?;
+    apply_patch("system-center.patch", false)?;
     let bin = helpers(root)?;
     copy(&bin.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
     copy(&bin.join("kiroshi-audio"), &stage.join("kiroshi-audio"))?;

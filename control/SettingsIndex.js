@@ -35,6 +35,13 @@ const topics = [
     ["workspace",7,"Восстановление окон","Restore workspace","сессия сеанс окна теги расположение рабочее пространство сохранение окон session windows restore workspace"],
     ["resources",8,"Ресурсы Revelation","Revelation resources","нагрузка память процессор процессы расход цп ram cpu memory processes usage"],
     ["disk",8,"Карта диска","Disk usage map","размер диск место каталог папки файлы space directories storage folders files"],
+    ["mouse",5,"Действия мыши на баре","Bar mouse actions","кнопки мыши прокрутка колесо мышь клики лкм пкм bar mouse buttons scroll wheel click"],
+    ["shortcuts",9,"Карта горячих клавиш","Shortcut map","горячие клавиши сочетания привязки клавиатура клавиш keyboard hotkeys bindings shortcuts mangowm"],
+    ["autostart",9,"Автозагрузка","Autostart","автозапуск программы вход запуск приложений login startup apps exec_once xdg"],
+    ["boot",9,"Время загрузки системы","Boot time","загрузка загрузки система задержки запуск службы systemd boot time slow services"],
+    ["background",9,"Фоновые приложения","Background apps","фон фоновые программы без окон расход процессы background running apps"],
+    ["temperatures",9,"Температуры SSD и GPU","SSD and GPU temperatures","датчики нагрев перегрев видеокарта диск температура градусы sensors heat nvme temperature gpu ssd"],
+    ["compare",9,"Сравнение энергопотребления","Compare power usage","сравнение расход батарея ватты настройки энергопотребление замер compare energy battery watts"],
     ["activity",7,"Время в приложениях","App activity","активность история времени activity time history"]
 ]
 

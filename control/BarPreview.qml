@@ -13,6 +13,8 @@ ColumnLayout {
     required property color backgroundColor
     required property color muted
     property string dragKey: ""
+    property string selectedKey: ""
+    signal moduleChosen(string key)
     property point pointer
     property int targetZone: -1
     property int targetIndex: -1
@@ -112,6 +114,8 @@ ColumnLayout {
                     height: editor.chipHeight
                     radius: 0
                     color: mouse.containsMouse ? editor.hoverColor : editor.surface
+                    border.width: editor.selectedKey === modelData ? 1 : 0
+                    border.color: editor.accent
                     opacity: editor.dragKey === modelData ? 0.4 :
                         WidgetPrefs.minimalBar && zone.zoneIndex < 3 && !WidgetPrefs.conditional(modelData) && !["layout","notifications","clock","power","timer","privacy"].includes(modelData) ? 0.55 : 1
                     Text {
@@ -153,7 +157,10 @@ ColumnLayout {
                         }
                         onCanceled: editor.cancelDrag()
                         onReleased: e => {
-                            if (!editor.dragKey) return
+                            if (!editor.dragKey) {
+                                if (containsMouse) editor.moduleChosen(chip.modelData)
+                                return
+                            }
                             editor.aim(mapToItem(editor, e.x, e.y))
                             const key = editor.dragKey, to = editor.targetZone, index = editor.targetIndex
                             editor.cancelDrag()

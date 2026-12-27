@@ -33,7 +33,7 @@ fi
 if "$system"; then
     [[ -f /etc/arch-release ]] || { echo "Системная установка рассчитана на Arch Linux." >&2; exit 1; }
     packages=(base-devel pacman-contrib python python-pip python-pillow json-c libpulse quickshell mangowm
-        greetd cage qt6-svg qt6-wayland qt6-multimedia kitty ttf-jetbrains-mono-nerd inter-font
+        greetd cage gtk3 qt6-svg qt6-wayland qt6-multimedia kitty ttf-jetbrains-mono-nerd inter-font
         imagemagick swaybg swayidle hyprlock networkmanager bluez bluez-utils polkit-gnome
         pipewire-pulse pipewire-audio wireplumber wl-clipboard wtype wlr-randr grim slurp libnotify iputils
         tesseract tesseract-data-eng tesseract-data-rus zbar

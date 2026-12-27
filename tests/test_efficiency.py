@@ -19,10 +19,11 @@ class Upgrade(unittest.TestCase):
             profile = home / "profile"
             shutil.copytree(ROOT / "base", profile)
             # Reconstruct the previous QML, without requiring git or a user profile.
-            patch = ROOT / "quickshell/efficiency.patch"
-            result = subprocess.run(["patch", "--force", "-R", "-p2", "-i", patch], cwd=profile,
-                                    env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
-            self.assertEqual(result.returncode, 0, result.stdout)
+            for name in ("system-center.patch", "efficiency.patch"):
+                patch = ROOT / "quickshell" / name
+                result = subprocess.run(["patch", "--force", "-R", "-p2", "-i", patch], cwd=profile,
+                                        env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stdout)
             self.assertNotIn("property string sampleRequest:", (profile / "Telemetry.qml").read_text())
             helpers = []
             for name, key in (("telemetry", "telemetry"), ("tray-close", "tray_close"),
@@ -38,7 +39,8 @@ class Upgrade(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stdout)
                     for path in (ROOT / "base").glob("*.qml"):
                         self.assertEqual((profile / path.name).read_bytes(), path.read_bytes(), path.name)
-                    for name in ("WidgetFeeds.qml", "MangoTags.qml", "MangoTagRow.qml", "DesktopWidgets.qml"):
+                    for name in ("WidgetFeeds.qml", "MangoTags.qml", "MangoTagRow.qml", "DesktopWidgets.qml",
+                                 "BarPointer.qml", "DeviceHeat.qml", "PowerTrial.qml"):
                         self.assertEqual((profile / name).read_bytes(), (ROOT / "quickshell" / name).read_bytes(), name)
 
 

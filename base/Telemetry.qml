@@ -53,6 +53,23 @@ QtObject {
         onCommand: line => root.worker.write("history " + line + "\n")
     }
 
+    readonly property bool measurable: batteryState === "Discharging" && externalPower !== 1
+        && batteryWatts > 0 && Number.isFinite(batteryWatts)
+    readonly property PowerTrial trial: PowerTrial {
+        connected: root.history.connected
+        locked: root.history.locked
+        onRequestSample: root.sample()
+    }
+    readonly property DeviceHeat heat: DeviceHeat {
+        connected: root.history.connected
+        onRequested: root.worker.write("thermal\n")
+        onWarning: (kind, label, degrees) => {
+            const title = WidgetPrefs.label("Высокая температура ","High temperature · ") + kind.toUpperCase()
+            Quickshell.execDetached(["notify-send","-a","Revelation Shell","-i","dialog-warning",
+                                     "--",title,label+" · "+degrees+" °C"])
+        }
+    }
+
     function updateBatteryEstimate(parts, now) {
         batteryState = parts[12] || ""
         batteryHealth = Number(parts[13] ?? -1)
@@ -132,6 +149,11 @@ QtObject {
         onExited: root.history.connected = false
         stdout: SplitParser {
             onRead: line => {
+                if (line.startsWith("thermal ")) {
+                    try { root.heat.receive(JSON.parse(line.slice(8))) }
+                    catch(e) { console.warn("Revelation: invalid thermal sample") }
+                    return
+                }
                 if (line.startsWith("history ")) {
                     root.history.receive(line.slice(8))
                     return
@@ -165,6 +187,7 @@ QtObject {
                 root.bat = Number(parts[3])
                 root.charging = parts[4] === "1"
                 root.updateBatteryEstimate(parts, now)
+                if (root.trial.running) root.trial.measure(now,root.batteryWatts,root.measurable)
                 root.checkBatteryAlert(parts[9] === "1")
                 root.history.sampleLoad(now,root.cpu,root.mem)
                 root.history.sampleWear(now,root.batteryHealth,root.cycles,root.fullCapacity,root.designCapacity,root.capacityUnit)
