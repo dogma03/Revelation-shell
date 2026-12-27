@@ -34,11 +34,13 @@ fn watch(fd: &File, path: &Path) -> io::Result<()> {
 
 fn collect(
     dir: &Path,
-    fd: &File,
+    fd: Option<&File>,
     nested: bool,
     files: &mut Vec<(SystemTime, PathBuf)>,
 ) -> io::Result<()> {
-    watch(fd, dir)?;
+    if let Some(fd) = fd {
+        watch(fd, dir)?;
+    }
     for entry in fs::read_dir(dir)?.flatten() {
         let path = entry.path();
         let Ok(kind) = entry.file_type() else {
@@ -135,22 +137,26 @@ fn main() -> io::Result<()> {
     let mut previous = None;
     loop {
         // Install watches before enumeration so changes during a scan are queued.
-        let raw = unsafe { inotify_init1(0) };
-        if raw < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let fd = unsafe { File::from_raw_fd(raw) };
+        let fd = if mode == Some("--once") {
+            None
+        } else {
+            let raw = unsafe { inotify_init1(0) };
+            if raw < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Some(unsafe { File::from_raw_fd(raw) })
+        };
         let mut files = Vec::new();
         // wallpaper-set.sh records readlink -f. Use the same names in the
         // gallery so opening it selects the current image even via a symlink.
         let root = dir.canonicalize().unwrap_or_else(|_| dir.clone());
-        if let Err(e) = collect(&root, &fd, false, &mut files) {
-            if let Some(parent) = dir.parent() {
-                watch(&fd, parent)?;
-            }
-            // Cover creation between the failed scan and adding the parent watch.
-            if e.kind() == io::ErrorKind::NotFound && dir.is_dir() {
-                continue;
+        if let Err(e) = collect(&root, fd.as_ref(), false, &mut files) {
+            if let (Some(fd), Some(parent)) = (&fd, dir.parent()) {
+                watch(fd, parent)?;
+                // Cover creation between the failed scan and adding the parent watch.
+                if e.kind() == io::ErrorKind::NotFound && dir.is_dir() {
+                    continue;
+                }
             }
         }
         files.sort_by(|(at, ap), (bt, bp)| bt.cmp(at).then_with(|| ap.cmp(bp)));
@@ -211,6 +217,7 @@ fn main() -> io::Result<()> {
             }
             previous = Some(files);
         }
+        let Some(fd) = fd else { return Ok(()) };
         let mut fds = [
             PollFd {
                 fd: fd.as_raw_fd(),

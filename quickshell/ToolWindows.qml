@@ -20,6 +20,7 @@ Scope {
         id: windows
         requested: hub.mode === "overview" || hub.mode === "inspect" || hub.corners || router.watching
     }
+    Binding { target: MangoTags; property: "overview"; value: hub.mode === "overview" }
     WindowRouter { id: router; feed: windows; restoring: resume.running }
     BorderController { id: borders }
     // A single listener for all outputs. Never toggle or automatically resume.

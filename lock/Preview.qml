@@ -11,6 +11,7 @@ ShellRoot {
         visible: true
         LockFace {
             id: face
+            visible: !previewWindow.minimized
             anchors.fill: parent
             previewControls: controls
             awake: false

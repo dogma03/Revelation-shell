@@ -27,18 +27,20 @@ Loader {
                 color: Theme.muted
             }
             Repeater {
-                model: Sys.telemetry.processes
+                // Keep row objects when the top five or their order changes.
+                model: Sys.telemetry.processes.length
                 Item {
                     id: task
-                    required property var modelData
+                    required property int index
+                    readonly property var values: Sys.telemetry.processes[index] || ["",-1,0]
                     width: 228
                     height: 20
-                    Caption { width: 106; text: task.modelData[0] }
+                    Caption { width: 106; text: task.values[0] }
                     Caption {
                         anchors.right: memory.left
                         width: 57
                         horizontalAlignment: Text.AlignRight
-                        text: task.modelData[1]<0 ? "—" : task.modelData[1].toFixed(1)+"%"
+                        text: task.values[1]<0 ? "—" : task.values[1].toFixed(1)+"%"
                         color: WidgetPrefs.processSort==="cpu" ? Theme.accent : Theme.fg
                     }
                     Caption {
@@ -46,7 +48,7 @@ Loader {
                         anchors.right: parent.right
                         width: 63
                         horizontalAlignment: Text.AlignRight
-                        text: Math.round(task.modelData[2])
+                        text: Math.round(task.values[2])
                         color: WidgetPrefs.processSort==="mem" ? Theme.accent : Theme.fg
                     }
                     Rectangle {
@@ -55,7 +57,7 @@ Loader {
                         Rectangle {
                             height: 2
                             readonly property int field: WidgetPrefs.processSort==="mem" ? 2 : 1
-                            width: Math.max(0,Math.min(228,Math.round(228*task.modelData[field] /
+                            width: Math.max(0,Math.min(228,Math.round(228*task.values[field] /
                                 Math.max(0.1,Sys.telemetry.processes[0]?.[field] || 0))))
                             color: Theme.accent
                         }
@@ -80,20 +82,21 @@ Loader {
                     : WidgetPrefs.label("Ожидание активности", "Waiting for activity")
             }
             Repeater {
-                model: usage.log.apps.slice(0,4)
+                model: Math.min(4,usage.log.apps.length)
                 Item {
                     id: entry
-                    required property var modelData
+                    required property int index
+                    readonly property var values: usage.log.apps[index] || ["",0]
                     width: 228
                     height: 20
                     Caption {
                         width: 222-timeLabel.width
-                        text: entry.modelData[0]
+                        text: entry.values[0]
                     }
                     Caption {
                         id: timeLabel
                         anchors.right: parent.right
-                        text: usage.log.duration(entry.modelData[1])
+                        text: usage.log.duration(entry.values[1])
                         color: Theme.accent
                     }
                     Rectangle {
@@ -103,7 +106,7 @@ Loader {
                         color: Theme.line
                         Rectangle {
                             height: parent.height
-                            width: Math.max(1,parent.width*entry.modelData[1]/Math.max(1,usage.log.apps[0]?.[1] || 1))
+                            width: Math.max(1,parent.width*entry.values[1]/Math.max(1,usage.log.apps[0]?.[1] || 1))
                             color: Theme.accent
                         }
                     }
@@ -209,12 +212,15 @@ Loader {
                     ctx.clearRect(0,0,width,height)
                     for (let x = 0; x < 24; ++x) {
                         const pair = readings[readings.length-24+x]
-                        for (let y = 0; y < 8; ++y) {
-                            const side = y < 4 ? 0 : 1
+                        const left = Math.floor(x*9.5)
+                        for (let side = 0; side < 2; ++side) {
                             const load = Math.min(4,Math.log2(1+(pair?.[side] || 0)/512)/4)
-                            const amount = Math.max(0,Math.min(1,load-(side ? y-4 : 3-y)))
-                            ctx.fillStyle = Theme.wal.blend(emptyInk,side ? writeInk : readInk,amount)
-                            ctx.fillRect(Math.floor(x*9.5),y*8+side*4,8,7)
+                            const ink = side ? writeInk : readInk
+                            for (let y = 0; y < 4; ++y) {
+                                const amount = load - (side ? y : 3-y)
+                                ctx.fillStyle = amount <= 0 ? emptyInk : amount >= 1 ? ink : Theme.wal.blend(emptyInk,ink,amount)
+                                ctx.fillRect(left,y*8+side*36,8,7)
+                            }
                         }
                     }
                 }

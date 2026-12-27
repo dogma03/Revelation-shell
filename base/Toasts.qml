@@ -6,7 +6,7 @@ import Quickshell.Services.Notifications
 
 // Одно окно уведомлений создаётся для каждого подключённого монитора.
 Variants {
-    model: Quickshell.screens
+    model: Notif.toasts.length ? Quickshell.screens : []
     delegate: PanelWindow {
     id: root
     required property var modelData

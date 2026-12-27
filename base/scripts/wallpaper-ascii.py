@@ -3,6 +3,7 @@ import argparse
 from functools import lru_cache
 from math import sin, sqrt
 from random import Random
+from struct import iter_unpack
 import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
@@ -311,10 +312,9 @@ def choose_glyph(style, values, light, noise):
             if 0 < pattern < 15:
                 return pattern
         else:
-            pattern = 0
-            for i, v in enumerate(values):
-                if v > mid:
-                    pattern |= 1 << i
+            a, b, c, d, e, f, g, h = values
+            pattern = ((a > mid) | (b > mid) << 1 | (c > mid) << 2 | (d > mid) << 3
+                       | (e > mid) << 4 | (f > mid) << 5 | (g > mid) << 6 | (h > mid) << 7)
             return shape_table()[pattern]
     if style == "block":
         return 16 + (light > 77) + (light > 164)
@@ -324,8 +324,9 @@ def choose_glyph(style, values, light, noise):
 
 def edge_symbol(style, values, light, x, y):
     # Estimate the gradient from the left/right and top/bottom halves.
-    dx = sum(values[1::2]) - sum(values[::2])
-    dy = sum(values[4:]) - sum(values[:4])
+    a, b, c, d, e, f, g, h = values
+    dx = (b + d + f + h) - (a + c + e + g)
+    dy = (e + f + g + h) - (a + b + c + d)
     if style == "lines":
         if abs(dx) + abs(dy) < 36:
             # Vary the direction of hatching in flat regions, crossing both in highlights.
@@ -433,26 +434,30 @@ def render_grid(image, size, style, origin=(0, 0)):
     ink = bytearray(len(colours))
     mask = bytearray(width * height)
     stride = cols * 2
+    use_density = style in ("classic", "eye", "stars")
     # Take complete RNG words so the last few positions agree with a full row.
     count = (cols + origin[0] + 3) // 4 * 4
     for y in range(rows):
         row = bytearray(cols)
         noise = Random(y + origin[1]).randbytes(count)[origin[0]:]
-        for x in range(cols):
-            k = (y * cols + x) * 3
-            r, g, b = colours[k:k + 3]
+        if need_shape:
+            # Transpose one band of the 2×3 or 2×4 sample image at a time.
+            # zip assembles each silhouette without per-cell byte slices.
+            base = y * sample_rows * stride
+            shapes = list(zip(*(samples[i + side:i + stride:2]
+                                for i in range(base, base + sample_rows * stride, stride)
+                                for side in (0, 1))))
+        start = y * cols * 3
+        for x, (r, g, b) in enumerate(iter_unpack("3B", colours[start:start + cols * 3])):
+            k = start + x * 3
             peak = max(r, g, b)
             if not peak:
                 continue
             light = (r * 3 + g * 6 + b + 4 * peak) // 14
-            if style in ("classic", "eye", "stars"):
+            if use_density:
                 light = DENSITY[light]
             if need_shape:
-                offset = y * sample_rows * stride + 2 * x
-                bits = (samples[offset:offset + 2] + samples[offset + stride:offset + stride + 2]
-                        + samples[offset + 2 * stride:offset + 2 * stride + 2])
-                if sample_rows == 4:
-                    bits += samples[offset + 3 * stride:offset + 3 * stride + 2]
+                bits = shapes[x]
             if not alphabet:
                 glyph = choose_glyph(style, bits, light, (noise[x] >> 3) - 10)
             elif style == "matrix":
@@ -467,8 +472,9 @@ def render_grid(image, size, style, origin=(0, 0)):
             gain = ink_gain(peak, coverage[glyph])
             if style == "matrix":
                 gain = round(gain * stream_strength(x + origin[0], y + origin[1]))
-            for channel, value in enumerate((r, g, b)):
-                ink[k + channel] = (value * gain + 128) >> 8
+            ink[k] = (r * gain + 128) >> 8
+            ink[k + 1] = (g * gain + 128) >> 8
+            ink[k + 2] = (b * gain + 128) >> 8
         for n, table in enumerate(tables):
             dy, dx = divmod(n, w)
             start = (y * h + dy) * width

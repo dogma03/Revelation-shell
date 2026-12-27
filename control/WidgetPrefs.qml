@@ -35,7 +35,9 @@ QtObject {
         ["artCover", label("ASCII · Обложка", "ASCII · Cover art"), 0],
         ["topology", label("ASCII · Сеть", "ASCII · Network"), 0]
     ]
-    function isAsciiWidget(key) { return asciiWidgets.some(item => item[0] === key) }
+    readonly property var asciiKeys: new Set(asciiWidgets.map(item => item[0]))
+    readonly property var widgetByKey: new Map(catalog.map(item => [item[0], item]))
+    function isAsciiWidget(key) { return asciiKeys.has(key) }
     // The master switch gates presentation and data sources. Keep each
     // individual preference and widget position intact while it is off.
     // Avoid constructing default widgets or starting their data sources
@@ -123,7 +125,7 @@ QtObject {
         if (!Array.isArray(source) || source.length !== 4 || !source.every(Array.isArray)) return barDefaults
         const seen = new Set()
         const groups = source.map(group => group.filter(key => {
-            if (!Object.keys(barNames).includes(key) || seen.has(key)) return false
+            if (!Object.prototype.hasOwnProperty.call(barNames, key) || seen.has(key)) return false
             seen.add(key)
             return true
         }))
@@ -299,21 +301,30 @@ QtObject {
             && !!monitorWidgets[output] && typeof monitorWidgets[output] === "object"
     }
     function layout(output) { return hasLayout(output) ? monitorWidgets[output] : values }
-    function position(item, output = editorOutput) {
-        const n = layout(output)[item[0]]
+    function position(item, output = editorOutput) { return zoneOf(item,layout(output)) }
+    function zoneOf(item, current) {
+        const n = current[item[0]]
         return Number.isInteger(n) && n >= 0 && n <= 4 ? n : item[2]
     }
     readonly property var widgetZones: zonesFor(editorOutput)
     function zonesFor(output) {
-        const savedOrder = layout(output).widgetOrder
-        const order = Array.isArray(savedOrder) ? savedOrder : []
-        const ordered = catalog.slice().sort((a, b) => {
-            const left = order.indexOf(a[0])
-            const right = order.indexOf(b[0])
-            if (left < 0 && right < 0) return catalog.indexOf(a) - catalog.indexOf(b)
-            return (left < 0 ? order.length : left) - (right < 0 ? order.length : right)
-        })
-        return positions.map((_, zone) => ordered.filter(item => position(item,output) === zone))
+        const current = layout(output)
+        const groups = [[],[],[],[],[]]
+        const placed = new Set()
+        // Keep the first known occurrence, then append unlisted widgets in
+        // catalog order. An older profile can contain unknown or duplicate IDs.
+        if (Array.isArray(current.widgetOrder)) {
+            for (const key of current.widgetOrder) {
+                const item = widgetByKey.get(key)
+                if (!item || placed.has(key)) continue
+                groups[zoneOf(item,current)].push(item)
+                placed.add(key)
+            }
+        }
+        for (const item of catalog) {
+            if (!placed.has(item[0])) groups[zoneOf(item,current)].push(item)
+        }
+        return groups
     }
     function placeWidget(key, zone, insertion) {
         const groups = widgetZones.map(items => items.map(item => item[0]))
@@ -349,10 +360,22 @@ QtObject {
                            "artCover","artWeather","topology"].includes(key)) return false
         return settingsLoaded && desktopWidgetsEnabled && (asciiEnabled || !isAsciiWidget(key))
     }
-    function enabled(key) {
-        const item = catalog.find(item => item[0] === key)
-        return !!item && widgetAllowed(key) && uncoveredScreens.some(s => position(item,s.name) > 0)
+    // A shared index for telemetry, audio and the other data sources.
+    // Keep locked desktops laid out for a smooth return, but stop their feeds.
+    property bool sessionLocked: false
+    readonly property var activeWidgets: {
+        const active = new Set()
+        if (!settingsLoaded || !desktopWidgetsEnabled || sessionLocked) return active
+        for (const screen of uncoveredScreens) {
+            const current = layout(screen.name)
+            for (const item of catalog) {
+                const key = item[0]
+                if (!active.has(key) && zoneOf(item,current) && widgetAllowed(key)) active.add(key)
+            }
+        }
+        return active
     }
+    function enabled(key) { return activeWidgets.has(key) }
     readonly property string defaultFont: "JetBrainsMono Nerd Font Mono"
     readonly property var installedFonts: Qt.fontFamilies()
     readonly property string interfaceFont: typeof values.interfaceFont === "string"
@@ -364,21 +387,30 @@ QtObject {
         storage.reload()
         Qt.uiLanguage = language
     }
+    // FileView can notify on our own atomic write and on a manual reload.
+    // Do not invalidate all value bindings twice for the same file.
+    property string loadedText: ""
     property var changeGuard: null
     function save(key, value) { saveValues({[key]: value}) }
     function saveValues(changes) {
         if (changeGuard && changeGuard.submit(changes)) return
         storage.reload()
+        const original = storage.text() || "{}"
         let next
         try {
-            next = JSON.parse(storage.text() || "{}")
+            next = JSON.parse(original)
             if (!next || typeof next !== "object" || Array.isArray(next)) throw new Error()
         } catch (error) {
             message = label("Не удалось прочитать настройки", "Could not read settings")
             return
         }
+        const changed = Object.keys(changes).some(key => next[key] !== changes[key])
+        if (!changed) return
         Object.assign(next, changes)
-        storage.setText(JSON.stringify(next, null, 2))
+        const serialized = JSON.stringify(next, null, 2)
+        if (serialized === original) return
+        loadedText = serialized
+        storage.setText(serialized)
         values = next
     }
     readonly property FileView storage: FileView {
@@ -389,19 +421,25 @@ QtObject {
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
-        onLoadFailed: prefs.settingsLoaded = true
+        onLoadFailed: { prefs.loadedText = ""; prefs.settingsLoaded = true }
         onLoaded: {
+            const raw = text()
+            if (raw && raw === prefs.loadedText) return
             try {
-                const data = JSON.parse(text())
+                const data = JSON.parse(raw)
                 if (data && typeof data === "object" && !Array.isArray(data)) {
                     if (prefs.stallLogging && JSON.stringify(prefs.values) !== JSON.stringify(data))
                         prefs.interaction("settings")
+                    prefs.loadedText = raw
                     prefs.values = data
                 }
             } catch(e) { prefs.message = prefs.label("Не удалось прочитать настройки", "Could not read settings") }
             prefs.settingsLoaded = true
         }
-        onSaveFailed: prefs.message = prefs.label("Не удалось записать настройки", "Could not save settings")
+        onSaveFailed: {
+            prefs.loadedText = ""
+            prefs.message = prefs.label("Не удалось записать настройки", "Could not save settings")
+        }
         onSaved: prefs.message = ""
     }
 }

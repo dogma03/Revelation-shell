@@ -38,6 +38,11 @@ const topics = [
     ["activity",7,"Время в приложениях","App activity","активность история времени activity time history"]
 ]
 
+const searchIndex = topics.map(topic => {
+    const keys = (topic[2]+" "+topic[3]+" "+topic[4]).toLowerCase().replace(/ё/g,"е")
+    return {topic, keys, tokens: keys.split(" ")}
+})
+
 function find(key) { return topics.find(t => t[0] === key) }
 
 function search(text, english) {
@@ -47,14 +52,14 @@ function search(text, english) {
     if (!explicit && term.length < 2) return []
     const words = term.split(/\s+/)
     const hits = []
-    for (const t of topics) {
+    for (const entry of searchIndex) {
+        const t = entry.topic, keys = entry.keys
         const name = t[english ? 3 : 2]
-        const keys = (t[2]+" "+t[3]+" "+t[4]).toLowerCase().replace(/ё/g,"е")
         if (!words.every(word => keys.includes(word))) continue
         hits.push({name, actionKey:t[0], icon:"preferences-system",
                    comment:english ? "Settings" : "Настройки",
                    score:!term ? 0 : name.toLowerCase() === term ? 3 :
-                        keys.split(" ").includes(term) ? 2 : keys.split(" ").some(x => x.startsWith(term)) ? 1 : 0})
+                        entry.tokens.includes(term) ? 2 : entry.tokens.some(x => x.startsWith(term)) ? 1 : 0})
     }
     return hits.sort((a,b) => b.score-a.score).slice(0,explicit ? topics.length : 4)
 }

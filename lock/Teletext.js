@@ -33,16 +33,23 @@ function tiles(g) {
     return {w,h,put,box,disc,line}
 }
 
-function paint(ctx,g,palette,layout) {
+function paint(ctx,g,palette,layout,cache) {
     const {width, height, cw, ch} = layout
     const x0 = floor((width-g.w*cw)/2), y0 = floor((height-g.h*ch)/2)
     const dx = cw/2, dy = ch/3
     const gap = max(1, round(dx/10))
-    ctx.clearRect(0,0,width,height)
+    // A palette, canvas or geometry change invalidates the previous tiles.
+    const previous = cache?.layout === layout && cache?.previous?.length === g.tiles.length
+        ? cache.previous : null
+    if (!previous) ctx.clearRect(0,0,width,height)
     let last = 0
     for (let y = 0; y < g.h*3; ++y) {
         for (let x = 0; x < g.w*2; ++x) {
-            const ink = g.tiles[y*g.w*2+x]
+            const i = y*g.w*2+x, ink = g.tiles[i]
+            if (previous) {
+                if (previous[i] === ink) continue
+                if (previous[i]) ctx.clearRect(x0+x*dx,y0+y*dy,dx-gap,dy-gap)
+            }
             if (!ink) continue
             if (ink !== last) {
                 ctx.fillStyle = palette[ink-1]
@@ -50,6 +57,11 @@ function paint(ctx,g,palette,layout) {
             }
             ctx.fillRect(x0 + x*dx, y0 + y*dy, dx-gap, dy-gap)
         }
+    }
+    if (cache) {
+        cache.previous = previous || new Uint8Array(g.tiles.length)
+        cache.previous.set(g.tiles)
+        cache.layout = layout
     }
 }
 

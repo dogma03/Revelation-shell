@@ -39,10 +39,31 @@ PanelWindow {
     screen: card.shownScreen
 
     // ---------------------------------------------------------------
-    property var apps: {
-        const list = DesktopEntries.applications.values.filter(a => !a.noDisplay)
-        return list.slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""))
+    // The IPC handlers, clipboard watcher and command runner stay available
+    // while closed. Release the model and list delegates after the last frame.
+    readonly property bool browsing: Ui.launcherOpen || card.present
+    // Let Quickshell discover .desktop files at startup. It can emit one
+    // notification per file during a rescan, so sort one snapshot per burst.
+    readonly property var applicationModel: DesktopEntries.applications
+    property var entries: []
+    function syncEntries() {
+        entries = browsing ? Array.from(applicationModel.values) : []
     }
+    onBrowsingChanged: syncEntries()
+    Connections {
+        target: root.applicationModel
+        function onValuesChanged() { if (root.browsing) Qt.callLater(root.syncEntries) }
+    }
+    readonly property var apps: {
+        const list = entries.filter(a => a && !a.noDisplay)
+        return list.sort((a, b) => (a.name || "").localeCompare(b.name || ""))
+    }
+    readonly property bool filteringApps: browsing && !!query.trim() && !isCommand && !clipMode
+        && !timerMode && !settingsMode
+    readonly property var appIndex: filteringApps ? apps.filter(app => !!app).map(app => ({
+        app, name: (app.name || "").toLowerCase(), generic: (app.genericName || "").toLowerCase(),
+        comment: (app.comment || "").toLowerCase()
+    })) : []
 
     readonly property string query: input.text
     property int selected: 0
@@ -120,6 +141,7 @@ PanelWindow {
     onQueryChanged: calculator.sendQuery()
 
     readonly property var matches: {
+        if (!browsing) return []
         if (root.clipMode) {
             const term = root.query.trim().slice(4).trim().toLowerCase()
             return root.clipHistory.filter(v => v.toLowerCase().includes(term)).map(value => ({
@@ -141,7 +163,7 @@ PanelWindow {
         if (root.timerMode) return QuickTimers.suggestions(root.query)
         const settings = Settings.search(q, WidgetPrefs.language === "en")
         if (root.settingsMode) return settings
-        const apps = rankedApps(root.apps, q)
+        const apps = rankedApps(root.appIndex, q)
         if (root.mathQuery && root.answerFor === root.query)
             return [{ name: root.answer, comment: WidgetPrefs.label("Калькулятор", "Calculator"), icon: "accessories-calculator",
                       isCalculator: true }].concat(apps)
@@ -152,16 +174,15 @@ PanelWindow {
 
     function rankedApps(entries, query) {
         const exact = [], prefix = [], partial = [], details = []
-        for (const app of entries) {
-            const name = (app.name || "").toLowerCase()
+        for (const entry of entries) {
+            const app = entry.app, name = entry.name
             if (name === query || (query === "стим" && name === "steam"))
                 exact.push(app)
             else if (name.startsWith(query))
                 prefix.push(app)
             else if (name.includes(query))
                 partial.push(app)
-            else if ((app.genericName || "").toLowerCase().includes(query)
-                     || (app.comment || "").toLowerCase().includes(query))
+            else if (entry.generic.includes(query) || entry.comment.includes(query))
                 details.push(app)
         }
         return exact.concat(prefix, partial, details)
@@ -452,13 +473,15 @@ PanelWindow {
                             Layout.preferredWidth: 16
                             Layout.preferredHeight: 16
                             fillMode: Image.PreserveAspectFit
-                            source: root.terminal ? "" : Quickshell.iconPath(row.modelData.icon, true)
+                            asynchronous: true
+                            sourceSize: Qt.size(16,16)
+                            source: root.terminal || !row.modelData?.icon ? "" : Quickshell.iconPath(row.modelData.icon, true)
                         }
 
                         Text {
                             Layout.fillWidth: true
                             textFormat: Text.PlainText
-                            text: row.modelData.name
+                            text: row.modelData?.name || ""
                             color: row.index === root.selected ? Theme.fg : Theme.muted
                             elide: Text.ElideRight
                             font.family: root.typeface
@@ -468,9 +491,9 @@ PanelWindow {
                         Text {
                             Layout.maximumWidth: 240
                             textFormat: Text.PlainText
-                            text: row.modelData.cancelTimer
+                            text: row.modelData?.cancelTimer
                                 ? Time.duration(row.modelData.cancelTimer.due-QuickTimers.now)+"  ·  "+row.modelData.comment
-                                : row.modelData.comment || ""
+                                : row.modelData?.comment || ""
                             color: root.hint
                             elide: Text.ElideRight
                             visible: text !== ""

@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../lock/Gallery.js" as Gallery
 import "../lock/Glyphs.js" as Glyphs
+import "../lock/Teletext.js" as Teletext
 import "../lock/TypeArt.js" as Lettering
 import "../lock/Wordmark.js" as Wordmark
 
@@ -259,6 +260,71 @@ TestCase {
         paint(0,0)
         atlas.previous = null
         paint(1,2)
+    }
+
+    function test_classic_dirty_spans() {
+        const grid = Gallery.grid(10,4,false)
+        const layout = {width:90,height:64}
+        const atlas = Glyphs.atlas(9,16,"monospace",["#ffffff"])
+        const cleared = [], painted = []
+        const ctx = {
+            clearRect(x,y,w,h) { cleared.push([x,y,w,h]) },
+            fillText() {},
+            getImageData() { return {} },
+            drawImage(sheet,sx,sy,sw,sh,x,y) { painted.push([x,y,this.globalAlpha]) }
+        }
+        grid.clear()
+        grid.text(7,0,"AAB",0)
+        grid.text(0,1,"BA",0)
+        Glyphs.paint(ctx,grid,layout,atlas,true,true)
+        cleared.length = painted.length = 0
+        grid.text(8,0,"BA",0)
+        grid.put(0,1,"A",0)
+        grid.put(1,1," ",0)
+        Glyphs.paint(ctx,grid,layout,atlas,true,true)
+        // Consecutive changed cells across a line break need separate rectangles.
+        compare(cleared,[[72,0,18,16],[0,16,18,16]])
+        compare(painted,[[72,0,Glyphs.rowAlpha(0,4)],[81,0,Glyphs.rowAlpha(0,4)],
+                         [0,16,Glyphs.rowAlpha(1,4)]])
+        compare(ctx.globalAlpha,1)
+        cleared.length = painted.length = 0
+        Glyphs.paint(ctx,grid,layout,atlas,false,true)
+        compare(cleared,[[0,0,90,64]])
+        compare(painted.length,4)
+        verify(painted.every(cell => cell[2] === 1))
+    }
+
+    function test_mosaic_dirty_tiles() {
+        const grid = Gallery.grid(2,1,false)
+        const layout = {width:16,height:12,cw:8,ch:12}
+        const cache = {}, palette = ["red","blue"]
+        const cleared = [], painted = []
+        const ctx = {
+            clearRect(x,y,w,h) { cleared.push([x,y,w,h]) },
+            fillRect(x,y,w,h) { painted.push([x,y,w,h,this.fillStyle]) }
+        }
+        function paint() {
+            cleared.length = painted.length = 0
+            Teletext.paint(ctx,grid,palette,layout,cache)
+        }
+        const mosaic = Teletext.tiles(grid)
+        mosaic.put(0,0,0)
+        mosaic.put(2,1,1)
+        paint()
+        compare(cleared,[[0,0,16,12]])
+        compare(painted,[[0,0,3,3,"red"],[8,4,3,3,"blue"]])
+        paint()
+        compare(cleared.length + painted.length,0)
+        mosaic.put(0,0,1)
+        mosaic.put(2,1,-1)
+        mosaic.put(3,2,0)
+        paint()
+        compare(cleared,[[0,0,3,3],[8,4,3,3]])
+        compare(painted,[[0,0,3,3,"blue"],[12,8,3,3,"red"]])
+        cache.previous = null
+        paint()
+        compare(cleared,[[0,0,16,12]])
+        compare(painted.length,2)
     }
 
     function test_frames(data) {

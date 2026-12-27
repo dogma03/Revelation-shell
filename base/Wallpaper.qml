@@ -39,7 +39,10 @@ QtObject {
         onExited: code => {
             if (revision === root.listRevision) {
                 const preview = code === 0 ? JSON.parse(thumbnailOutput.text) : path
-                root.previews = Object.assign({}, root.previews, { [path]: preview })
+                // Only one entry changed. Copying the entire gallery on each
+                // thumbnail would make a scroll through N images quadratic.
+                root.previews[path] = preview
+                root.previewsChanged()
             }
             Qt.callLater(root.requestPreview)
         }
@@ -52,10 +55,25 @@ QtObject {
             lister.running = true
     }
 
-    // перечитать сохранённый путь (например, если обои сменили извне)
-    function refreshCurrent() {
-        if (!reader.running)
-            reader.running = true
+    // The chooser owns the inotify watcher. Keep the list briefly for
+    // closing animations and rapid reopen, then drop paths and previews.
+    readonly property bool browsing: Ui.wallpaperOpen
+    onBrowsingChanged: {
+        if (browsing) {
+            releaseGallery.stop()
+            if (!lister.running) refresh()
+        } else if (ready || lister.running) releaseGallery.restart()
+    }
+    readonly property Timer releaseGallery: Timer {
+        interval: 3000
+        onTriggered: {
+            if (root.browsing) return
+            root.lister.running = false
+            root.listRevision++
+            root.ready = false
+            root.files = []
+            root.previews = null
+        }
     }
 
     readonly property FileView presetFile: FileView {
@@ -138,12 +156,16 @@ QtObject {
     readonly property Timer rotationTimer: Timer {
         interval: 10 * 60 * 1000
         repeat: true
-        running: WidgetPrefs.rotateWallpaper && root.ready && !root.changingWallpaper
+        running: WidgetPrefs.rotateWallpaper && !root.changingWallpaper
         onTriggered: root.random()
     }
 
     function random() {
-        const choices = files.filter(path => path !== current)
+        if (ready) chooseRandom(files)
+        else if (!randomList.running) randomList.running = true
+    }
+    function chooseRandom(paths) {
+        const choices = paths.filter(path => path !== current)
         if (choices.length)
             setWallpaper(choices[Math.floor(Math.random() * choices.length)])
     }
@@ -174,11 +196,19 @@ QtObject {
         }
     }
 
+    readonly property string directory: Quickshell.env("HOME") + "/Wallpapers"
+    readonly property Process randomList: Process {
+        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), root.directory, "--once"]
+        stdout: SplitParser {
+            onRead: line => root.chooseRandom(JSON.parse(line))
+        }
+    }
     readonly property Process lister: Process {
-        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), Quickshell.env("HOME") + "/Wallpapers", "--cached-thumbnails"]
+        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), root.directory, "--cached-thumbnails"]
         stdinEnabled: true
         stdout: SplitParser {
             onRead: line => {
+                if (!root.browsing && !root.releaseGallery.running) return
                 const event = JSON.parse(line)
                 root.listRevision++
                 root.previews = event.previews || null
@@ -189,16 +219,11 @@ QtObject {
         }
     }
 
-    readonly property Process reader: Process {
-        command: ["bash", "-c",
-            "cat \"${XDG_STATE_HOME:-$HOME/.local/state}/kiroshi/wallpaper\" 2>/dev/null"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const path = text.trim()
-                if (path !== "" && !root.current)
-                    root.current = path
-            }
-        }
+    readonly property FileView reader: FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/kiroshi/wallpaper"
+        preload: true
+        printErrors: false
+        onLoaded: if (!root.current) root.current = text().trim()
     }
 
     readonly property Process setter: Process {
@@ -212,8 +237,5 @@ QtObject {
         }
     }
 
-    Component.onCompleted: {
-        refresh()
-        refreshCurrent()
-    }
+    Component.onCompleted: if (browsing && !lister.running) refresh()
 }

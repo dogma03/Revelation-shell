@@ -9,7 +9,6 @@ Rectangle {
     required property string caption
     required property string output
     readonly property var stats: Sys.telemetry
-    readonly property var sample: WidgetFeeds.sample
     readonly property color ink: Theme.accent
     width: 252
     implicitHeight: body.implicitHeight+18
@@ -369,7 +368,7 @@ Rectangle {
     Component { id: radar; Row {
         spacing: 10
         Label { color: card.ink; text: Art.radar(WidgetFeeds.traffic); font.pixelSize: 11; lineHeight: 0.85 }
-        Label { anchors.verticalCenter: parent.verticalCenter; text: "↓ "+Art.rate(card.sample.net?.[0], WidgetPrefs.language)+"\n↑ "+Art.rate(card.sample.net?.[1], WidgetPrefs.language) }
+        Label { anchors.verticalCenter: parent.verticalCenter; text: "↓ "+Art.rate(WidgetFeeds.sample.net?.[0], WidgetPrefs.language)+"\n↑ "+Art.rate(WidgetFeeds.sample.net?.[1], WidgetPrefs.language) }
     } }
     Component {
         id: heat
@@ -378,20 +377,22 @@ Rectangle {
             spacing: 8
             Repeater {
                 id: sensors
-                model: card.sample.temps || []
+                readonly property var readings: WidgetFeeds.sample.temps || []
+                model: readings.length
                 Row {
                     id: sensor
-                    required property var modelData
+                    required property int index
+                    readonly property var value: sensors.readings[index] || ["",0]
                     spacing: 6
                     Label {
-                        text: sensor.modelData[0]
+                        text: sensor.value[0]
                         color: card.ink
                         width: Math.min(implicitWidth, 228 - readingValue.width - sensor.spacing)
                         elide: Text.ElideRight
                     }
                     Label {
                         id: readingValue
-                        readonly property real degrees: sensor.modelData[1]
+                        readonly property real degrees: sensor.value[1]
                         text: "░▒▓█"[Math.min(3, Math.max(0, Math.floor((degrees - 30) / 16)))] + degrees + "°"
                     }
                 }
@@ -405,7 +406,7 @@ Rectangle {
     Component { id: disk; Column {
         Label { text: WidgetPrefs.label("Чт ", "R ")+Art.strip(WidgetFeeds.disks.map(d=>d[0])); color: card.ink }
         Label { text: WidgetPrefs.label("Зп ", "W ")+Art.strip(WidgetFeeds.disks.map(d=>d[1])); color: Theme.warn }
-        Label { text: Art.rate(card.sample.disk?.[0], WidgetPrefs.language)+"  /  "+Art.rate(card.sample.disk?.[1], WidgetPrefs.language) }
+        Label { text: Art.rate(WidgetFeeds.sample.disk?.[0], WidgetPrefs.language)+"  /  "+Art.rate(WidgetFeeds.sample.disk?.[1], WidgetPrefs.language) }
     } }
     Component { id: tags; Item {
         id: orbit
@@ -413,22 +414,33 @@ Rectangle {
         readonly property var entries: MangoTags.forOutput(card.output)
         Label { visible: !orbit.entries.length; text: WidgetPrefs.label("Нет тегов на этом выходе", "No tags on this output") }
         Repeater {
-            model: orbit.entries
+            model: orbit.entries.length
             Row {
-                required property var modelData
                 required property int index
-                readonly property real angle: 2*Math.PI*index/orbit.entries.length - Math.PI/2
+                readonly property var tag: orbit.entries[index]
+                readonly property real angle: 2*Math.PI*index/Math.max(1,orbit.entries.length) - Math.PI/2
                 x: orbit.width/2-width/2+Math.cos(angle)*78
                 y: orbit.height/2-height/2+Math.sin(angle)*34
                 spacing: 2
-                Label { text: parent.modelData.id; color: parent.modelData.active?card.ink:Theme.muted; font.bold: parent.modelData.active }
-                readonly property var apps: modelData.apps || []
+                Label {
+                    text: parent.tag?.id ?? ""
+                    font.bold: !!parent.tag?.active
+                    color: font.bold ? card.ink : Theme.muted
+                }
+                readonly property var apps: tag?.apps || []
                 Repeater {
                     model: parent.apps.slice(0,2)
                     Item {
                         required property string modelData
                         width: 12; height: 14
-                        Image { id: icon; anchors.fill: parent; source: Quickshell.iconPath(DesktopEntries.heuristicLookup(parent.modelData)?.icon || parent.modelData,true); fillMode: Image.PreserveAspectFit }
+                        Image {
+                            id: icon
+                            anchors.fill: parent
+                            asynchronous: true
+                            sourceSize: Qt.size(24,24)
+                            source: Quickshell.iconPath(DesktopEntries.heuristicLookup(parent.modelData)?.icon || parent.modelData,true)
+                            fillMode: Image.PreserveAspectFit
+                        }
                         Label { visible: icon.status!==Image.Ready; text:"▪" }
                     }
                 }

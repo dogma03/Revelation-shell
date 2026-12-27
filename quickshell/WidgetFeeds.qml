@@ -9,19 +9,20 @@ QtObject {
     property var sample: ({})
     property var disks: []
     property var traffic: []
-    readonly property bool sampling: WidgetPrefs.enabled("disk") || WidgetPrefs.enabled("heat") || WidgetPrefs.enabled("radar")
-        || WidgetPrefs.enabled("ioMap") || WidgetPrefs.enabled("topology")
-    onSamplingChanged: if (!sampling) {
-        sample = {}
-        disks = []
-        traffic = []
-    }
+    readonly property bool needsDisk: WidgetPrefs.enabled("disk") || WidgetPrefs.enabled("ioMap")
+    readonly property bool needsNet: WidgetPrefs.enabled("radar")
+    readonly property string metrics: (needsDisk ? " disk" : "") + (needsNet ? " net" : "")
+        + (WidgetPrefs.enabled("heat") ? " temps" : "") + (WidgetPrefs.enabled("topology") ? " route" : "")
+    onNeedsDiskChanged: if (!needsDisk) disks = []
+    onNeedsNetChanged: if (!needsNet) traffic = []
+    onMetricsChanged: if (!metrics) sample = ({})
     function receive(data) {
+        if (!metrics) return // a final frame may arrive after a screen was covered
         sample = data
-        if (data.disk) disks = disks.slice(-23).concat([data.disk])
-        if (data.net) traffic = traffic.slice(-5).concat([data.net])
+        if (needsDisk && data.disk) disks = disks.slice(-23).concat([data.disk])
+        if (needsNet && data.net) traffic = traffic.slice(-5).concat([data.net])
     }
-    readonly property var captureLinks: WidgetPrefs.conditional("mic") && WidgetPrefs.moduleAssigned("mic")
+    readonly property var captureLinks: !WidgetPrefs.sessionLocked && WidgetPrefs.conditional("mic") && WidgetPrefs.moduleAssigned("mic")
         ? Pipewire.links.values.filter(link => link.target?.type === PwNodeType.AudioInStream
             && (link.source?.type === PwNodeType.AudioSource || link.source?.type === PwNodeType.AudioDuplex)) : []
     readonly property PwObjectTracker captureTracker: PwObjectTracker { objects: feeds.captureLinks }
@@ -49,8 +50,8 @@ QtObject {
     property string updateError: ""
     // Resuming an occluded screen must not repeatedly sync package databases.
     property double lastUpdateCheck: 0
-    readonly property bool wantsUpdates: WidgetPrefs.enabled("updates") || (WidgetPrefs.moduleAssigned("updates")
-        && (!WidgetPrefs.minimalBar || WidgetPrefs.conditional("updates")))
+    readonly property bool wantsUpdates: !WidgetPrefs.sessionLocked && (WidgetPrefs.enabled("updates")
+        || (WidgetPrefs.moduleAssigned("updates") && (!WidgetPrefs.minimalBar || WidgetPrefs.conditional("updates"))))
     function nextCheck() {
         if (!wantsUpdates) { updateTimer.stop(); return }
         const elapsed = Date.now() - lastUpdateCheck
@@ -118,19 +119,22 @@ QtObject {
             if (!feeds.pingError) feeds.pings = feeds.pings.slice(-29).concat([code === 0 ? ms : -1])
         }
     }
-    property string spectrum: ""
     property var levels: []
+    readonly property bool musicEnabled: !WidgetPrefs.savingPower && WidgetPrefs.enabled("music")
+    readonly property bool animatedSpectrum: !WidgetPrefs.savingPower && WidgetPrefs.enabled("artSpectrum")
+    readonly property string spectrum: musicEnabled ? levels.map(v => " ▂▃▄▅▆▇██"[v] || " ").join("") : ""
     // Some games and browsers do not publish MPRIS playback. Track output
     // links only while the ASCII wave needs them. Exclude capture streams
     // so that CAVA cannot keep itself alive through its monitor input.
-    readonly property bool waveEnabled: !WidgetPrefs.savingPower && (WidgetPrefs.enabled("artSpectrum") || (WidgetPrefs.edgeWave && WidgetPrefs.uncoveredScreens.length > 0))
+    readonly property bool waveEnabled: animatedSpectrum || (!WidgetPrefs.sessionLocked && WidgetPrefs.edgeWave
+        && WidgetPrefs.uncoveredScreens.length > 0)
     readonly property var playbackLinks: waveEnabled && !Sys.media.playing
         ? Pipewire.links.values.filter(link => link.source?.type === PwNodeType.AudioOutStream) : []
     readonly property PwObjectTracker playbackTracker: PwObjectTracker { objects: feeds.playbackLinks }
     readonly property bool wavePlaying: waveEnabled && (Sys.media.playing
         || playbackLinks.some(link => link.state === PwLinkState.Active))
-    readonly property bool needsAudio: wavePlaying
-        || (!WidgetPrefs.savingPower && Sys.media.playing && WidgetPrefs.enabled("music"))
+    readonly property bool needsAudio: wavePlaying || (musicEnabled && Sys.media.playing)
+    onNeedsAudioChanged: if (!needsAudio) audioRetry.stop()
     readonly property Timer audioRetry: Timer {
         interval: 5000
         onTriggered: if (feeds.needsAudio && !feeds.analyzer.running) feeds.analyzer.exec(feeds.analyzer.command)
@@ -139,18 +143,21 @@ QtObject {
         command: ["cava", "-p", Quickshell.shellPath("widget-spectrum.conf")]
         running: feeds.needsAudio
         onExited: {
-            feeds.spectrum = ""
             feeds.levels = []
+            lastLine = ""
             if (feeds.needsAudio) feeds.audioRetry.restart()
         }
+        property string lastLine: ""
         stdout: SplitParser {
             onRead: line => {
+                if (!feeds.needsAudio) return
+                // The animated waveform also uses phase. Only a silent
+                // waveform or a static spectrum can skip identical frames.
+                if (line === feeds.analyzer.lastLine && (!feeds.animatedSpectrum || !feeds.levels.some(v => v))) return
                 const values = line.trim().split(";").filter(s => s.length)
-                if (values.length === 20) {
-                    const levels = values.map(v => Math.max(0, Math.min(8, Number(v) || 0)))
-                    feeds.levels = levels
-                    feeds.spectrum = levels.map(v => " ▂▃▄▅▆▇██"[v] || " ").join("")
-                }
+                if (values.length !== 20) return
+                feeds.analyzer.lastLine = line
+                feeds.levels = values.map(v => Math.max(0, Math.min(8, Number(v) || 0)))
             }
         }
     }

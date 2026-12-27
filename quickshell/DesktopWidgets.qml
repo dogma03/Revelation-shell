@@ -12,7 +12,10 @@ PanelWindow {
     readonly property var corners: {
         if (!modelData || covered) return [[],[],[],[]]
         const zones = WidgetPrefs.zonesFor(modelData.name)
-        return [1,2,3,4].map(position => zones[position].filter(item => WidgetPrefs.widgetAllowed(item[0])))
+        // Only IDs affect placement. Changing language must update captions
+        // in place without restarting charts, artwork or their timers.
+        return [1,2,3,4].map(position => zones[position]
+            .filter(item => WidgetPrefs.widgetAllowed(item[0])).map(item => item[0]))
     }
     readonly property bool usesLeft: corners[0].length > 0 || corners[2].length > 0
     readonly property bool usesRight: corners[1].length > 0 || corners[3].length > 0
@@ -76,9 +79,9 @@ PanelWindow {
         Repeater {
             model: grid.items
             DesktopCard {
-                required property var modelData
-                kind: modelData[0]
-                caption: modelData[1]
+                required property string modelData
+                kind: modelData
+                caption: WidgetPrefs.widgetByKey.get(kind)?.[1] || ""
                 output: grid.outputScreen?.name || ""
             }
         }

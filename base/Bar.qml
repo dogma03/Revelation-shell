@@ -126,7 +126,7 @@ PanelWindow {
 
     Loader {
         anchors.fill: parent
-        visible: bar.expanded
+        visible: bar.expanded && !WidgetPrefs.sessionLocked
         active: WidgetPrefs.batteryGlitch(Sys.telemetry.bat, Sys.telemetry.batteryState)
         sourceComponent: AsciiBattery { level: Sys.telemetry.bat }
     }
@@ -236,7 +236,7 @@ PanelWindow {
             visible: modules.shown("tags") && !WidgetPrefs.minimalBar && MangoTags.enabled
             Layout.alignment: Qt.AlignVCenter
             Layout.maximumWidth: 500
-            tags: MangoTags.forOutput(bar.screen?.name || "")
+            tags: visible ? MangoTags.forOutput(bar.screen?.name || "") : []
         }
         Row {
             Layout.row: 0
@@ -246,7 +246,7 @@ PanelWindow {
             spacing: 2
 
             Repeater {
-                model: Hyprland.workspaces
+                model: parent.visible ? Hyprland.workspaces : null
 
                 delegate: Text {
                     required property var modelData
@@ -294,7 +294,7 @@ PanelWindow {
             elide: Text.ElideRight
             textFormat: Text.PlainText
             text: {
-                if (WidgetPrefs.minimalBar || WidgetPrefs.presenting) return ""
+                if (!visible) return ""
                 if (!bar.onFocusedScreen)
                     return bar.mon ? bar.mon.name : ""
                 const t = Hyprland.activeToplevel ? Hyprland.activeToplevel.title : ""
@@ -461,7 +461,7 @@ PanelWindow {
 
             Repeater {
                 // Popups have their own surfaces. Drop the delegates as well as hiding the row.
-                model: WidgetPrefs.presenting ? null : SystemTray.items
+                model: parent.visible ? SystemTray.items : null
 
                 delegate: Item {
                     id: trayItem
@@ -570,7 +570,7 @@ PanelWindow {
             spacing: 4
 
             Repeater {
-                model: KbLayout.layouts
+                model: parent.visible ? KbLayout.layouts : []
 
                 delegate: Text {
                     required property var modelData
@@ -729,7 +729,9 @@ PanelWindow {
             Layout.column: WidgetPrefs.barSlots.cursor
             id: cursor
             property bool lit: true
-            visible: modules.shown("cursor") && !WidgetPrefs.minimalBar && lit
+            visible: modules.shown("cursor") && !WidgetPrefs.minimalBar
+            // Blinking should not reflow the other modules twice per cycle.
+            opacity: lit ? 1 : 0
             Layout.alignment: Qt.AlignVCenter
             text: "█"
             color: Theme.accent
@@ -738,7 +740,8 @@ PanelWindow {
 
             Timer {
                 interval: 620
-                running: !WidgetPrefs.minimalBar && modules.shown("cursor")
+                running: bar.expanded && cursor.visible && !WidgetPrefs.sessionLocked
+                onRunningChanged: cursor.lit = true
                 repeat: true
                 onTriggered: cursor.lit = !cursor.lit
             }

@@ -24,7 +24,9 @@ ColumnLayout {
 
     Process {
         id: psProc
-        command: ["bash", "-c", "ps -eo pcpu=,pmem=,comm= --sort=-pcpu | head -n 8"]
+        // Keep ps percentages and ordering without a shell and a head
+        // process on every refresh. Parse only the eight visible rows.
+        command: ["ps", "-eo", "pcpu=,pmem=,comm=", "--sort=-pcpu"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const out = text.trim()
@@ -32,7 +34,7 @@ ColumnLayout {
                     root.rows = []
                     return
                 }
-                root.rows = out.split("\n").map(line => {
+                root.rows = out.split("\n", 8).map(line => {
                     const p = line.trim().split(/\s+/)
                     return { cpu: p[0], mem: p[1], name: p.slice(2).join(" ") }
                 })
@@ -42,7 +44,7 @@ ColumnLayout {
 
     Timer {
         interval: 1000 * Math.max(1, WidgetPrefs.interval(Theme.telemetryPanelInterval, true))
-        running: Ui.sysOpen
+        running: Ui.sysOpen && !WidgetPrefs.sessionLocked
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -86,12 +88,12 @@ ColumnLayout {
 
     // ---- процессы --------------------------------------------------
     Repeater {
-        model: root.rows
+        model: root.rows.length
 
         delegate: RowLayout {
             id: procRow
-            required property var modelData
             required property int index
+            readonly property var entry: root.rows[index] || {name:"", cpu:"", mem:""}
 
             Layout.fillWidth: true
             spacing: 8
@@ -105,7 +107,8 @@ ColumnLayout {
             }
             Text {
                 Layout.fillWidth: true
-                text: procRow.modelData.name
+                textFormat: Text.PlainText
+                text: procRow.entry.name
                 elide: Text.ElideRight
                 color: Theme.fg
                 font.family: Theme.mono
@@ -114,15 +117,15 @@ ColumnLayout {
             Text {
                 Layout.preferredWidth: 48
                 horizontalAlignment: Text.AlignRight
-                text: procRow.modelData.cpu + "%"
-                color: Number(procRow.modelData.cpu) > 50 ? Theme.warn : Theme.muted
+                text: procRow.entry.cpu + "%"
+                color: Number(procRow.entry.cpu) > 50 ? Theme.warn : Theme.muted
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1
             }
             Text {
                 Layout.preferredWidth: 48
                 horizontalAlignment: Text.AlignRight
-                text: procRow.modelData.mem + "%"
+                text: procRow.entry.mem + "%"
                 color: Theme.dim
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize - 1
@@ -182,7 +185,9 @@ ColumnLayout {
                     const w = root.rows.length > 0 ? root.rows[0].name : ""
                     if (w === "")
                         return
-                    runner.run(["bash", "-c", "pkill -TERM -x " + w])
+                    // pkill accepts a regular expression. Treat the displayed
+                    // name literally, including spaces and punctuation.
+                    runner.run(["pkill", "-TERM", "-x", "--", w.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&")])
                 }
             }
             HoverHandler { id: killerHover; cursorShape: Qt.PointingHandCursor }

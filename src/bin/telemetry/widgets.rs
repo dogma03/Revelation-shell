@@ -1,7 +1,64 @@
 use kiroshi_calc::quote_json;
-use std::{collections::BTreeMap, fs, path::Path, time::Instant};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
 
 type Devices = BTreeMap<String, [u64; 2]>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Metrics {
+    pub packets: bool,
+    net: bool,
+    disk: bool,
+    temps: bool,
+    route: bool,
+}
+
+impl Metrics {
+    pub fn standard() -> Self {
+        Self {
+            packets: true,
+            ..Self::default()
+        }
+    }
+
+    // Preserve the original commands for non-QML clients and older shells.
+    // "sample basic" only includes the fixed telemetry frame. Optional
+    // counters use independent flags so a single sensor cannot wake them all.
+    pub fn parse(line: &str) -> Option<Self> {
+        match line {
+            "sample" => Some(Self::standard()),
+            "sample widgets" | "sample widgets route" => Some(Self {
+                packets: true,
+                net: true,
+                disk: true,
+                temps: true,
+                route: line.ends_with(" route"),
+            }),
+            _ => {
+                let mut fields = line.split_whitespace();
+                if fields.next() != Some("sample") || fields.next() != Some("basic") {
+                    return None;
+                }
+                let mut metrics = Self::default();
+                for flag in fields {
+                    match flag {
+                        "packets" => metrics.packets = true,
+                        "net" => metrics.net = true,
+                        "disk" => metrics.disk = true,
+                        "temps" => metrics.temps = true,
+                        "route" => metrics.route = true,
+                        _ => return None,
+                    }
+                }
+                Some(metrics)
+            }
+        }
+    }
+}
 
 fn network() -> Option<Devices> {
     let data = fs::read_to_string("/proc/net/dev").ok()?;
@@ -44,14 +101,9 @@ fn disks() -> Option<Devices> {
     (!devices.is_empty()).then_some(devices)
 }
 
-fn temperatures() -> Vec<String> {
+fn sensors(hwmon: &Path) -> Vec<(PathBuf, String)> {
     let mut rows = BTreeMap::new();
-    for chip in Path::new("/sys/class/hwmon")
-        .read_dir()
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
+    for chip in hwmon.read_dir().into_iter().flatten().flatten() {
         let root = chip.path();
         let name = fs::read_to_string(root.join("name")).unwrap_or_default();
         if !matches!(
@@ -69,17 +121,11 @@ fn temperatures() -> Vec<String> {
             else {
                 continue;
             };
-            let Some(value) = fs::read_to_string(file.path())
-                .ok()
-                .and_then(|s| s.trim().parse::<i32>().ok())
-            else {
-                continue;
-            };
             let label = fs::read_to_string(root.join(format!("{id}_label")))
                 .unwrap_or_else(|_| id.to_owned());
             rows.insert(
                 (chip.file_name(), id.to_owned()),
-                format!("[{},{}]", quote_json(label.trim()), value / 1000),
+                (file.path(), quote_json(label.trim())),
             );
         }
     }
@@ -154,6 +200,8 @@ fn topology() -> String {
 #[derive(Default)]
 pub struct Sampler {
     previous: Option<(Instant, Option<Devices>, Option<Devices>)>,
+    sensors: Vec<(PathBuf, String)>,
+    scanned: Option<Instant>,
 }
 
 fn rates(now: &Option<Devices>, prev: &Option<Devices>, seconds: f64) -> Option<[u64; 2]> {
@@ -172,8 +220,38 @@ fn rates(now: &Option<Devices>, prev: &Option<Devices>, seconds: f64) -> Option<
     Some(totals.map(|n| (n as f64 / seconds).round() as u64))
 }
 impl Sampler {
-    pub fn sample(&mut self, with_route: bool) -> String {
-        let (time, net, disk) = (Instant::now(), network(), disks());
+    fn temperatures(&mut self, hwmon: &Path, now: Instant) -> Vec<String> {
+        // Sensor names rarely change. Cache identification only, never values.
+        if self
+            .scanned
+            .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(60))
+        {
+            self.sensors = sensors(hwmon);
+            self.scanned = Some(now);
+        }
+        let mut rows = Vec::with_capacity(self.sensors.len());
+        for (file, label) in &self.sensors {
+            match fs::read_to_string(file) {
+                Ok(input) => {
+                    if let Ok(value) = input.trim().parse::<i32>() {
+                        rows.push(format!("[{},{}]", label, value / 1000));
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => self.scanned = None,
+                Err(_) => {}
+            }
+        }
+        rows
+    }
+
+    pub fn sample(&mut self, metrics: Metrics) -> Option<String> {
+        if !metrics.net && !metrics.disk && !metrics.temps && !metrics.route {
+            self.previous = None;
+            return None;
+        }
+        let time = Instant::now();
+        let net = metrics.net.then(network).flatten();
+        let disk = metrics.disk.then(disks).flatten();
         let mut output = [String::from("null"), String::from("null")];
         if let Some((last, prev_net, prev_disk)) = &self.previous {
             let secs = time.duration_since(*last).as_secs_f64();
@@ -187,23 +265,91 @@ impl Sampler {
             }
         }
         self.previous = Some((time, net, disk));
-        format!(
+        let route = if metrics.route {
+            topology()
+        } else {
+            "null".into()
+        };
+        let temps = if metrics.temps {
+            self.temperatures(Path::new("/sys/class/hwmon"), time)
+                .join(",")
+        } else {
+            String::new()
+        };
+        Some(format!(
             r#"{{"net":{},"disk":{},"route":{},"temps":[{}]}}"#,
-            output[0],
-            output[1],
-            if with_route {
-                topology()
-            } else {
-                "null".into()
-            },
-            temperatures().join(",")
-        )
+            output[0], output[1], route, temps
+        ))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_sources_and_legacy_protocol() {
+        assert_eq!(Metrics::parse("sample basic"), Some(Metrics::default()));
+        assert_eq!(
+            Metrics::parse("sample"),
+            Metrics::parse("sample basic packets")
+        );
+        assert_eq!(
+            Metrics::parse("sample widgets"),
+            Metrics::parse("sample basic disk net temps packets")
+        );
+        assert_eq!(
+            Metrics::parse("sample widgets route"),
+            Metrics::parse("sample basic route disk net temps packets")
+        );
+        assert_eq!(
+            Metrics::parse("sample basic net"),
+            Some(Metrics {
+                net: true,
+                ..Default::default()
+            })
+        );
+        assert!(Metrics::parse("sample basic nope").is_none());
+        assert!(Metrics::parse("sample widgets net").is_none());
+        let mut s = Sampler {
+            previous: Some((Instant::now(), Some(Devices::new()), None)),
+            ..Default::default()
+        };
+        assert_eq!(s.sample(Metrics::default()), None);
+        assert!(s.previous.is_none() && s.scanned.is_none());
+        let old = Some(Devices::from([("sda".into(), [112, 12])]));
+        let new = Some(Devices::from([("sda".into(), [120, 10])]));
+        assert_eq!(rates(&new, &old, 2.0), Some([4, 0]));
+        assert_eq!(rates(&new, &None, 2.0), None);
+        assert_eq!(rates(&new, &old, 0.0), None);
+    }
+
+    #[test]
+    fn cache_labels_but_read_live_values_and_rediscover_devices() {
+        let path = std::env::temp_dir().join(format!("revelation-hwmon-{}", std::process::id()));
+        let chip = path.join("hwmon2");
+        fs::create_dir_all(&chip).unwrap();
+        fs::write(chip.join("name"), "k10temp\n").unwrap();
+        fs::write(chip.join("temp1_label"), "Tctl\n").unwrap();
+        let input = chip.join("temp1_input");
+        fs::write(&input, "42000").unwrap();
+        let now = Instant::now();
+        let mut s = Sampler::default();
+        assert_eq!(s.temperatures(&path, now), [r#"["Tctl",42]"#]);
+        fs::write(&input, "51999").unwrap();
+        fs::write(chip.join("temp1_label"), "Tdie").unwrap();
+        assert_eq!(s.temperatures(&path, now), [r#"["Tctl",51]"#]);
+        assert_eq!(
+            s.temperatures(&path, now + Duration::from_secs(61)),
+            [r#"["Tdie",51]"#]
+        );
+        fs::remove_file(&input).unwrap();
+        assert!(s
+            .temperatures(&path, now + Duration::from_secs(62))
+            .is_empty());
+        assert!(s.scanned.is_none());
+        fs::remove_dir_all(path).unwrap();
+    }
 
     #[test]
     fn local_route_selection() {

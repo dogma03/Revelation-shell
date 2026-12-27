@@ -362,6 +362,6 @@ function draw(g,t) {
 }
 
 const variants = [
-    { name:"Wandering gaze", ru:"Взгляд", draw:gaze, palette:gazePalette, duration:gazeDuration, still:0, incremental:true },
+    { name:"Wandering gaze", ru:"Взгляд", draw:gaze, palette:gazePalette, duration:gazeDuration, still:0 },
     { name:"Eye → Space", ru:"Глаз → Космос", draw, palette, duration:42, still:5.2 }
 ]

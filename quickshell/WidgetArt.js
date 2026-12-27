@@ -53,8 +53,9 @@ function wave(levels, columns) {
         const band = x/(columns-1)*(levels.length-1)
         const i = Math.floor(band), q = band-i
         const level = levels[i]+((levels[i+1] ?? levels[i])-levels[i])*q*q*(3-2*q)
+        const height = Math.round(level*4)
         for (let row=0; row<4; ++row) {
-            const n = Math.round(level*4)-(3-row)*8
+            const n = height-(3-row)*8
             rows[row] += n > 0 ? " ▁▂▃▄▅▆▇█"[Math.min(n,8)] : row===3 ? "·" : " "
         }
     }

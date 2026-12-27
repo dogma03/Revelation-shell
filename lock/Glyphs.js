@@ -54,6 +54,11 @@ function prepare(ctx, cache, list, width, height) {
     }
 }
 
+function rowAlpha(y, height) {
+    const distance = Math.abs((y+0.5)/height-0.5)
+    return min(1, 0.22 + max(0, distance-0.10)*7)
+}
+
 function paint(ctx, grid, layout, cache, classic, incremental=false) {
     const {width, height} = layout
     const {cw, ch, tiles} = cache
@@ -61,7 +66,9 @@ function paint(ctx, grid, layout, cache, classic, incremental=false) {
     const {chars, inks, sprites} = grid
     // Resolve every cell before clearing the scratch area. The second pass
     // copies cached glyphs at 1:1, without any texture scaling.
-    const changed = incremental && cache.previous === sprites && cache.layout === layout ? [] : null
+    let changed = incremental && cache.previous === sprites && cache.layout === layout
+        && cache.classic === classic ? [] : null
+    let occupied = 0
     const fresh = []
     for (let i=0; i<chars.length; ++i) {
         const c = chars[i]
@@ -70,36 +77,50 @@ function paint(ctx, grid, layout, cache, classic, incremental=false) {
             sprites[i] = null
             continue
         }
+        ++occupied
+        if (changed && sprites[i]?.ch === c && sprites[i].ink === inks[i]) continue
         const key = c.charCodeAt(0)*16+inks[i]
         let tile = tiles[key]
         if (tile === undefined) {
             tile = tiles[key] = {ch:c, ink:inks[i], x:0, y:0, sheet:null}
             fresh.push(tile)
+            changed = null
         }
-        if (changed && sprites[i] !== tile) changed.push(i)
+        if (changed) changed.push(i)
         sprites[i] = tile
     }
     cache.previous = incremental ? sprites : null
     cache.layout = incremental ? layout : null
+    cache.classic = classic
     // Preparing a new glyph overwrites part of the canvas. Only reuse the
     // previous frame when the entire image and its tile positions survived.
     if (fresh.length) prepare(ctx, cache, fresh, width, height)
-    else if (changed) {
-        for (const i of changed) {
-            const left = x0+(i%grid.w)*cw, top = y0+floor(i/grid.w)*ch
-            ctx.clearRect(left,top,cw,ch)
-            const cell = sprites[i]
-            if (cell) ctx.drawImage(cell.sheet,cell.x,cell.y,cw,ch,left,top,cw,ch)
+    else if (changed && changed.length <= max(64, occupied * 0.7)) {
+        // Moving sprites and blinking text usually touch just a few spans.
+        // Dense transitions cost less as a single clear and a full repaint.
+        for (let n=0; n<changed.length;) {
+            const start = changed[n], row = floor(start/grid.w)
+            const left = x0+(start%grid.w)*cw, top = y0+row*ch
+            let end = start+1
+            ++n
+            while (n<changed.length && changed[n] === end && end < (row+1)*grid.w) {
+                ++n
+                ++end
+            }
+            ctx.clearRect(left,top,(end-start)*cw,ch)
+            if (classic) ctx.globalAlpha = rowAlpha(row,grid.h)
+            for (let i=start; i<end; ++i) {
+                const cell = sprites[i]
+                if (cell) ctx.drawImage(cell.sheet,cell.x,cell.y,cw,ch,left+(i-start)*cw,top,cw,ch)
+            }
         }
+        if (classic) ctx.globalAlpha = 1
         return
     }
     ctx.clearRect(0,0,width,height)
     for (let y=0; y<grid.h; ++y) {
         // Leave the center band under the classic wordmark quieter.
-        if (classic) {
-            const distance = Math.abs((y+0.5)/grid.h-0.5)
-            ctx.globalAlpha = min(1, 0.22 + max(0, distance-0.10)*7)
-        }
+        if (classic) ctx.globalAlpha = rowAlpha(y,grid.h)
         const top = y0 + y*ch
         for (let x=0; x<grid.w; ++x) {
             const cell = sprites[y*grid.w+x]

@@ -9,15 +9,16 @@ Row {
     clip: true
 
     Repeater {
-        model: row.tags
+        // Changes of focus or window titles need not recreate every icon.
+        model: row.tags.length
         delegate: Row {
             id: badge
-            required property var modelData
-            readonly property var tag: modelData
+            required property int index
+            readonly property var tag: row.tags[index]
             spacing: 3
 
             Text {
-                text: "[" + badge.tag.id + "]"
+                text: "[" + (badge.tag?.id ?? "") + "]"
                 font.family: Theme.mono
                 font.pixelSize: Theme.fontSize
                 font.bold: true
@@ -26,7 +27,7 @@ Row {
             }
 
             Repeater {
-                model: badge.tag.apps || []
+                model: badge.tag?.apps || []
                 delegate: Item {
                     id: app
                     required property string modelData
@@ -38,6 +39,7 @@ Row {
                     Image {
                         id: image
                         anchors.fill: parent
+                        asynchronous: true
                         sourceSize: Qt.size(16, 16)
                         source: {
                             if (!app.icon) return ""

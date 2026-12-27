@@ -51,6 +51,23 @@ ShellRoot {
         readonly property color hoverColor: theme.hover
         readonly property string mono: WidgetPrefs.interfaceFont
         property int page: 0
+        property bool pagesReady: false
+        // Build the requested page only. Keep a page alive when it owns
+        // an unsaved draft, a job or an archive that is awaiting review.
+        component PageSlot: Loader {
+            required property int number
+            Layout.fillWidth: true
+            readonly property bool selected: win.pagesReady && win.page === number
+            visible: selected
+            active: false
+            // Sample retain before unloading. A binding on item would also
+            // re-evaluate itself when unloading sets item to null.
+            onSelectedChanged: active = selected || item?.retain === true
+        }
+        component SettingsPage: ColumnLayout {
+            property bool retain: false
+            spacing: 12
+        }
         function goTo(key) {
             const topic = Settings.find(key)
             if (!topic) return
@@ -83,6 +100,7 @@ ShellRoot {
         Component.onCompleted: {
             WidgetPrefs.changeGuard = guard
             goTo(Quickshell.env("KIROSHI_SECTION") || "")
+            pagesReady = true
         }
         property string status: ""
         property string details: ""
@@ -93,7 +111,7 @@ ShellRoot {
         onPageChanged: {
             navigate.stop()
             toolMessage = ""
-            if (page === 3) { probe.running = true; rates.running = true; idleQuery.running = true }
+            if (page === 3) { probe.running = true; idleQuery.running = true }
             Qt.callLater(() => scroll.contentItem.contentY = 0)
         }
         Process {
@@ -381,7 +399,6 @@ ShellRoot {
                 win.details = ""
                 win.powerError = ""
                 win.backupMessage = ""
-                paletteMessage.text = ""
                 const hadReport = !!win.diagnosticReport
                 win.diagnosticReport = ""
                 if (hadReport && win.page === 4) diagnostics.running = true
@@ -1148,9 +1165,10 @@ ShellRoot {
                             }
                         }
                     }
-                    ColumnLayout {
-                        visible: win.page === 5
-                        Layout.fillWidth: true
+                    PageSlot { number: 5; sourceComponent: BarPage {} }
+                    component BarPage: SettingsPage {
+                        retain: listEditor.checked
+                        spacing: 5
                         Revelation.BarPreview {
                             Layout.fillWidth: true
                             accent: win.accent
@@ -1254,195 +1272,194 @@ ShellRoot {
                             onClicked: WidgetPrefs.save("barGroups", WidgetPrefs.barDefaults)
                         }
                     }
-                    RowLayout {
-                        visible: win.page === 0 && !WidgetPrefs.asciiEnabled
-                        Layout.fillWidth: true
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            color: win.muted
-                            text: WidgetPrefs.label("ASCII выключен. Можно заранее расставить виджеты.", "ASCII is off. You can still arrange its widgets.")
-                        }
-                        Action {
-                            text: WidgetPrefs.label("Включить ASCII", "Enable ASCII")
-                            onClicked: WidgetPrefs.save("asciiEnabled",true)
-                        }
-                    }
-                    ColumnLayout {
-                        visible: win.page === 0
-                        Layout.fillWidth: true
-                        spacing: 6
+                    PageSlot { number: 0; sourceComponent: WidgetsPage {} }
+                    component WidgetsPage: SettingsPage {
+                        retain: widgetList.checked || city.text !== WidgetPrefs.weatherCity
                         RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: WidgetPrefs.label("Раскладка виджетов", "Widget layout") }
-                            Choice {
-                                id: widgetOutput
-                                objectName: "widgetOutput"
-                                Layout.fillWidth: true
-                                Accessible.name: WidgetPrefs.label("Монитор для редактирования", "Screen to edit")
-                                readonly property var connected: Quickshell.screens.map(s => s.name).filter(Boolean)
-                                readonly property var names: [""].concat(connected,
-                                    Object.keys(WidgetPrefs.monitorWidgets).filter(name => !connected.includes(name)))
-                                model: names.map(name => !name ? WidgetPrefs.label("Общая", "Shared") : name +
-                                    (!connected.includes(name) ? WidgetPrefs.label(" · отключён", " · disconnected")
-                                        : WidgetPrefs.hasLayout(name) ? WidgetPrefs.label(" · своя", " · custom")
-                                        : WidgetPrefs.label(" · общая", " · shared")))
-                                currentIndex: Math.max(0,names.indexOf(WidgetPrefs.editorOutput))
-                                onNamesChanged: if (!names.includes(WidgetPrefs.editorOutput)) WidgetPrefs.editorOutput = ""
-                                onActivated: i => { WidgetPrefs.editorOutput = names[i] }
-                            }
-                        }
-                        Hint {
-                            text: WidgetPrefs.editorOutput
-                                ? WidgetPrefs.label("Изменения затронут только выбранный монитор.", "Edits affect this screen only.")
-                                : WidgetPrefs.label("Общая раскладка используется на всех мониторах без собственной настройки.",
-                                    "Screens without a custom layout use the shared layout.")
-                        }
-                        SettingCheck {
-                            objectName: "pauseCovered"
-                            checked: WidgetPrefs.values.pauseCovered === true
-                            text: WidgetPrefs.label("Приостанавливать виджеты под окнами MangoWM", "Pause widgets on screens covered by MangoWM windows")
-                            onClicked: WidgetPrefs.save("pauseCovered",checked)
-                        }
-                    }
-                    Revelation.WidgetPreview {
-                        visible: win.page === 0
-                        Layout.fillWidth: true
-                        theme: win
-                        viewport: scroll.contentItem
-                    }
-                    RowLayout {
-                        visible: win.page === 0
-                        Action {
-                            id: widgetList
-                            objectName: "widgetList"
-                            checkable: true
-                            text: checked ? WidgetPrefs.label("Свернуть список", "Collapse list") : WidgetPrefs.label("Настроить списком", "Edit as list")
-                        }
-                        Action {
-                            enabled: !WidgetPrefs.editorOutput || WidgetPrefs.hasLayout(WidgetPrefs.editorOutput)
-                            text: WidgetPrefs.editorOutput ? WidgetPrefs.label("Использовать общую", "Use shared layout")
-                                : WidgetPrefs.label("Вернуть исходное расположение", "Restore default layout")
-                            onClicked: WidgetPrefs.resetWidgets()
-                        }
-                    }
-
-                    ColumnLayout {
-                        visible: win.page === 0
-                        Layout.fillWidth: true
-                        spacing: 6
-                        SettingCheck {
-                            objectName: "edgeWave"
-                            checked: WidgetPrefs.values.edgeWave === true
-                            enabled: WidgetPrefs.asciiEnabled
-                            text: WidgetPrefs.label("ASCII-эквалайзер вдоль нижнего края экрана", "Full-width ASCII equalizer at the bottom")
-                            onClicked: WidgetPrefs.save("edgeWave", checked)
-                        }
-                        Hint {
-                            visible: WidgetPrefs.values.edgeWave === true
-                            text: WidgetPrefs.label("Появляется при воспроизведении звука. В минимализме и энергосбережении отключён.",
-                                "Visible during audio playback. Disabled in minimal and power-saving modes.")
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            visible: WidgetPrefs.values.activity > 0
-                            SettingCheck {
-                                checked: WidgetPrefs.activityTracking
-                                text: WidgetPrefs.label("Учитывать время в приложениях за сегодня", "Track app activity today")
-                                onClicked: WidgetPrefs.save("activityTracking", checked)
-                            }
-                            Action { text: WidgetPrefs.label("Подробнее","Details"); onClicked: win.page = 7 }
-                        }
-                        RowLayout {
-                            visible: WidgetPrefs.values.processes > 0
+                            visible: !WidgetPrefs.asciiEnabled
                             Layout.fillWidth: true
                             Label {
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
-                                text: WidgetPrefs.label("Пять процессов с наибольшей нагрузкой","Rank the top five processes by")
-                            }
-                            Choice {
-                                objectName: "processSort"
-                                Accessible.name: WidgetPrefs.label("Сортировать процессы","Sort processes")
-                                model: [WidgetPrefs.label("ЦП","CPU"),WidgetPrefs.label("Память","Memory")]
-                                currentIndex: WidgetPrefs.processSort === "mem" ? 1 : 0
-                                onActivated: index => WidgetPrefs.save("processSort",index ? "mem" : "cpu")
-                            }
-                        }
-                        RowLayout {
-                            visible: WidgetPrefs.values.latency > 0
-                            Layout.fillWidth: true
-                            SettingCheck {
-                                objectName: "pingEnabled"
-                                checked: WidgetPrefs.pingEnabled
-                                text: WidgetPrefs.label("Пинг выбранного адреса каждые 5 с", "Ping the selected address every 5 s")
-                                onClicked: WidgetPrefs.save("pingEnabled", checked)
-                            }
-                            Choice {
-                                Accessible.name: WidgetPrefs.label("Адрес для пинга","Ping address")
-                                model: ["1.1.1.1","8.8.8.8","9.9.9.9"]
-                                currentIndex: model.indexOf(WidgetPrefs.pingHost)
-                                onActivated: index => WidgetPrefs.save("pingHost",model[index])
-                            }
-                        }
-                        Hint {
-                            visible: WidgetPrefs.values.latency > 0
-                            text: WidgetPrefs.label("Потери за последние 30 запросов ICMP. В экономном режиме интервал 30 с. Скрытый виджет не отправляет запросы.",
-                                "Loss over the last 30 ICMP requests. Power saving uses a 30 s interval. Hidden widgets send no requests.")
-                        }
-                    }
-                    ColumnLayout {
-                        visible: win.page === 0 && (WidgetPrefs.values.artWeather > 0 || !!WidgetPrefs.weatherCity)
-                        Layout.fillWidth: true
-                        spacing: 6
-                        RowLayout {
-                            Label { text: WidgetPrefs.label("Погода", "Weather") }
-                            AsciiField {
-                                id: city
-                                objectName: "weatherCity"
-                                Layout.fillWidth: true
-                                maximumLength: 80
-                                text: WidgetPrefs.weatherCity
-                                placeholderText: WidgetPrefs.label("Город для погоды", "Weather city")
-                                Accessible.name: placeholderText
-                                onAccepted: if (saveCity.enabled) saveCity.clicked()
+                                color: win.muted
+                                text: WidgetPrefs.label("ASCII выключен. Можно заранее расставить виджеты.", "ASCII is off. You can still arrange its widgets.")
                             }
                             Action {
-                                id: saveCity
-                                objectName: "saveWeatherCity"
-                                text: WidgetPrefs.label("Сохранить город", "Save city")
-                                enabled: city.text.trim() !== WidgetPrefs.weatherCity && city.text.trim().length !== 1
-                                onClicked: WidgetPrefs.save("weatherCity",city.text.trim())
+                                text: WidgetPrefs.label("Включить ASCII", "Enable ASCII")
+                                onClicked: WidgetPrefs.save("asciiEnabled",true)
                             }
                         }
-                        Label {
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            color: win.muted
-                            text: WidgetPrefs.label("Когда виджет виден, он передаёт указанный город в Open-Meteo. Чтобы остановить запросы, скрой виджет или очисти город и сохрани.", "The visible widget sends your chosen city to Open-Meteo. Hide it or clear and save the city to stop requests.")
+                            spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: WidgetPrefs.label("Раскладка виджетов", "Widget layout") }
+                                Choice {
+                                    id: widgetOutput
+                                    objectName: "widgetOutput"
+                                    Layout.fillWidth: true
+                                    Accessible.name: WidgetPrefs.label("Монитор для редактирования", "Screen to edit")
+                                    readonly property var connected: Quickshell.screens.map(s => s.name).filter(Boolean)
+                                    readonly property var names: [""].concat(connected,
+                                        Object.keys(WidgetPrefs.monitorWidgets).filter(name => !connected.includes(name)))
+                                    model: names.map(name => !name ? WidgetPrefs.label("Общая", "Shared") : name +
+                                        (!connected.includes(name) ? WidgetPrefs.label(" · отключён", " · disconnected")
+                                            : WidgetPrefs.hasLayout(name) ? WidgetPrefs.label(" · своя", " · custom")
+                                            : WidgetPrefs.label(" · общая", " · shared")))
+                                    currentIndex: Math.max(0,names.indexOf(WidgetPrefs.editorOutput))
+                                    onNamesChanged: if (!names.includes(WidgetPrefs.editorOutput)) WidgetPrefs.editorOutput = ""
+                                    onActivated: i => { WidgetPrefs.editorOutput = names[i] }
+                                }
+                            }
+                            Hint {
+                                text: WidgetPrefs.editorOutput
+                                    ? WidgetPrefs.label("Изменения затронут только выбранный монитор.", "Edits affect this screen only.")
+                                    : WidgetPrefs.label("Общая раскладка используется на всех мониторах без собственной настройки.",
+                                        "Screens without a custom layout use the shared layout.")
+                            }
+                            SettingCheck {
+                                objectName: "pauseCovered"
+                                checked: WidgetPrefs.values.pauseCovered === true
+                                text: WidgetPrefs.label("Приостанавливать виджеты под окнами MangoWM", "Pause widgets on screens covered by MangoWM windows")
+                                onClicked: WidgetPrefs.save("pauseCovered",checked)
+                            }
                         }
-                    }
-                    Repeater {
-                        model: win.page === 0 && widgetList.checked ? WidgetPrefs.catalog : []
+                        Revelation.WidgetPreview {
+                            Layout.fillWidth: true
+                            theme: win
+                            viewport: scroll.contentItem
+                        }
                         RowLayout {
-                            id: setting
-                            required property var modelData
+                            Action {
+                                id: widgetList
+                                objectName: "widgetList"
+                                checkable: true
+                                text: checked ? WidgetPrefs.label("Свернуть список", "Collapse list") : WidgetPrefs.label("Настроить списком", "Edit as list")
+                            }
+                            Action {
+                                enabled: !WidgetPrefs.editorOutput || WidgetPrefs.hasLayout(WidgetPrefs.editorOutput)
+                                text: WidgetPrefs.editorOutput ? WidgetPrefs.label("Использовать общую", "Use shared layout")
+                                    : WidgetPrefs.label("Вернуть исходное расположение", "Restore default layout")
+                                onClicked: WidgetPrefs.resetWidgets()
+                            }
+                        }
+
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            Label { Layout.fillWidth: true; text: setting.modelData[1]; elide: Text.ElideRight }
-                            Choice {
-                                objectName: setting.modelData[0]
-                                Accessible.name: setting.modelData[1]
-                                implicitWidth: 192
-                                model: WidgetPrefs.positions
-                                currentIndex: model.length ? WidgetPrefs.position(setting.modelData) : -1
-                                onActivated: i => WidgetPrefs.placeWidget(setting.modelData[0], i, WidgetPrefs.widgetZones[i].length)
+                            spacing: 6
+                            SettingCheck {
+                                objectName: "edgeWave"
+                                checked: WidgetPrefs.values.edgeWave === true
+                                enabled: WidgetPrefs.asciiEnabled
+                                text: WidgetPrefs.label("ASCII-эквалайзер вдоль нижнего края экрана", "Full-width ASCII equalizer at the bottom")
+                                onClicked: WidgetPrefs.save("edgeWave", checked)
+                            }
+                            Hint {
+                                visible: WidgetPrefs.values.edgeWave === true
+                                text: WidgetPrefs.label("Появляется при воспроизведении звука. В минимализме и энергосбережении отключён.",
+                                    "Visible during audio playback. Disabled in minimal and power-saving modes.")
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: WidgetPrefs.values.activity > 0
+                                SettingCheck {
+                                    checked: WidgetPrefs.activityTracking
+                                    text: WidgetPrefs.label("Учитывать время в приложениях за сегодня", "Track app activity today")
+                                    onClicked: WidgetPrefs.save("activityTracking", checked)
+                                }
+                                Action { text: WidgetPrefs.label("Подробнее","Details"); onClicked: win.page = 7 }
+                            }
+                            RowLayout {
+                                visible: WidgetPrefs.values.processes > 0
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    text: WidgetPrefs.label("Пять процессов с наибольшей нагрузкой","Rank the top five processes by")
+                                }
+                                Choice {
+                                    objectName: "processSort"
+                                    Accessible.name: WidgetPrefs.label("Сортировать процессы","Sort processes")
+                                    model: [WidgetPrefs.label("ЦП","CPU"),WidgetPrefs.label("Память","Memory")]
+                                    currentIndex: WidgetPrefs.processSort === "mem" ? 1 : 0
+                                    onActivated: index => WidgetPrefs.save("processSort",index ? "mem" : "cpu")
+                                }
+                            }
+                            RowLayout {
+                                visible: WidgetPrefs.values.latency > 0
+                                Layout.fillWidth: true
+                                SettingCheck {
+                                    objectName: "pingEnabled"
+                                    checked: WidgetPrefs.pingEnabled
+                                    text: WidgetPrefs.label("Пинг выбранного адреса каждые 5 с", "Ping the selected address every 5 s")
+                                    onClicked: WidgetPrefs.save("pingEnabled", checked)
+                                }
+                                Choice {
+                                    Accessible.name: WidgetPrefs.label("Адрес для пинга","Ping address")
+                                    model: ["1.1.1.1","8.8.8.8","9.9.9.9"]
+                                    currentIndex: model.indexOf(WidgetPrefs.pingHost)
+                                    onActivated: index => WidgetPrefs.save("pingHost",model[index])
+                                }
+                            }
+                            Hint {
+                                visible: WidgetPrefs.values.latency > 0
+                                text: WidgetPrefs.label("Потери за последние 30 запросов ICMP. В экономном режиме интервал 30 с. Скрытый виджет не отправляет запросы.",
+                                    "Loss over the last 30 ICMP requests. Power saving uses a 30 s interval. Hidden widgets send no requests.")
+                            }
+                        }
+                        ColumnLayout {
+                            visible: (WidgetPrefs.values.artWeather > 0 || !!WidgetPrefs.weatherCity)
+                            Layout.fillWidth: true
+                            spacing: 6
+                            RowLayout {
+                                Label { text: WidgetPrefs.label("Погода", "Weather") }
+                                AsciiField {
+                                    id: city
+                                    objectName: "weatherCity"
+                                    Layout.fillWidth: true
+                                    maximumLength: 80
+                                    text: WidgetPrefs.weatherCity
+                                    placeholderText: WidgetPrefs.label("Город для погоды", "Weather city")
+                                    Accessible.name: placeholderText
+                                    onAccepted: if (saveCity.enabled) saveCity.clicked()
+                                }
+                                Action {
+                                    id: saveCity
+                                    objectName: "saveWeatherCity"
+                                    text: WidgetPrefs.label("Сохранить город", "Save city")
+                                    enabled: city.text.trim() !== WidgetPrefs.weatherCity && city.text.trim().length !== 1
+                                    onClicked: WidgetPrefs.save("weatherCity",city.text.trim())
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                color: win.muted
+                                text: WidgetPrefs.label("Когда виджет виден, он передаёт указанный город в Open-Meteo. Чтобы остановить запросы, скрой виджет или очисти город и сохрани.", "The visible widget sends your chosen city to Open-Meteo. Hide it or clear and save the city to stop requests.")
+                            }
+                        }
+                        Repeater {
+                            model: widgetList.checked ? WidgetPrefs.catalog : []
+                            RowLayout {
+                                id: setting
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Label { Layout.fillWidth: true; text: setting.modelData[1]; elide: Text.ElideRight }
+                                Choice {
+                                    objectName: setting.modelData[0]
+                                    Accessible.name: setting.modelData[1]
+                                    implicitWidth: 192
+                                    model: WidgetPrefs.positions
+                                    currentIndex: model.length ? WidgetPrefs.position(setting.modelData) : -1
+                                    onActivated: i => WidgetPrefs.placeWidget(setting.modelData[0], i, WidgetPrefs.widgetZones[i].length)
+                                }
                             }
                         }
                     }
-                    ColumnLayout {
-                        visible: win.page === 1
-                        Layout.fillWidth: true
-                        spacing: 12
+                    PageSlot { number: 1; sourceComponent: AppearancePage {} }
+                    component AppearancePage: SettingsPage {
+                        retain: !!paletteInput.text || !!paletteMessage.text || paletteWriter.running || fontPicker.checked || !!fontSearch.text
                         RowLayout {
                             Label { Layout.fillWidth: true; text: WidgetPrefs.label("Режим оболочки", "Shell mode") }
                             Choice {
@@ -1953,6 +1970,10 @@ ShellRoot {
                         }
                         Label {
                             id: paletteMessage
+                            Connections {
+                                target: WidgetPrefs
+                                function onLanguageChanged() { paletteMessage.text = "" }
+                            }
                             Layout.fillWidth: true
                             visible: !!text
                             wrapMode: Text.Wrap
@@ -2008,10 +2029,9 @@ ShellRoot {
                             }
                         }
                     }
-                    ColumnLayout {
-                        visible: win.page===2
-                        Layout.fillWidth: true
-                        spacing: 12
+                    PageSlot { number: 2; sourceComponent: ShellPage {} }
+                    component ShellPage: SettingsPage {
+                        retain: fullBackup.busy || !!fullBackup.file || !!fullBackup.message
                         SettingCheck {
                             objectName: "jump-safety"
                             enabled: !guard.busy && !guard.pending
@@ -2090,10 +2110,9 @@ ShellRoot {
                             color: win.muted
                         }
                     }
-                    ColumnLayout {
-                        visible: win.page === 3
-                        Layout.fillWidth: true
-                        spacing: 12
+                    PageSlot { number: 3; sourceComponent: PowerPage {} }
+                    component PowerPage: SettingsPage {
+                        retain: forecastTime.text !== WidgetPrefs.batteryTarget
                         SettingCheck {
                             text: WidgetPrefs.label("Отключить заставку при бездействии", "Disable the idle screensaver")
                             checked: WidgetPrefs.preventIdle
@@ -2226,6 +2245,7 @@ ShellRoot {
                         }
                         Process {
                             id: rates
+                            running: win.page === 3
                             command: ["python3","-I",Quickshell.shellPath("../base/scripts/display-rate.py"),"probe"]
                             property var panel: null
                             property string error: ""
@@ -2362,9 +2382,8 @@ ShellRoot {
                         }
                         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: !!text; text: win.powerError; color: win.accent }
                     }
-                    ColumnLayout {
-                        visible: win.page === 4
-                        Layout.fillWidth: true
+                    PageSlot { number: 4; sourceComponent: DiagnosticsPage {} }
+                    component DiagnosticsPage: SettingsPage {
                         spacing: 10
                         Section { objectName: "jump-stalls"; text: WidgetPrefs.label("Задержки оболочки","Shell stalls") }
                         Flow {

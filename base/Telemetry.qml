@@ -6,7 +6,11 @@ import Quickshell.Io
 QtObject {
     id: root
 
+    readonly property bool chartCpu: WidgetPrefs.enabled("cpu")
+    readonly property bool countPackets: WidgetPrefs.enabled("packets")
     property var cpuHistory: []
+    onChartCpuChanged: if (!chartCpu) cpuHistory = []
+    onCountPacketsChanged: if (!countPackets) outgoing = [-1, -1, -1]
     property var processes: []
     property var directCameras: []
     readonly property bool showTasks: WidgetPrefs.enabled("processes") && !history.locked
@@ -42,6 +46,10 @@ QtObject {
     property int externalPower: -1
     readonly property SessionHistory history: SessionHistory {
         onRequestSample: root.sample()
+        onLockedChanged: {
+            WidgetPrefs.sessionLocked = locked
+            if (!locked) root.sample()
+        }
         onCommand: line => root.worker.write("history " + line + "\n")
     }
 
@@ -81,16 +89,21 @@ QtObject {
     }
 
     readonly property Timer cadence: Timer {
-        interval: 1000 * Math.max(1, WidgetPrefs.interval(Ui.sysOpen ? Theme.telemetryPanelInterval
-            : WidgetPrefs.enabled("ioMap") ? Math.min(2,Theme.telemetryInterval) : Theme.telemetryInterval, Ui.sysOpen))
+        readonly property bool fast: Ui.sysOpen && !root.history.locked
+        interval: 1000 * Math.max(1, WidgetPrefs.interval(fast ? Theme.telemetryPanelInterval
+            : WidgetPrefs.enabled("ioMap") ? Math.min(2,Theme.telemetryInterval) : Theme.telemetryInterval, fast))
         running: root.worker.running
         repeat: true
         onTriggered: root.sample()
     }
 
+    readonly property string sampleRequest: "sample basic" + (countPackets ? " packets" : "") + WidgetFeeds.metrics
     function sample() {
-        if (worker.running) worker.write(WidgetPrefs.enabled("topology") ? "sample widgets route\n"
-            : WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
+        // The panel, periodic timer and stall monitor may request the same tick.
+        Qt.callLater(sendSample)
+    }
+    function sendSample() {
+        if (worker.running) worker.write(sampleRequest + "\n")
     }
 
     readonly property string panelAction: !history.diagnosing ? ""
@@ -141,12 +154,13 @@ QtObject {
                     return
                 root.cpu = Number(parts[1]) || 0
                 const now = Date.now()
-                if (root.haveBaseline) {
+                if (root.chartCpu && root.haveBaseline) {
                     root.cpuHistory = root.cpuHistory.filter(point => point[0] >= now - 120000 && point[0] <= now)
                         .concat([[now, root.cpu]])
                 }
                 root.haveBaseline = true
-                root.outgoing = parts.length >= 9 ? parts.slice(6, 9).map(Number) : [-1, -1, -1]
+                if (root.countPackets && parts.length >= 9)
+                    root.outgoing = [Number(parts[6]), Number(parts[7]), Number(parts[8])]
                 root.mem = Number(parts[2]) || 0
                 root.bat = Number(parts[3])
                 root.charging = parts[4] === "1"

@@ -48,6 +48,10 @@ ShellRoot {
             prefs.saveValues({language:"ru", asciiWallpaperStyle:"bad", asciiWallpaperSize:42, asciiWallpaper:true})
             verify(prefs.asciiWallpaperMode === "classic/normal", "wallpaper defaults")
             prefs.saveValues({asciiWallpaperStyle:"block", asciiWallpaperSize:"fine"})
+            prefs.saveValues({widgetOrder:["ram","stale","ram","cpu"],ram:3,cpu:3})
+            const zones = prefs.widgetZones
+            verify(zones[3][0][0] === "ram" && zones[3][1][0] === "cpu", "first valid occurrence")
+            verify(zones.reduce((n, items) => n + items.length, 0) === prefs.catalog.length, "complete catalog")
             prefs.placeWidget("artPlanet", 1, 0)
             prefs.placeWidget("artPlanet", 2, 0)
             prefs.saveValues({asciiEnabled:false, panelStyle:"ascii", panelSpeed:0.5, accent:"#efbb56"})

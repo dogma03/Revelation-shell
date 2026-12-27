@@ -42,6 +42,7 @@ Item {
         kind: card.kind
         accent: card.ink
         foreground: Theme.fg
+        moving: !WidgetPrefs.sessionLocked
         levels: card.wave ? WidgetFeeds.levels : []
         uptime: card.kind === "artTree" ? Sys.telemetry.uptime : 0
         weatherCode: card.observation?.code ?? 0

@@ -87,7 +87,7 @@ PanelWindow {
                     visible: !panel.mixerOpen
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(count * 32, Math.max(32, panel.height - 140))
-                    model: Sys.volume.outputs
+                    model: panel.visible && !panel.mixerOpen ? Sys.volume.outputs : []
                     clip: true
                     delegate: Rectangle {
                         required property var modelData

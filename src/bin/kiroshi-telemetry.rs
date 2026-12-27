@@ -6,11 +6,19 @@ mod processes;
 mod widgets;
 use std::{
     env, fs,
-    io::{self, BufRead, Write},
+    io::{self, BufRead, BufReader, Write},
     path::Path,
     thread,
     time::{Duration, Instant},
 };
+
+// Only the first, aggregate line is needed. Avoid reading the per-core
+// sections and the potentially very long interrupt counters on every tick.
+fn system_ticks() -> io::Result<Option<(u64, u64)>> {
+    let mut line = String::with_capacity(160);
+    BufReader::with_capacity(256, fs::File::open("/proc/stat")?).read_line(&mut line)?;
+    Ok(cpu_ticks(&line))
+}
 
 fn cpu_ticks(stat: &str) -> Option<(u64, u64)> {
     let mut fields = stat.lines().next()?.split_whitespace();
@@ -18,15 +26,16 @@ fn cpu_ticks(stat: &str) -> Option<(u64, u64)> {
         return None;
     }
     // Linux already includes guest and guest_nice in user and nice.
-    let ticks: Vec<u64> = fields
-        .take(8)
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    Some((
-        ticks.iter().sum(),
-        ticks.get(3)? + ticks.get(4).unwrap_or(&0),
-    ))
+    let (mut total, mut idle, mut count) = (0, 0, 0);
+    for (index, value) in fields.take(8).enumerate() {
+        let ticks = value.parse::<u64>().ok()?;
+        total += ticks;
+        if index == 3 || index == 4 {
+            idle += ticks;
+        }
+        count += 1;
+    }
+    (count >= 4).then_some((total, idle))
 }
 
 fn cpu_percent(previous: (u64, u64), current: (u64, u64)) -> u64 {
@@ -209,13 +218,12 @@ fn main() -> io::Result<()> {
     let mut previous = (0, 0);
     let mut widgets = widgets::Sampler::default();
     let mut processes = processes::Sampler::default();
-    let mut extra = false;
-    let mut with_route = false;
+    let mut metrics = widgets::Metrics::standard();
     let mut previous_network = None;
     let mut output = io::stdout().lock();
     let mut requests = io::stdin().lock().lines();
     loop {
-        let cpu = cpu_ticks(&fs::read_to_string("/proc/stat")?)
+        let cpu = system_ticks()?
             .map(|ticks| {
                 let percent = cpu_percent(previous, ticks);
                 previous = ticks;
@@ -231,7 +239,12 @@ fn main() -> io::Result<()> {
         let bat = battery.percent.map(i16::from).unwrap_or(-1);
         let charging = matches!(battery.state.as_str(), "Charging" | "Full");
         let discharging = battery.state == "Discharging";
-        let [tcp, udp, icmp] = outgoing_rates(&mut previous_network);
+        let [tcp, udp, icmp] = if metrics.packets {
+            outgoing_rates(&mut previous_network)
+        } else {
+            previous_network = None;
+            [-1.0; 3]
+        };
         writeln!(
             output,
             "telemetry {cpu} {mem} {bat} {} {uptime} {tcp:.2} {udp:.2} {icmp:.2} {} {:.4} {:.4} {} {:.1} {} {full:.3} {rated:.3} {unit} {ac}",
@@ -243,26 +256,13 @@ fn main() -> io::Result<()> {
             battery.health.unwrap_or(-1.0),
             battery.cycles.map(i64::from).unwrap_or(-1)
         )?;
-        if extra {
-            writeln!(output, "widgets {}", widgets.sample(with_route))?;
+        if let Some(frame) = widgets.sample(metrics) {
+            writeln!(output, "widgets {frame}")?;
         }
         output.flush()?;
         if requested {
             loop {
                 match requests.next().transpose()? {
-                    Some(line)
-                        if matches!(
-                            line.as_str(),
-                            "sample" | "sample widgets" | "sample widgets route"
-                        ) =>
-                    {
-                        extra = line != "sample";
-                        with_route = line == "sample widgets route";
-                        if !extra {
-                            widgets = widgets::Sampler::default();
-                        }
-                        break;
-                    }
                     Some(line) if line.starts_with("tasks ") => {
                         writeln!(output, "tasks {}", processes.sample(&line))?;
                         output.flush()?;
@@ -270,8 +270,13 @@ fn main() -> io::Result<()> {
                     Some(line) if line.starts_with("history ") => {
                         history::handle(&line[8..], &mut output)?;
                     }
+                    Some(line) => {
+                        if let Some(request) = widgets::Metrics::parse(&line) {
+                            metrics = request;
+                            break;
+                        }
+                    }
                     None => return Ok(()),
-                    _ => continue,
                 }
             }
         } else {
@@ -299,7 +304,9 @@ mod tests {
 
     #[test]
     fn battery_units() {
-        let current = battery_reading("POWER_SUPPLY_CURRENT_NOW=-500000\nPOWER_SUPPLY_VOLTAGE_NOW=16000000\nPOWER_SUPPLY_CHARGE_NOW=2000000");
+        let current = battery_reading(
+            "POWER_SUPPLY_CURRENT_NOW=-500000\nPOWER_SUPPLY_VOLTAGE_NOW=16000000\nPOWER_SUPPLY_CHARGE_NOW=2000000",
+        );
         assert_eq!(current.watts, Some(8.0));
         assert_eq!(current.watt_hours, Some(32.0));
         let direct =
@@ -307,7 +314,9 @@ mod tests {
         assert_eq!(direct.watts, Some(8.5));
         assert_eq!(direct.watt_hours, Some(12.0));
         assert_eq!(battery_reading("").watts, None);
-        let b = battery_reading("POWER_SUPPLY_ENERGY_FULL=40000000\nPOWER_SUPPLY_ENERGY_FULL_DESIGN=50000000\nPOWER_SUPPLY_CYCLE_COUNT=45");
+        let b = battery_reading(
+            "POWER_SUPPLY_ENERGY_FULL=40000000\nPOWER_SUPPLY_ENERGY_FULL_DESIGN=50000000\nPOWER_SUPPLY_CYCLE_COUNT=45",
+        );
         assert_eq!(b.health, Some(80.0));
         assert_eq!(b.capacity, Some((40.0, 50.0, "Wh")));
         let q = battery_reading(

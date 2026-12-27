@@ -32,9 +32,19 @@ ColumnLayout {
     // Keep the default bar on one line at the normal Control window width.
     // Flow can still wrap in very narrow windows or with a wide user font.
     readonly property bool tight: width < 900
-    function tokenWidth(key) {
-        return Math.max(22, Math.ceil(tokenFont.advanceWidth(WidgetPrefs.barSymbol(key,labels[key]))) + (tight ? 6 : 9))
+    // Zone sizing and the chips must use the same metrics, including the
+    // first layout pass when opening the page or changing the font.
+    readonly property var tokenWidths: {
+        const widths = {}
+        if (tokenFont.font.pixelSize > 0) {
+            for (const key of Object.keys(labels)) {
+                const caption = WidgetPrefs.barSymbol(key, labels[key])
+                widths[key] = Math.max(22, Math.ceil(tokenFont.advanceWidth(caption)) + (tight ? 6 : 9))
+            }
+        }
+        return widths
     }
+    function tokenWidth(key) { return tokenWidths[key] || 22 }
 
     function aim(point) {
         pointer = point

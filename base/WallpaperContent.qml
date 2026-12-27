@@ -6,7 +6,6 @@ import Quickshell
 // Содержимое панели выбора обоев: сетка миниатюр из ~/Wallpapers.
 ColumnLayout {
     id: root
-    Component.onCompleted: Wallpaper.refresh()
     spacing: 8
 
     readonly property int columns: 4
@@ -146,7 +145,8 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 40
         visible: Wallpaper.files.length === 0
-        text: WidgetPrefs.label("нет картинок в ~/Wallpapers", "No images in ~/Wallpapers")
+        text: !Wallpaper.ready && Wallpaper.lister.running ? WidgetPrefs.label("Загрузка…", "Loading…")
+            : WidgetPrefs.label("нет картинок в ~/Wallpapers", "No images in ~/Wallpapers")
         color: Theme.dim
         font.family: Theme.mono
         font.pixelSize: Theme.fontSize - 1

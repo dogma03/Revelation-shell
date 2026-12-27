@@ -7,9 +7,7 @@ import Quickshell.Wayland
 PanelWindow {
     id: root
 
-    readonly property bool anyOpen: Ui.sysOpen || Ui.calendarOpen || Ui.powerOpen
-                                   || Ui.wallpaperOpen || Ui.notifyOpen
-                                   || Ui.wifiOpen || Ui.btOpen || Ui.batteryOpen || Ui.captureOpen
+    readonly property bool anyOpen: Ui.panelOpen
 
     ActiveOutput {
         id: panelOutput

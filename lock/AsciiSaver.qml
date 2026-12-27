@@ -139,8 +139,8 @@ Rectangle {
                 // after moving a preview between displays with different scales.
                 ctx.resetTransform()
                 ctx.scale(1/dpr, 1/dpr)
-                if (saver.group.mosaic) Teletext.paint(ctx, buffer, palette, layout)
-                else Glyphs.paint(ctx, buffer, layout, atlas, saver.classic, saver.eye?.incremental)
+                if (saver.group.mosaic) Teletext.paint(ctx, buffer, palette, layout, atlas)
+                else Glyphs.paint(ctx, buffer, layout, atlas, saver.classic, true)
             }
         }
         Loader {

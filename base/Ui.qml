@@ -41,6 +41,8 @@ QtObject {
     property bool wifiOpen: false
     property bool btOpen: false
     property var panelOrigin: null
+    readonly property bool panelOpen: sysOpen || calendarOpen || powerOpen || wallpaperOpen
+        || notifyOpen || wifiOpen || btOpen || batteryOpen || captureOpen
 
     // монитор, который сейчас в фокусе (там и показываем попапы)
     readonly property var focusedScreen: {
