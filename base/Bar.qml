@@ -437,7 +437,7 @@ PanelWindow {
                     : Theme.fg
         }
 
-        Text {
+        MouseBatteryLabel {
             Layout.row: 0
             Layout.column: WidgetPrefs.barSlots.mouseBattery
             Layout.alignment: Qt.AlignVCenter

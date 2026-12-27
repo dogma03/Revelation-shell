@@ -38,6 +38,11 @@ Scope {
     }
     onTrackingAppsChanged: recent = trackingApps && windows.ready && !windows.failed
         ? Ops.observeApps(null,windows.clients,Date.now()) : null
+    ScreenLighting {
+        id: lighting
+        blocked: hub.privateMode || WidgetPrefs.sessionLocked
+        focusedOutput: windows.focused?.output || ""
+    }
     MangoFeed {
         id: windows
         onReadyChanged: hub.recent = ready && hub.trackingApps ? Ops.observeApps(null,clients,Date.now()) : null
@@ -45,7 +50,7 @@ Scope {
             ? Ops.observeApps(null,clients,Date.now()) : null
         onClientsChanged: if (hub.trackingApps && active && ready && !failed)
             hub.recent = Ops.observeApps(hub.recent,clients,Date.now())
-        requested: hub.trackingApps || hub.mode === "overview" || hub.mode === "inspect" || hub.corners || router.watching
+        requested: lighting.followFocus || hub.trackingApps || hub.mode === "overview" || hub.mode === "inspect" || hub.corners || router.watching
     }
     Binding { target: MangoTags; property: "overview"; value: hub.mode === "overview" }
     WindowRouter { id: router; feed: windows; restoring: resume.running }
@@ -121,6 +126,7 @@ Scope {
             const t = Sys.telemetry
             return t.trial.command(action,t.batteryWatts,t.measurable)
         }
+        function keyboardLight(action: string): string { return lighting.status(action) }
         function memoryGrowth(): string {
             const t = Sys.telemetry
             return JSON.stringify({enabled:t.watchMemory,stats:t.watchMemory && !hub.privateMode ? t.growth : null})

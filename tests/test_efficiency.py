@@ -18,8 +18,9 @@ class Upgrade(unittest.TestCase):
             env = dict(HOME=folder, XDG_CONFIG_HOME=folder, XDG_STATE_HOME=folder, PATH="/usr/bin:/bin", LANG="C.UTF-8")
             profile = home / "profile"
             shutil.copytree(ROOT / "base", profile)
+            (profile / "scripts/keyboard-light.py").unlink()
             # Reconstruct the previous QML, without requiring git or a user profile.
-            for name in ("control-lab.patch", "system-center.patch", "efficiency.patch"):
+            for name in ("mouse-icon.patch", "control-lab.patch", "system-center.patch", "efficiency.patch"):
                 patch = ROOT / "quickshell" / name
                 result = subprocess.run(["patch", "--force", "-R", "-p2", "-i", patch], cwd=profile,
                                         env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
@@ -40,9 +41,11 @@ class Upgrade(unittest.TestCase):
                     for path in (ROOT / "base").glob("*.qml"):
                         self.assertEqual((profile / path.name).read_bytes(), path.read_bytes(), path.name)
                     for name in ("WidgetFeeds.qml", "MangoTags.qml", "MangoTagRow.qml", "DesktopWidgets.qml",
-                                 "MouseCharge.qml", "MachineMark.qml", "PanelStack.qml", "PanelCatalog.js",
-                                 "BarPointer.qml", "DeviceHeat.qml", "PowerTrial.qml"):
+                                 "MouseCharge.qml", "MouseBatteryLabel.qml", "AsciiPower.qml", "MachineMark.qml", "PanelStack.qml", "PanelCatalog.js",
+                                 "BarPointer.qml", "DeviceHeat.qml", "PowerTrial.qml", "ScreenLighting.qml"):
                         self.assertEqual((profile / name).read_bytes(), (ROOT / "quickshell" / name).read_bytes(), name)
+                    self.assertEqual((profile / "scripts/keyboard-light.py").read_bytes(),
+                                     (ROOT / "base/scripts/keyboard-light.py").read_bytes())
                     self.assertEqual((profile / "vxe.py").read_bytes(), (ROOT / "control/vxe.py").read_bytes())
 
 

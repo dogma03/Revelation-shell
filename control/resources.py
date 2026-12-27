@@ -50,7 +50,7 @@ def category(args, proc):
         if script is not None and script.parent == CONTROL:
             return "monitor" if script.name == "resources.py" else "control"
         if script is not None and script.parent in (PROFILE / "scripts", CONTROL.parent / "base/scripts"):
-            if script.name == "screen-tools.py":
+            if script.name in ("screen-tools.py", "keyboard-light.py"):
                 return "capture"
             if script.name in ("layout-fix.py", "workspace.py", "window-stats.py", "display-rate.py"):
                 return "windows"

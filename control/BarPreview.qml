@@ -13,7 +13,7 @@ ColumnLayout {
     required property color hoverColor
     required property color backgroundColor
     required property color muted
-    property string mouseLabel: WidgetPrefs.label("Мышь —","Mouse —")
+    property string mouseLabel: "—"
     property string dragKey: ""
     property string selectedKey: ""
     signal moduleChosen(string key)
@@ -33,6 +33,12 @@ ColumnLayout {
         font.family: WidgetPrefs.interfaceFont
         font.pixelSize: 12
     }
+    component MouseSample: MouseBatteryLabel {
+        text: editor.mouseLabel
+        color: editor.ink
+        font: tokenFont.font
+    }
+    MouseSample { id: mouseSize; visible: false }
     // Keep the default bar on one line at the normal Control window width.
     // Flow can still wrap in very narrow windows or with a wide user font.
     readonly property bool tight: width < 900
@@ -43,7 +49,8 @@ ColumnLayout {
         if (tokenFont.font.pixelSize > 0) {
             for (const key of Object.keys(labels)) {
                 const caption = WidgetPrefs.barSymbol(key, labels[key])
-                widths[key] = Math.max(22, Math.ceil(tokenFont.advanceWidth(caption)) + (tight ? 6 : 9))
+                const size = key === "mouseBattery" ? mouseSize.implicitWidth : tokenFont.advanceWidth(caption)
+                widths[key] = Math.max(22, Math.ceil(size) + (tight ? 6 : 9))
             }
         }
         return widths
@@ -122,12 +129,18 @@ ColumnLayout {
                         WidgetPrefs.minimalBar && zone.zoneIndex < 3 && !WidgetPrefs.conditional(modelData) && !["layout","notifications","clock","power","timer","privacy"].includes(modelData) ? 0.55 : 1
                     Text {
                         id: glyph
+                        visible: chip.modelData !== "mouseBattery"
                         anchors.centerIn: parent
                         text: WidgetPrefs.barSymbol(chip.modelData,editor.labels[chip.modelData])
                         color: editor.ink
                         font.family: ["wifi", "notifications", "bluetooth", "power", "wallpaper"].includes(chip.modelData)
                             ? WidgetPrefs.defaultFont : tokenFont.font.family
                         font.pixelSize: tokenFont.font.pixelSize
+                    }
+                    Loader {
+                        anchors.centerIn: parent
+                        active: chip.modelData === "mouseBattery"
+                        sourceComponent: MouseSample { objectName: "mouseBatterySample" }
                     }
                     Rectangle {
                         x: -2; width: 2; height: parent.height

@@ -4,6 +4,7 @@ import Quickshell
 import "PanelCatalog.js" as Catalog
 
 ShellRoot {
+    Bar { id: bar; modelData: Quickshell.screens[0]; implicitWidth: 1440 }
     AudioPanel { id: audio; visible: true; implicitWidth: 800; implicitHeight: 640 }
     MediaPanel { id: media; visible: true; implicitWidth: 800; implicitHeight: 640; origin: Quickshell.screens[0]; titleX: 20 }
     FloatingWindow {
@@ -26,6 +27,32 @@ ShellRoot {
 
         function check(value,reason) {
             if (!value) throw new Error(reason)
+        }
+        function find(parent, name) {
+            if (parent.objectName === name) return parent
+            for (const child of parent.children) {
+                const found = find(child, name)
+                if (found) return found
+            }
+            return null
+        }
+        function verifyPowerIcons() {
+            const grid = blocks(power).find(child => child.item?.icon)?.item
+            check(!!grid,"ASCII action grid")
+            for (const action of power.items) {
+                const icon = find(grid,"powerIcon-"+action.label)
+                check(icon?.horizontalAlignment === Text.AlignLeft, "preserve spaces for "+action.label)
+                check(Math.abs(icon.x*2+icon.width-icon.parent.width) <= 1, "center "+action.label)
+                const columns = icon.text.indexOf("\n")
+                for (let i=0; i<12; ++i) {
+                    grid.frame = i
+                    for (const hover of [false,true]) {
+                        const rows = grid.icon(action.label,hover).split("\n")
+                        check(rows.length === 4 && rows.every(row => row.length === columns),
+                              "fixed columns for "+action.label+" frame "+i)
+                    }
+                }
+            }
         }
         function blocks(panel) {
             return Array.from(panel.children).filter(c => c.visible && c.height > 0)
@@ -78,13 +105,26 @@ ShellRoot {
                     break
                 case 1:
                     win.check(win.stats.mouse.level === 67 && win.stats.mouse.watching,"shared battery reader")
+                    const badge = win.find(bar.contentItem,"mouseBatteryLabel")
+                    win.check(badge?.visible && badge.text === "67%" && badge.width >= 16
+                              && badge.height <= Theme.barHeight, "mouse icon and charge on the bar")
+                    win.check(win.find(badge,"mouseAscii").visible && !win.find(badge,"mouseOutline").visible,
+                              "default ASCII mouse")
+                    const initialWidth = badge.implicitWidth
+                    WidgetPrefs.save("asciiShell",false)
+                    win.check(!win.find(badge,"mouseAscii").visible && win.find(badge,"mouseOutline").visible
+                              && win.find(badge,"mouseOutline").height < 16 && badge.implicitWidth === initialWidth,
+                              "smaller outline and stable layout with ASCII off")
+                    WidgetPrefs.save("asciiShell",true)
                     win.check(win.stats.watchMemory && win.stats.growth?.count === 8,"growth sample")
                     for (const panel of win.panels) win.verifyLayout(panel,false)
                     win.check(power.items[0]?.label === "lock" && power.items.length === 6,"normal power commands")
+                    win.verifyPowerIcons()
                     win.arrange(false)
                     break
                 case 2:
                     for (const panel of win.panels) win.verifyLayout(panel,false)
+                    win.verifyPowerIcons()
                     win.check(power.items[0]?.label === "shutdown" && power.items[5].cmd[0].endsWith("/lock"),"reordered commands")
                     win.check(win.blocks(calendar)[0].Layout.row === calendar.slot("today"),"calendar reorder")
                     win.check(audio.testBody.shown("volume"),"optional volume")
@@ -94,6 +134,7 @@ ShellRoot {
                     break
                 case 3:
                     win.check(!win.stats.mouse.watching && !win.stats.watchMemory && !win.stats.growth,"lock clears data")
+                    win.check(!win.find(bar.contentItem,"mouseBatteryLabel").visible,"mouse hidden while locked")
                     for (const panel of win.panels) win.verifyLayout(panel,true)
                     win.check(power.items.length === 1 && power.items[0].label === "lock","lock retained")
                     win.check(win.blocks(wifi).some(c => c.Layout.row === wifi.slot("list")), "networks with hidden status")

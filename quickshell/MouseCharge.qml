@@ -12,7 +12,7 @@ QtObject {
     property int level: -1
     property bool wired: false
     property double last: 0
-    readonly property string label: WidgetPrefs.label("Мышь ","Mouse ") + (level >= 0 ? level+"%" : "—")
+    readonly property string label: level >= 0 ? level+"%" : "—"
     readonly property string message: {
         switch(status) {
         case "ok": return (wired ? WidgetPrefs.label("Кабель","Wired") : WidgetPrefs.label("Донгл","Receiver"))+" · "+level+"%"

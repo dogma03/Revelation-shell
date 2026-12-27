@@ -35,7 +35,7 @@ if "$system"; then
     packages=(base-devel pacman-contrib python python-pip python-pillow json-c libpulse quickshell mangowm
         greetd cage gtk3 qt6-svg qt6-wayland qt6-multimedia kitty ttf-jetbrains-mono-nerd inter-font
         imagemagick swaybg swayidle hyprlock networkmanager bluez bluez-utils polkit-gnome
-        pipewire-pulse pipewire-audio wireplumber wl-clipboard wtype wlr-randr grim slurp libnotify iputils
+        pipewire-pulse pipewire-audio wireplumber wl-clipboard wtype wlr-randr grim slurp openrgb libnotify iputils
         tesseract tesseract-data-eng tesseract-data-rus zbar
         playerctl cava brightnessctl sound-theme-freedesktop xdg-utils xdg-desktop-portal-wlr xdg-desktop-portal-gtk
         xorg-xrdb dbus mesa smartmontools)

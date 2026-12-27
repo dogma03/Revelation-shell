@@ -48,7 +48,10 @@ Timer {
             break
         case 3:
             check(WidgetPrefs.moduleAssigned("mouseBattery") && !!find("module-mouseBattery"),"bar preview")
-            check(find("barPreview").mouseLabel === "Мышь 63%","measured battery in preview")
+            check(find("barPreview").mouseLabel === "63%","measured battery in preview")
+            const sample = find("mouseBatterySample")
+            check(sample?.text === "63%" && sample.width <= find("module-mouseBattery").width,
+                  "mouse icon with percentage fits the preview")
             check(WidgetPrefs.barGroups[2].indexOf("mouseBattery") === WidgetPrefs.barGroups[2].indexOf("battery")+1,"battery group")
             click("mouseBatteryToggle")
             host.goTo("growth")

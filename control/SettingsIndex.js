@@ -5,6 +5,7 @@ const topics = [
     ["desktop",0,"Виджеты рабочего стола","Desktop widgets","виджет процессы монитор процессов рабочий стол процессы cpu ram process monitor processes widgets desktop мониторы раскладка перекрытие пауза displays layout pause"],
     ["ping",0,"Задержка сети","Network latency","ping пинг сеть потери network"],
     ["appearance",1,"Внешний вид","Appearance","оформление акцент цвет тема минимализм minimalism theme accent color"],
+    ["openrgb",1,"Подсветка клавиатуры по цвету экрана","Screen-synced keyboard lighting","подсветка клавиатура клавиатуры клавиши цвет цвета экрана монитор яркость свет экран rgb openrgb asus tuf keyboard screen lighting backlight ambient"],
     ["motion",1,"Анимация панелей","Panel animations","анимации скорость затемнение панели animations speed dim effects"],
     ["font",1,"Шрифт интерфейса","Interface font","шрифты fonts"],
     ["borders",1,"Рамки окон MangoWM","Window borders","рамки рамка уголки границы окна border frame focused inactive"],

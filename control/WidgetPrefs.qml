@@ -237,6 +237,14 @@ QtObject {
     readonly property bool privacyIndicator: settingsLoaded && values.privacyIndicator === true
     readonly property bool restoreWorkspace: settingsLoaded && values.restoreWorkspace === true
     readonly property bool rememberLayout: settingsLoaded && values.rememberLayout === true
+    readonly property bool keyboardLight: settingsLoaded && values.keyboardLight === true
+    readonly property bool lightServer: values.lightServer !== false
+    readonly property bool lightBrighten: values.lightBrighten !== false
+    readonly property string lightOutput: typeof values.lightOutput === "string" ? values.lightOutput : ""
+    readonly property string lightStyle: values.lightStyle === "average" ? "average" : "dominant"
+    readonly property string lightTempo: ["soft","normal","fast"].includes(values.lightTempo) ? values.lightTempo : "normal"
+    readonly property int lightBrightness: Number.isInteger(values.lightBrightness)
+        && values.lightBrightness >= 10 && values.lightBrightness <= 100 ? values.lightBrightness : 80
     readonly property bool memoryTracking: settingsLoaded && values.memoryTracking === true
     readonly property bool backgroundTracking: settingsLoaded && values.backgroundTracking === true
     readonly property bool thermalMonitoring: settingsLoaded && values.thermalMonitoring === true

@@ -1726,6 +1726,8 @@ ShellRoot {
                                 : WidgetPrefs.label("Применяется к меню бара и лаунчеру. Нажми на пример, чтобы повторить.", "Applies to bar menus and the launcher. Click the preview to replay.")
                         }
                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
+                        Revelation.KeyboardLighting { theme: win; Layout.fillWidth: true }
+                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
                         RowLayout {
                             Layout.fillWidth: true
                             Label { objectName: "jump-font"; text: WidgetPrefs.label("Шрифт интерфейса", "Interface font") }

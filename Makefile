@@ -358,11 +358,11 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	  done; fi
 	install -m644 quickshell/PanelEntrance.qml quickshell/AppMixer.qml quickshell/AudioPanel.qml quickshell/MediaPanel.qml quickshell/WalPalette.qml "$(config_dir)/"
 	install -m644 quickshell/Ascii*.qml control/AsciiArt.js control/AsciiCanvas.qml "$(config_dir)/"
-	install -Dm644 -t "$(config_dir)/scripts/" base/scripts/ascii-boot.py base/scripts/ascii-weather.py base/scripts/layout-fix.py base/scripts/workspace.py base/scripts/display-rate.py base/scripts/terminal.zsh base/scripts/terminal-notify.py base/scripts/screen-tools.py base/scripts/window-stats.py base/scripts/mango-borders.py
-	install -m644 control/SettingsIndex.js quickshell/TimerUtils.js quickshell/QuickTimers.qml quickshell/TypingTools.qml quickshell/RefreshPolicy.qml \
+	install -Dm644 -t "$(config_dir)/scripts/" base/scripts/ascii-boot.py base/scripts/ascii-weather.py base/scripts/layout-fix.py base/scripts/workspace.py base/scripts/display-rate.py base/scripts/terminal.zsh base/scripts/terminal-notify.py base/scripts/screen-tools.py base/scripts/keyboard-light.py base/scripts/window-stats.py base/scripts/mango-borders.py
+	install -m644 control/SettingsIndex.js quickshell/TimerUtils.js quickshell/QuickTimers.qml quickshell/TypingTools.qml quickshell/ScreenLighting.qml quickshell/RefreshPolicy.qml \
 	    quickshell/CaptureModel.js quickshell/CaptureContent.qml quickshell/CaptureFeed.qml "$(config_dir)/"
 	install -m644 quickshell/BarPointer.qml quickshell/DeviceHeat.qml quickshell/PowerTrial.qml "$(config_dir)/"
-	install -m644 quickshell/MouseCharge.qml quickshell/PanelStack.qml quickshell/PanelCatalog.js quickshell/MachineMark.qml control/vxe.py "$(config_dir)/"
+	install -m644 quickshell/MouseCharge.qml quickshell/MouseBatteryLabel.qml quickshell/PanelStack.qml quickshell/PanelCatalog.js quickshell/MachineMark.qml control/vxe.py "$(config_dir)/"
 	install -m644 quickshell/BatteryGraph.qml quickshell/BorderController.qml quickshell/EdgeWave.qml \
 	    quickshell/FrameCorner.qml quickshell/FrameMark.qml quickshell/IdlePause.qml quickshell/Lens.qml \
 	    quickshell/MangoFeed.qml quickshell/MangoTags.qml quickshell/MangoTagRow.qml quickshell/WindowRouter.qml quickshell/MonitorCard.qml quickshell/OverviewGrid.qml quickshell/PanelShade.qml \
@@ -455,6 +455,11 @@ endif
 
 	@if grep -Fq 'id: pointerLayer' "$(config_dir)/Bar.qml" && ! grep -Fq 'WidgetPrefs.barSlots.mouseBattery' "$(config_dir)/Bar.qml"; then \
 	  p=quickshell/control-lab.patch; \
+	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
+
+	@if grep -Fq 'WidgetPrefs.barSlots.mouseBattery' "$(config_dir)/Bar.qml" && ! grep -Fq 'MouseBatteryLabel {' "$(config_dir)/Bar.qml"; then \
+	  p=quickshell/mouse-icon.patch; \
 	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
 	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
 

@@ -202,6 +202,32 @@ class DesktopArchive(Sandbox):
                          f"{new}/Wallpapers/Space/A B.jpg\n")
         self.assertTrue((new / ".local/share/fonts/Revelation/selected.ttf").exists())
 
+    def test_screen_capture_requires_local_opt_in_for_both_archive_formats(self):
+        arch = ROOT / "arch/personal.py"
+        self.pref.write_text('{"keyboardLight":true,"lightBrightness":55}')
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                member = "preferences.json" if legacy else "settings/kiroshi-control.json"
+                if legacy:
+                    self.python(arch, "pack", self.archive)
+                else:
+                    self.invoke("save", self.archive.as_uri())
+                with tarfile.open(self.archive) as tar:
+                    self.assertEqual(json.load(tar.extractfile(member)), {"lightBrightness":55})
+                # A foreign archive can contain the switch even if our own exports omit it.
+                with tarfile.open(self.archive, "w:gz") as tar:
+                    if not legacy:
+                        raw = b'{"format":"revelation-desktop","version":1}'
+                        info = tarfile.TarInfo("revelation-desktop.json")
+                        info.size = len(raw)
+                        tar.addfile(info, io.BytesIO(raw))
+                    tar.add(self.pref, member)
+                original = self.pref.read_bytes()
+                self.pref.unlink()
+                self.python(arch, "restore", self.archive)
+                self.assertEqual(json.loads(self.pref.read_text()), {"lightBrightness":55})
+                self.pref.write_bytes(original)
+
     def test_changed_archive_requires_new_review(self):
         self.invoke("save", self.archive)
         report = self.invoke("inspect", self.archive)

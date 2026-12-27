@@ -17,6 +17,13 @@ Item {
     implicitHeight: Math.max(0,rows*(buttonHeight+spacing)-spacing)
     property int frame: 0
     readonly property color ink: WidgetPrefs.asciiColor || Theme.accent
+    FontMetrics {
+        id: cells
+        font.family: WidgetPrefs.asciiFont
+        font.pixelSize: 12
+        font.kerning: false
+        font.preferShaping: false
+    }
     Timer {
         interval: Math.round(380/WidgetPrefs.asciiSpeed)
         running: grid.visible && !WidgetPrefs.savingPower
@@ -27,13 +34,13 @@ Item {
         const n = hover ? frame % 2 : Math.floor(frame/2) % 2
         switch (key) {
         case "lock": return "  ╭──╮  \n┌─┴──┴─┐\n│  " + (n ? "▐▌" : "▟▙") + "  │\n└──────┘"
-        case "screenshot": return "┏━    ━┓\n" + (n ? "  ┌──┐  \n  └──┘  " : "   ╷    \n  ─┼─   ") + "\n┗━    ━┛"
-        case "logout": return "┌────┐  \n│    │  \n│ " + (n ? "───►  " : " ───► ") + "\n└────┘  "
-        case "suspend": return (n ? "  ╭─╮  z" : "  ╭─╮   ") + "\n ╱  ╰╮ z\n ╲   ╰╮ \n  ╰───╯ "
+        case "screenshot": return "┏━     ━┓\n" + (n ? "  ┌───┐  \n  └───┘  " : "    ╷    \n   ─┼─   ") + "\n┗━     ━┛"
+        case "logout": return "┌────┐  \n│    │  \n│ " + (n ? "────► " : " ────►") + "\n└────┘  "
+        case "suspend": return (n ? "  ╭─╮  z" : "  ╭─╮   ") + "\n ╭╯ ╰╮ z\n ╰╮  ╰╮ \n  ╰───╯ "
         case "reboot": return [" ╭──►╮ \n │   │ \n │   │ \n ╰◄──╯ ",
                                " ╭───╮ \n ▲   ▼ \n │   │ \n ╰───╯ ",
                                " ╭───╮ \n │   │ \n ▲   ▼ \n ╰───╯ "][frame%3]
-        default: return "   ┃   \n ╭ " + (n ? "┃" : "║") + " ╮ \n │   │ \n ╰───╯ "
+        default: return (n ? "   ╻   \n ╭ ┃ ╮ " : "   ╷   \n ╭ │ ╮ ") + "\n │   │ \n ╰───╯ "
         }
     }
     Repeater {
@@ -60,12 +67,16 @@ Item {
             contentItem: Column {
                 spacing: 4
                 Text {
-                    width: parent.width
+                    // Center the complete cell grid. Centering individual rows
+                    // drops their trailing spaces and moves the drawing.
+                    objectName: "powerIcon-" + button.modelData.label
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: cells.advanceWidth("0") * text.indexOf("\n")
                     height: 53
+                    topPadding: 4
                     verticalAlignment: Text.AlignVCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    font.family: WidgetPrefs.asciiFont
-                    font.pixelSize: 12
+                    horizontalAlignment: Text.AlignLeft
+                    font: cells.font
                     lineHeightMode: Text.FixedHeight
                     lineHeight: 12
                     textFormat: Text.PlainText

@@ -25,6 +25,8 @@ IMAGES = {".jpg", ".jpeg", ".png", ".webp"}
 FONTS = {".otf", ".ttf", ".ttc", ".otc", ".woff", ".woff2", ".pcf"}
 MANGO = {".conf", ".ini", ".json", ".toml"}
 PREFS = "settings/kiroshi-control.json"
+# Never activate a personal lock picture, monitoring or screen capture on import.
+LOCAL_OPT_INS = ("asciiPhoto", "memoryTracking", "keyboardLight")
 SELECTED = "state/wallpaper"
 FILES = {
     PREFS: CONFIG / "kiroshi-control.json",
@@ -110,6 +112,18 @@ def installed_fonts(prefs):
             continue
 
 
+def portable_preferences(raw):
+    """Keep capture and other personal opt-ins local, even for older archives."""
+    prefs = json.loads(raw)
+    if not isinstance(prefs, dict) or "_barTrial" in prefs:
+        raise ArchiveError("trial")
+    if any(key in prefs for key in LOCAL_OPT_INS):
+        for key in LOCAL_OPT_INS:
+            prefs.pop(key, None)
+        raw = json.dumps(prefs, ensure_ascii=False, indent=2).encode()
+    return raw, prefs
+
+
 def sources():
     items, prefs = {}, {}
     for name, source in FILES.items():
@@ -118,15 +132,9 @@ def sources():
         if source.stat().st_size > MAX_CONFIG:
             raise ArchiveError("size")
         if name == PREFS:
-            prefs = json.loads(source.read_bytes())
-            if not isinstance(prefs, dict) or "_barTrial" in prefs:
-                raise ArchiveError("trial")
-            if "asciiPhoto" in prefs or "memoryTracking" in prefs:
-                prefs.pop("asciiPhoto", None)
-                prefs.pop("memoryTracking", None)
-                items[name] = json.dumps(prefs, ensure_ascii=False, indent=2).encode()
-                continue
-        items[name] = source
+            items[name], prefs = portable_preferences(source.read_bytes())
+        else:
+            items[name] = source
     for group, (directory, extensions) in TREES.items():
         if not directory.is_dir():
             continue
@@ -254,13 +262,7 @@ def prepare(source, staging=None):
             if file_limit(name) == MAX_CONFIG:
                 raw = archive.extractfile(member).read()
                 if name == PREFS:
-                    prefs = json.loads(raw)
-                    if not isinstance(prefs, dict) or "_barTrial" in prefs:
-                        raise ArchiveError("trial")
-                    if "asciiPhoto" in prefs or "memoryTracking" in prefs:
-                        prefs.pop("asciiPhoto", None)
-                        prefs.pop("memoryTracking", None)
-                        raw = json.dumps(prefs, ensure_ascii=False, indent=2).encode()
+                    raw, _ = portable_preferences(raw)
                 elif name == SELECTED:
                     selected = raw.decode().rstrip("\n")
                     if not selected.startswith("Wallpapers/"):

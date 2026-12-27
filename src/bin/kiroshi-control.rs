@@ -64,6 +64,7 @@ const WIDGETS: &[&str] = &[
     "TimerUtils.js",
     "SettingsIndex.js",
     "TypingTools.qml",
+    "ScreenLighting.qml",
     "RefreshPolicy.qml",
     "CaptureContent.qml",
     "CaptureModel.js",
@@ -88,6 +89,7 @@ const WIDGETS: &[&str] = &[
     "BarPointer.qml",
     "MachineMark.qml",
     "MouseCharge.qml",
+    "MouseBatteryLabel.qml",
     "vxe.py",
     "PanelStack.qml",
     "PanelCatalog.js",
@@ -305,6 +307,9 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         if reverse { patch.arg("-R"); }
         run(&mut patch)
     };
+    if fs::read_to_string(stage.join("Bar.qml"))?.contains("MouseBatteryLabel {") {
+        apply_patch("mouse-icon.patch", true)?;
+    }
     if fs::read_to_string(stage.join("Bar.qml"))?.contains("WidgetPrefs.barSlots.mouseBattery") {
         apply_patch("control-lab.patch", true)?;
     }
@@ -416,6 +421,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     apply_patch("efficiency.patch", false)?;
     apply_patch("system-center.patch", false)?;
     apply_patch("control-lab.patch", false)?;
+    apply_patch("mouse-icon.patch", false)?;
     let bin = helpers(root)?;
     copy(&bin.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
     copy(&bin.join("kiroshi-audio"), &stage.join("kiroshi-audio"))?;
@@ -440,6 +446,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         "workspace.py",
         "display-rate.py",
         "screen-tools.py",
+        "keyboard-light.py",
         "terminal.zsh",
         "terminal-notify.py",
         "window-stats.py",

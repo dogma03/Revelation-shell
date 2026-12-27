@@ -269,7 +269,13 @@ class Maintenance(TemporaryHome):
                     dict(selection,compact=1), dict(selection,hidden=[{}])]:
             with self.assertRaises(ValueError):
                 backup.validate({"appearance":{"panelContents":{"power":bad}}})
-        for name in ["asciiPhoto","memoryTracking"]:
+        backup.validate({"appearance":{"lightStyle":"average","lightBrightness":65,"lightTempo":"fast",
+                                       "lightBrighten":False}})
+        for key, value in [("lightStyle", "bad"), ("lightBrightness", 101), ("lightBrightness", True),
+                           ("lightTempo", "bad"), ("lightBrighten", 1), ("keyboardLight", True)]:
+            with self.assertRaises(ValueError):
+                backup.validate({"appearance":{key:value}})
+        for name in ["asciiPhoto","memoryTracking","keyboardLight","lightOutput","lightServer"]:
             self.assertFalse(any(name in entries for entries in backup.GROUPS.values()))
 
 

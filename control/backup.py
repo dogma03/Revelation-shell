@@ -14,13 +14,13 @@ ASCII_SWITCHES = ("asciiEnabled asciiShell asciiVolume asciiBrightness asciiPane
 WALLPAPER_STYLES = ("classic", "block", "braille", "matrix", "eye", "glitch", "hex",
                     "lines", "petscii", "flow", "stars", "teletext")
 SWITCHES = ("thermalAlerts healthHistory rememberLayout privacyIndicator panelAnimations adaptivePalette customBorders systemScan edgeWave batteryHistory "
-            "preventIdle minimalBar autoHideBar rotateWallpaper asciiWallpaper pauseCovered pauseHeadphones safeSettings").split()
+            "preventIdle minimalBar autoHideBar rotateWallpaper asciiWallpaper pauseCovered pauseHeadphones safeSettings lightBrighten").split()
 GROUPS = {
     "widgets": ("cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week "
                 "storage swatches nowPlaying uptime inbox yearDots widgetOrder artSpectrum artWeather "
                 "artPlanet artAquarium artTree artCover artSigil activity processes ioMap latency topology monitorWidgets pauseCovered").split(),
     "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity", "systemScan", "edgeWave"],
-    "appearance": ["panelContents", "panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
+    "appearance": ["lightBrightness", "lightBrighten", "lightStyle", "lightTempo", "panelContents", "panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
                    "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize", "panelShade", "adaptivePalette",
                    "customBorders", "borderWidth", "borderOpacity", "borderActive", "borderInactive",
                    "borderCorners", "pingHost", "processSort", "rememberLayout", "privacyIndicator", "windowRules", "pauseHeadphones", "safeSettings"],
@@ -163,6 +163,12 @@ def validate(sections):
                 ok = type(value) is int and 0 <= value <= 4
             elif key == "conditionalModules":
                 ok = isinstance(value, list) and all(item in ("battery", "mic", "updates") for item in value)
+            elif key == "lightStyle":
+                ok = value in ("dominant", "average")
+            elif key == "lightBrightness":
+                ok = type(value) is int and 10 <= value <= 100
+            elif key == "lightTempo":
+                ok = value in ("soft", "normal", "fast")
             elif key == "panelContents":
                 ok = panel_contents(value)
             elif key == "panelShade":

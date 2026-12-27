@@ -1,4 +1,5 @@
 """Pack or restore only wallpaper images and portable Revelation preferences."""
+from io import BytesIO
 import os
 from pathlib import Path
 import shutil
@@ -6,6 +7,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
+from desktop_archive import MAX_CONFIG, portable_preferences
+
 
 home = Path.home()
 gallery = home / "Wallpapers"
@@ -24,7 +29,15 @@ def pack(output):
         with tarfile.open(archive, "w:gz", compresslevel=1) as tar:
             for name, path in files.items():
                 if path.is_file() and not path.is_symlink():
-                    tar.add(path, name)
+                    if name == "preferences.json":
+                        if path.stat().st_size > MAX_CONFIG:
+                            raise ValueError("Слишком большой файл настроек")
+                        raw, _ = portable_preferences(path.read_bytes())
+                        info = tar.gettarinfo(path, name)
+                        info.size = len(raw)
+                        tar.addfile(info, BytesIO(raw))
+                    else:
+                        tar.add(path, name)
             for path in gallery.rglob("*"):
                 if path.is_file() and not path.is_symlink() and path.suffix.lower() in images:
                     tar.add(path, path.relative_to(home))
@@ -53,11 +66,15 @@ def restore(source):
                 selected = (gallery / stream.read(4096).decode()).resolve()
                 if not selected.is_relative_to(gallery.resolve()):
                     raise ValueError("Некорректный путь выбранных обоев")
-                from io import BytesIO
                 stream = BytesIO((str(selected) + "\n").encode())
                 dest = state / "wallpaper"
             elif member.name in files:
                 dest = files[member.name]
+                if member.name == "preferences.json":
+                    if not 0 <= member.size <= MAX_CONFIG:
+                        raise ValueError("Слишком большой файл настроек")
+                    raw, _ = portable_preferences(stream.read())
+                    stream = BytesIO(raw)
             elif name.parts[0] == "Wallpapers" and name.suffix.lower() in images:
                 dest = home / name
                 if not dest.resolve().is_relative_to(gallery.resolve()):
