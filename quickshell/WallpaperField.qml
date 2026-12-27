@@ -1,13 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// Only Wayland hover events over exposed desktop reach this item. No global
-// cursor feed, screenshot, mouse-button grabs or continuously running clock.
+// Only Wayland hover events over the exposed desktop reach the pointer effect.
+// All three effects use the same rendered glyphs and swaybg's 'fill' crop.
 Item {
     id: field
+    property bool pointerEnabled: true
+    property bool musicEnabled: false
+    property bool clockEnabled: false
+    property var levels: []
+    property color ink: "#53c4d1"
     WallpaperFrame { id: wallpaper; follow: true }
     HoverHandler {
         id: pointer
+        enabled: field.pointerEnabled
         blocking: false
         onPointChanged: if (hovered) field.moveTo(point.position)
         onHoveredChanged: if (hovered) field.moveTo(point.position)
@@ -41,8 +47,28 @@ Item {
         asynchronous: true
         // Canvas.drawImage resolves the cached native image by its URL.
         cache: true
-        source: keep && wallpaper.info?.ascii ? wallpaper.info.url : ""
+        source: (keep || field.musicEnabled || field.clockEnabled) && wallpaper.info?.ascii ? wallpaper.info.url : ""
         onStatusChanged: if (status === Image.Ready) patch.requestPaint()
+    }
+    readonly property var grid: {
+        if (picture.status !== Image.Ready || !wallpaper.info?.ascii || width < 1 || height < 1) return null
+        const w = picture.sourceSize.width, h = picture.sourceSize.height
+        if (w < 1 || h < 1) return null
+        const cell = cellSize(w,h,wallpaper.info.style,wallpaper.info.size)
+        const scale = Math.max(width/w,height/h)
+        return {w,h,scale,cw:cell[0]*scale,ch:cell[1]*scale,
+                x:(width-w*scale)/2,y:(height-h*scale)/2}
+    }
+    readonly property alias wallpaperPicture: picture
+    Loader {
+        anchors.fill: parent
+        active: field.musicEnabled && !!field.grid
+        sourceComponent: WallpaperRhythm { picture: field.wallpaperPicture; grid: field.grid; levels: field.levels }
+    }
+    Loader {
+        anchors.fill: parent
+        active: field.clockEnabled && !!field.grid
+        sourceComponent: WallpaperClock { picture: field.wallpaperPicture; grid: field.grid; ink: field.ink }
     }
     property bool hovering: pointer.hovered
     onHoveringChanged: {
@@ -65,13 +91,11 @@ Item {
         visible: field.strength > 0 && picture.status === Image.Ready
         onVisibleChanged: if (visible) requestPaint()
         onPaint: {
-            if (!visible || !wallpaper.info?.ascii) return
-            const w = picture.sourceSize.width, h = picture.sourceSize.height
-            if (w <= 0 || h <= 0 || field.width < 1 || field.height < 1) return
-            const [cw,ch] = field.cellSize(w,h,wallpaper.info.style,wallpaper.info.size)
-            // swaybg 'fill' centre-crops the same file per output.
-            const scale = Math.max(field.width/w,field.height/h)
-            const ox = (field.width-w*scale)/2-x, oy = (field.height-h*scale)/2-y
+            const g = field.grid
+            if (!visible || !g) return
+            const w = g.w, h = g.h, scale = g.scale
+            const cw = Math.round(g.cw/scale), ch = Math.round(g.ch/scale)
+            const ox = g.x-x, oy = g.y-y
             const ctx = getContext("2d")
             ctx.imageSmoothingEnabled = true
             ctx.clearRect(0,0,width,height)

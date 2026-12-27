@@ -8,6 +8,8 @@ import "WindowOps.js" as Ops
 
 Scope {
     id: hub
+    // The bar's privacy indicator can be hidden independently of sharing.
+    readonly property var shareFeed: CaptureFeed
     property string mode: ""
     readonly property bool privateMode: WidgetPrefs.presenting || Sys.telemetry.history.locked
     onPrivateModeChanged: if (privateMode) {
@@ -18,7 +20,7 @@ Scope {
         && WidgetPrefs.borderWidth > 0 && !WidgetPrefs.savingPower && !WidgetPrefs.minimalBar
         && !privateMode && !mode
     // Remember only identifiers from a complete window feed, never titles.
-    readonly property bool trackingApps: WidgetPrefs.backgroundTracking && !privateMode
+    readonly property bool trackingApps: WidgetPrefs.backgroundTracking && !WidgetPrefs.maximumSaving && !privateMode
     property var recent: null
     // Expire records even if no more windows are opened this session.
     Timer {
@@ -40,6 +42,7 @@ Scope {
         ? Ops.observeApps(null,windows.clients,Date.now()) : null
     ScreenLighting {
         id: lighting
+        powerPaused: displayPolicy.holdingLights
         blocked: hub.privateMode || WidgetPrefs.sessionLocked
         focusedOutput: windows.focused?.output || ""
     }
@@ -68,7 +71,7 @@ Scope {
                 if (player.isPlaying && player.canPause) player.pause()
         }
     }
-    RefreshPolicy {}
+    RefreshPolicy { id: displayPolicy; lightRunning: lighting.job.running }
     // Only at startup. A compositor-session marker also prevents duplicate
     // launches when the user reloads the shell to change its configuration.
     Timer {

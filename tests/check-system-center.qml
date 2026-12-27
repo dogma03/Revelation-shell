@@ -75,11 +75,11 @@ Timer {
             if (waitFor(find("backgroundApps")?.report?.ok, "background report")) break
             click("backgroundTracking")
             check(WidgetPrefs.backgroundTracking, "tracking opt-in")
-            WidgetPrefs.save("presenting",true)
+            WidgetPrefs.publishShare("sharing")
             break
         case 8:
             check(!find("backgroundApps"), "private page while presenting")
-            WidgetPrefs.save("presenting",false)
+            WidgetPrefs.publishShare("idle")
             break
         case 9:
             if (waitFor(find("backgroundApps")?.report?.tracking,"resume tracking")) break

@@ -33,7 +33,8 @@ QtObject {
     }
     function settings() {
         const widgets = new Set()
-        for (const screen of Quickshell.screens) {
+        const screens = WidgetPrefs.desktopWidgetsEnabled ? Quickshell.screens : []
+        for (const screen of screens) {
             const layout = WidgetPrefs.layout(screen.name)
             for (const item of WidgetPrefs.catalog)
                 if (WidgetPrefs.zoneOf(item,layout) && WidgetPrefs.widgetAllowed(item[0])) widgets.add(item[0])
@@ -44,11 +45,14 @@ QtObject {
             panels:WidgetPrefs.panelEffect, speed:WidgetPrefs.panelSpeed,
             ascii:WidgetPrefs.asciiEnabled, wave:WidgetPrefs.edgeWave, wallpaper:WidgetPrefs.asciiWallpaperMode,
             effects:["asciiShell","asciiVolume","asciiBrightness","asciiNotifications","asciiLauncher","asciiPower",
-                     "asciiArtwork","asciiLowBattery","asciiRepel","asciiTransition"].filter(key => WidgetPrefs.ascii(key)),
+                     "asciiArtwork","asciiLowBattery","asciiRepel","asciiClock","asciiMusic","asciiTransition"].filter(key => WidgetPrefs.ascii(key)),
+            lighting: WidgetPrefs.keyboardLight && !WidgetPrefs.ultraSaving ? [WidgetPrefs.lightStyle,WidgetPrefs.lightSlot,WidgetPrefs.lightTempo,
+                WidgetPrefs.lightBrightness,WidgetPrefs.lightBrighten,WidgetPrefs.lightCalibration,
+                WidgetPrefs.lightNotifications,WidgetPrefs.lightLayout] : [],
             motion:[WidgetPrefs.asciiSpeed,WidgetPrefs.asciiDensity,WidgetPrefs.systemScan],
             shade:WidgetPrefs.panelShade, rotate:WidgetPrefs.rotateWallpaper,
             bar:WidgetPrefs.barGroups.map(group => group.join(",")).join("/"),
-            hide:WidgetPrefs.autoHideBar, heat:WidgetPrefs.thermalMonitoring, tracking:WidgetPrefs.backgroundTracking
+            hide:WidgetPrefs.autoHideBar, heat:WidgetPrefs.thermalMonitoring, tracking:WidgetPrefs.backgroundTracking && !WidgetPrefs.maximumSaving
         }
     }
     function stop(reason) {

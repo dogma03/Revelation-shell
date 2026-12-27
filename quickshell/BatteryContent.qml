@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
+import Quickshell
 import "DevicePolicy.js" as Policy
 
 PanelStack {
@@ -19,6 +21,29 @@ PanelStack {
         font.pixelSize: Theme.fontSize
     }
     Label { Layout.column: 0; Layout.row: panel.slot("charge"); text: WidgetPrefs.label("Батарея · ", "Battery · ") + (panel.stats.bat >= 0 ? panel.stats.bat + "%" : WidgetPrefs.label("нет данных", "No data")); color: Theme.accent }
+    Controls.Button {
+        id: profile
+        objectName: "batteryProfile"
+        Layout.column: 0
+        Layout.row: panel.slot("profile")
+        Layout.fillWidth: true
+        visible: panel.shown("profile")
+        leftPadding: 7
+        rightPadding: 7
+        text: WidgetPrefs.label("Режим · ", "Mode · ") + WidgetPrefs.powerNames[WidgetPrefs.powerMode] + "  ↗"
+        contentItem: Label {
+            text: profile.text
+            color: WidgetPrefs.maximumSaving || profile.hovered ? Theme.accent : Theme.fg
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle { color: profile.hovered || profile.visualFocus ? Theme.line : Theme.surface }
+        onClicked: {
+            const app = DesktopEntries.byId("kiroshi-control")
+            const command = app?.command?.length ? Array.from(app.command) : ["kiroshi-control"]
+            Ui.closeAll()
+            Quickshell.execDetached(command.concat(["--section","performance"]))
+        }
+    }
     Label {
         Layout.column: 0
         Layout.row: panel.slot("rate")

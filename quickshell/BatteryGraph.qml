@@ -28,9 +28,7 @@ Column {
     readonly property string unit: watts ? WidgetPrefs.label(" Вт"," W") : "%"
     readonly property var averages: {
         if (!watts) return []
-        const names = {performance:WidgetPrefs.label("Производительность","Performance"),
-            balanced:WidgetPrefs.label("Баланс","Balanced"),eco:WidgetPrefs.label("Экономия","Power saving"),
-            ultra:WidgetPrefs.label("Макс. экономия","Ultra saving")}
+        const names = WidgetPrefs.powerNames
         const rows = []
         for (const key of Object.keys(names)) {
             const data = valid.filter(p => p[3] === key)

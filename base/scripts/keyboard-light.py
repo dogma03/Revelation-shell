@@ -1,5 +1,6 @@
-"""Local screen colour for the ASUS TUF keyboard. No images on disk or on the SDK socket."""
+"""Screen, wallpaper or palette lighting and short local cues for the ASUS TUF keyboard."""
 from dataclasses import dataclass, field
+from functools import lru_cache
 import json
 import math
 import os
@@ -292,6 +293,53 @@ def smooth(current, target, elapsed, duration):
                  for start, goal in zip(current, target))
 
 
+def hex_color(value):
+    if not isinstance(value, str) or not re.fullmatch(r"#[a-fA-F0-9]{6}", value):
+        raise ValueError("color")
+    return tuple(bytes.fromhex(value[1:]))
+
+
+def scaled(rgb, brightness):
+    return tuple(round(v*brightness/100) for v in rgb)
+
+
+def calibrate(rgb, config):
+    """Adjust HSV saturation at fixed peak, balance channels, then respect both limits."""
+    tuning = config["calibration"]
+    peak = max(rgb)
+    ceiling = round(255*config["brightness"]/100)
+    floor = min(ceiling, round(255*tuning["minimum"]/100))
+    if not peak and floor:
+        # Black has no hue. A positive floor deliberately keeps the keys legible.
+        rgb = (floor,)*3
+        peak = floor
+    strength = tuning["saturation"]/100
+    channels = [max(0, peak - (peak - v)*strength)*tuning[key]/100
+                for key, v in zip(("red","green","blue"), rgb)]
+    brightest = max(channels)
+    if not brightest:
+        return (0, 0, 0)
+    factor = max(floor, min(ceiling, brightest))/brightest
+    return tuple(round(v*factor) for v in channels)
+
+
+def overlay(base, color, kind, elapsed):
+    """Two gentle pulses or a one-second layout cue. Return the exact base at the end."""
+    if kind == "notice":
+        if elapsed >= 1.36:
+            return None
+        amount = math.sin(math.pi*elapsed/0.68)**2
+        # Keep both pulses visible even on a matching background.
+        if max(abs(a-b) for a, b in zip(color, base)) < 32:
+            color = tuple(0.42*v for v in color)
+    else:
+        if elapsed >= 1:
+            return None
+        portion = max(0.0, min(1.0, elapsed/0.12, (1-elapsed)/0.24))
+        amount = portion*portion*(3-2*portion)
+    return tuple(round(a+(b-a)*amount) for a, b in zip(base, color))
+
+
 def capture(config):
     scale = min(1.0, 48/config["width"])
     # A single named Wayland output, streamed as a small uncompressed image.
@@ -309,18 +357,66 @@ def capture(config):
     return screen_color(pixels(result.stdout), config["style"], config["brightness"], config["brighten"])
 
 
+@lru_cache(maxsize=1)
+def wallpaper_colors(path, revision, ascii_ink):
+    """Keep just the two tones for this revision, even when a PNG slot is reused."""
+    try:
+        from PIL import Image
+    except ImportError:
+        raise Issue("pillow") from None
+    try:
+        if not Path(path).is_file():
+            raise Issue("wallpaper")
+        with Image.open(path, formats=("JPEG", "PNG", "WEBP")) as source:
+            if ascii_ink:
+                # Sample actual strokes. Averaging them with black gutters
+                # would make a sparse glyph set look almost unlit.
+                size = (min(191, source.width), min(127, source.height))
+                data = source.resize(size, Image.Resampling.NEAREST).convert("RGB").tobytes()
+                black = b"\0\0\0"
+                data = b"".join(pixel for pixel, in struct.iter_unpack("3s", data) if pixel != black) or black
+            else:
+                source.thumbnail((96, 96), Image.Resampling.BOX)
+                rgba = source.convert("RGBA")
+                sample = Image.new("RGB", rgba.size)
+                sample.paste(rgba, mask=rgba.getchannel("A"))
+                data = sample.tobytes()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise Issue("wallpaper") from None
+    return tuple(screen_color(data, "dominant", 100, brighten) for brighten in (False, True))
+
+
 def settings(data):
     if not isinstance(data, dict):
         raise ValueError()
-    output = data.get("output")
+    style = data.get("style")
+    if style not in ("average", "palette", "wallpaper"):
+        style = "dominant"
+    output = style if style in ("palette", "wallpaper") else data.get("output")
     if not isinstance(output, str) or not re.fullmatch(r"[\w.:-]{1,96}", output) or output.startswith("-"):
         raise ValueError()
+    wallpaper = None
+    if style == "wallpaper":
+        image = data.get("wallpaper")
+        if not isinstance(image, dict):
+            image = {}
+        path, revision = image.get("path"), image.get("revision")
+        wallpaper = (path if isinstance(path, str) and os.path.isabs(path) else "",
+                     revision if isinstance(revision, str) else "", image.get("ascii") is True)
     width, level = data.get("width"), data.get("brightness")
+    raw = data.get("calibration")
+    def setting(key, default, maximum):
+        value = raw.get(key) if isinstance(raw, dict) else None
+        return value if type(value) is int and 0 <= value <= maximum else default
     return dict(output=output,
+                palette=hex_color(data.get("color")) if style == "palette" else None,
+                wallpaper=wallpaper,
+                calibration=dict(minimum=setting("minimum", 0, 100), saturation=setting("saturation", 100, 200),
+                                 **{k:setting(k, 100, 150) for k in ("red","green","blue")}),
                 width=width if type(width) is int and 128 <= width <= 16384 else 1920,
                 brightness=level if type(level) is int and 10 <= level <= 100 else 80,
                 brighten=data.get("brighten") is not False,
-                style="average" if data.get("style") == "average" else "dominant",
+                style=style,
                 tempo=data.get("tempo") if data.get("tempo") in ("soft", "fast") else "normal",
                 start=data.get("start") is True, eco=data.get("eco") is True)
 
@@ -395,6 +491,9 @@ class Light:
         self.rgb = None
         self.interrupted = None
         self.current = self.target = None
+        self.sampled = None
+        self.cue = None
+        self.last_notice = -math.inf
         self.previous = self.next_sample = self.next_step = 0
         self.still = 0
         self.status = None
@@ -416,6 +515,7 @@ class Light:
                 self.interrupted = interrupted
             self.rgb = None
         self.current = self.target = None
+        self.sampled = self.cue = None
         self.still = 0
 
     def close(self):
@@ -426,16 +526,46 @@ class Light:
         if line == b"retry":
             if not self.config:
                 return
+            if self.config["style"] == "wallpaper":
+                wallpaper_colors.cache_clear()
             if self.server.child and self.server.child.poll() is not None:
                 self.server.close()
         else:
-            config = settings(json.loads(line))
+            data = json.loads(line)
+            if isinstance(data, dict) and "event" in data:
+                self.flash(data["event"], data.get("color"))
+                return
+            config = settings(data)
             if self.config and self.config["start"] and not config["start"] and self.server.child:
                 self.close()
+            if (self.rgb and self.sampled is not None and self.config and
+                    self.config["calibration"] != config["calibration"] and
+                    all(config[k] == self.config[k] for k in config if k != "calibration")):
+                # Reuse the current sample during a slider drag. No extra captures.
+                self.config = config
+                self.cue = None
+                self.current = self.target = calibrate(self.sampled, config)
+                self.status = None
+                self.next_step = 0
+                return
             self.config = config
+            self.sampled = None
+            self.cue = None
         self.status = None  # Control also requests a fresh report for an unchanged colour.
         self.still = 0
         self.next_sample = self.next_step = 0
+
+    def flash(self, kind, value):
+        if not self.rgb or self.target is None or kind not in ("notice", "layout"):
+            return
+        now = time.monotonic()
+        if kind == "notice":
+            if self.cue or now - self.last_notice < 2:
+                return
+            self.last_notice = now
+        color = scaled(hex_color(value), self.config["brightness"])
+        self.cue = (kind, calibrate(color, self.config), now)
+        self.next_step = 0
 
     def step(self, input_fd):
         config = self.config
@@ -449,24 +579,42 @@ class Light:
         interval, fade = TEMPO[config["tempo"]]
         if config["eco"]:
             interval, fade = 1.5, 0.7
-        sample = time.monotonic() >= self.next_sample
+        sample = not self.cue and time.monotonic() >= self.next_sample
         if sample:
             # Do not start a capture during a stop, privacy or output change.
             if select.select([input_fd], [], [], 0)[0]:
                 return
-            color = capture(config)
+            if config["style"] == "wallpaper":
+                tones = wallpaper_colors(*config["wallpaper"])
+                self.sampled = scaled(tones[config["brighten"]], config["brightness"])
+            elif config["style"] == "palette":
+                self.sampled = scaled(config["palette"], config["brightness"])
+            else:
+                self.sampled = capture(config)
+            color = calibrate(self.sampled, config)
             if select.select([input_fd], [], [], 0)[0]:
                 return
-            if self.target and max(abs(a-b) for a, b in zip(self.target, color)) <= 2:
+            static = config["style"] in ("palette", "wallpaper")
+            if (self.target and not static and self.status
+                    and max(abs(a-b) for a, b in zip(self.target, color)) <= 2):
                 self.still += 1
             else:
                 self.still = 0
                 self.target = color
-            self.next_sample = time.monotonic() + (min(1.5, 2*interval) if self.still >= 8 else interval)
+            self.next_sample = (math.inf if static else
+                                time.monotonic() + (min(1.5, 2*interval) if self.still >= 8 else interval))
         now = time.monotonic()
         self.current = smooth(self.current, self.target, now-self.previous, fade)
         self.previous = now
         actual = tuple(round(v) for v in self.current)
+        if self.cue:
+            kind, color, started = self.cue
+            frame = overlay(actual, color, kind, now-started)
+            if frame is not None:
+                self.rgb.update(frame)
+                self.next_step = now + (0.10 if config["eco"] else 0.05)
+                return
+            self.cue = None
         self.rgb.update(actual)
         if sample or actual == self.target:
             self.report("sync", actual)
@@ -479,7 +627,8 @@ class Light:
             sockets = [fd]
             if self.rgb:
                 sockets.append(self.rgb.sock)
-            wait = max(0, self.next_step - time.monotonic()) if self.config else None
+            wait = (max(0, self.next_step - time.monotonic())
+                    if self.config and math.isfinite(self.next_step) else None)
             ready = select.select(sockets, [], [], wait)[0]
             if fd in ready:
                 chunk = os.read(fd, 8192)
@@ -504,6 +653,12 @@ class Light:
                 self.step(fd)
             except (Issue, OSError) as exc:
                 code = str(exc) if isinstance(exc, Issue) else "server"
+                if code in ("wallpaper", "pillow"):
+                    # Keep the current light steady and the SDK connected.
+                    # Wait for a new frame or Retry, never sample the screen.
+                    self.report(code)
+                    self.next_step = self.next_sample = math.inf
+                    continue
                 self.disconnect()
                 if code == "keyboard" and self.server.child and time.monotonic() - self.server.started < 12:
                     code = "detecting"  # The SDK can open its port before detection finishes.

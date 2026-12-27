@@ -71,7 +71,7 @@ def marker():
 
 def disabled(prefs):
     return (prefs.get("asciiEnabled") is False or prefs.get("asciiBoot") is False
-            or prefs.get("powerMode") in ("eco", "ultra"))
+            or prefs.get("powerMode") in ("eco", "ultra", "maximum"))
 
 
 def console():

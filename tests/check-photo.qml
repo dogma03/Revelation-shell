@@ -34,11 +34,11 @@ Timer {
             break
         case 4:
             check(saver.photoActive,"return from gallery")
-            WidgetPrefs.save("presenting",true)
+            WidgetPrefs.publishShare("sharing")
             break
         case 5:
             check(!saver.photoActive && !saver.testPhoto && saver.galleryVisible,"no private scene while presenting")
-            WidgetPrefs.save("presenting",false)
+            WidgetPrefs.publishShare("idle")
             screenFace.awake = true
             break
         case 6:

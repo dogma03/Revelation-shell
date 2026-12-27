@@ -23,27 +23,32 @@ PanelWindow {
     readonly property bool usesBottom: corners[2].length > 0 || corners[3].length > 0
 
     readonly property bool interactive: !covered && WidgetPrefs.asciiRepel && !Sys.telemetry.history.locked
+    readonly property bool effectsAllowed: !covered && !Sys.telemetry.history.locked
+        && WidgetPrefs.wallpaperVisible(modelData.name)
+    readonly property bool clock: effectsAllowed && WidgetPrefs.asciiClock
+    readonly property bool music: effectsAllowed && WidgetPrefs.asciiMusic && WidgetFeeds.wavePlaying
+    readonly property bool fullDesktop: interactive || clock || music
     readonly property int topInset: Theme.barPosition === "top" ? Theme.barHeight + 14 : 16
     readonly property int bottomInset: (Theme.barPosition === "bottom" ? Theme.barHeight + 14 : 16) + (WidgetPrefs.edgeWave ? 52 : 0)
-    visible: interactive || usesLeft || usesRight
+    visible: fullDesktop || usesLeft || usesRight
     anchors {
-        left: desktop.interactive || desktop.usesLeft
-        right: desktop.interactive || desktop.usesRight
-        top: desktop.interactive || desktop.usesTop
-        bottom: desktop.interactive || desktop.usesBottom
+        left: desktop.fullDesktop || desktop.usesLeft
+        right: desktop.fullDesktop || desktop.usesRight
+        top: desktop.fullDesktop || desktop.usesTop
+        bottom: desktop.fullDesktop || desktop.usesBottom
     }
     margins {
-        left: desktop.interactive ? 0 : 16
-        right: desktop.interactive ? 0 : 16
-        top: desktop.interactive ? 0 : desktop.topInset
-        bottom: desktop.interactive ? 0 : desktop.bottomInset
+        left: desktop.fullDesktop ? 0 : 16
+        right: desktop.fullDesktop ? 0 : 16
+        top: desktop.fullDesktop ? 0 : desktop.topInset
+        bottom: desktop.fullDesktop ? 0 : desktop.bottomInset
     }
     implicitWidth: Math.max(1, topLeft.implicitWidth, topRight.implicitWidth,
                             bottomLeft.implicitWidth, bottomRight.implicitWidth)
     implicitHeight: Math.max(1, topLeft.implicitHeight, topRight.implicitHeight,
                              bottomLeft.implicitHeight, bottomRight.implicitHeight)
     exclusiveZone: 0
-    exclusionMode: interactive ? ExclusionMode.Ignore : ExclusionMode.Normal
+    exclusionMode: fullDesktop ? ExclusionMode.Ignore : ExclusionMode.Normal
     focusable: false
     color: "transparent"
     mask: interactive ? null : emptyInput
@@ -51,8 +56,14 @@ PanelWindow {
     Loader {
         id: field
         anchors.fill: parent
-        active: desktop.interactive
-        sourceComponent: WallpaperField {}
+        active: desktop.fullDesktop
+        sourceComponent: WallpaperField {
+            pointerEnabled: desktop.interactive
+            clockEnabled: desktop.clock
+            musicEnabled: desktop.music
+            levels: desktop.music ? WidgetFeeds.levels : []
+            ink: WidgetPrefs.asciiColor || Theme.accent
+        }
     }
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "kiroshi-desktop-widgets"
@@ -89,10 +100,10 @@ PanelWindow {
 
     Item {
         anchors.fill: parent
-        anchors.leftMargin: desktop.interactive ? 16 : 0
-        anchors.rightMargin: desktop.interactive ? 16 : 0
-        anchors.topMargin: desktop.interactive ? desktop.topInset : 0
-        anchors.bottomMargin: desktop.interactive ? desktop.bottomInset : 0
+        anchors.leftMargin: desktop.fullDesktop ? 16 : 0
+        anchors.rightMargin: desktop.fullDesktop ? 16 : 0
+        anchors.topMargin: desktop.fullDesktop ? desktop.topInset : 0
+        anchors.bottomMargin: desktop.fullDesktop ? desktop.bottomInset : 0
         CornerGrid { id: topLeft; anchors.top: parent.top; anchors.left: parent.left; corner: 0 }
         CornerGrid { id: topRight; anchors.top: parent.top; anchors.right: parent.right; corner: 1 }
         CornerGrid { id: bottomLeft; anchors.bottom: parent.bottom; anchors.left: parent.left; corner: 2 }

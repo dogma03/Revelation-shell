@@ -16,6 +16,8 @@ import time
 import unittest
 from unittest.mock import patch
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = runpy.run_path(str(ROOT / "tools/benchmark-shell.py"))
 SPEC = importlib.util.spec_from_file_location("keyboard_light", ROOT / "base/scripts/keyboard-light.py")
@@ -25,6 +27,54 @@ CONFIG = b'{"output":"eDP-1","width":1920,"brightness":80,"tempo":"fast","style"
 
 
 class Sampling(unittest.TestCase):
+    def test_wallpaper_hue_transparency_and_ascii_ink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"обои #1 %.png"
+            picture = Image.new("RGBA",(480,240),(255,0,0,0))
+            picture.paste((70,36,120,255),(0,0,400,240))
+            picture.save(path)
+            self.assertEqual(light.wallpaper_colors(str(path),"initial",False),
+                             ((70,36,120),(100,51,171)))
+            picture = Image.new("RGB",(480,240))
+            for x in range(2,480,20):
+                picture.paste((12,165,180),(x,0,x+1,240))
+            picture.save(path)
+            self.assertEqual(light.wallpaper_colors(str(path),"sparse",True)[0], (12,165,180))
+            Image.new("RGB",(8,8)).save(path)
+            self.assertEqual(light.wallpaper_colors(str(path),"black",True)[0], (0,0,0))
+            path.write_bytes(b"broken png")
+            with self.assertRaisesRegex(light.Issue,"wallpaper"):
+                light.wallpaper_colors(str(path),"broken",False)
+            path.unlink()
+            with self.assertRaisesRegex(light.Issue,"wallpaper"):
+                light.wallpaper_colors(str(path),"missing",False)
+
+    def test_calibration_white_floor_saturation_and_channel_balance(self):
+        def tuned(rgb, power=100, **opts):
+            config = light.settings(dict(output="DP-1", brightness=power, calibration=opts))
+            return light.calibrate(rgb, config)
+        self.assertEqual(tuned((200,100,150)), (200,100,150))
+        self.assertEqual(tuned((200,100,150), saturation=0), (200,200,200))
+        self.assertEqual(tuned((200,100,150), saturation=200), (200,0,100))
+        self.assertEqual(tuned((128,100,150), red=150, green=0, blue=50),(192,0,75))
+        self.assertEqual(tuned((8,4,2), minimum=40),(102,51,26))
+        self.assertEqual(tuned((0,0,0), minimum=20),(51,51,51))
+        self.assertEqual(tuned((0,0,0), 20, minimum=90, red=0),(0,51,51))
+        self.assertEqual(tuned((80,40,20), 40, red=150), (102,34,17))
+        self.assertEqual(tuned((33,44,55),red=True,green=-1,blue=151,minimum=300,saturation="1"),(33,44,55))
+        for value in (None, "#fee", "#12345678", "blue", "#0000xx"):
+            with self.assertRaises(ValueError):
+                light.settings(dict(style="palette", color=value))
+
+    def test_two_notice_peaks_and_one_layout_cue(self):
+        base, ink = (45,13,100), (120,200,235)
+        for i, elapsed in enumerate((0, .34, .68, 1.02)):
+            self.assertEqual(light.overlay(base, ink,"notice",elapsed), ink if i%2 else base)
+        self.assertIsNone(light.overlay(base,ink,"notice",1.36))
+        self.assertNotEqual(light.overlay(base,base,"notice",.34),base)
+        self.assertEqual(light.overlay(base,ink,"layout",.3),ink)
+        self.assertIsNone(light.overlay(base,ink,"layout",1))
+
     def test_ppm_first_pixel_can_contain_spaces_and_newlines(self):
         data = bytes((10, 13, 32, 255, 0, 1))
         for header in (b"P6\n2 1\n255\n", b"P6\r\n2 1\r\n255\r\n"):
@@ -187,6 +237,100 @@ class Protocol(unittest.TestCase):
             peer.reply(frame(0, 40, word(5)) + frame(0, 0, word(len(devices))) +
                        b"".join(frame(i, 1, data) for i, data in enumerate(devices)))
         return peer
+
+    def test_wallpaper_samples_once_per_revision_with_no_screen_access(self):
+        conn = self.peer(controller(kind=light.LAPTOP))
+        fd, writer = os.pipe()
+        self.addCleanup(os.close,fd)
+        self.addCleanup(os.close,writer)
+        service = light.Light()
+        reports = io.StringIO()
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(service.server,"connection",return_value=conn), \
+                patch.object(light,"capture",side_effect=AssertionError("wallpaper triggered grim")), \
+                patch.object(light.time,"monotonic",return_value=1) as now, \
+                patch.object(Image,"open",wraps=Image.open) as decode, contextlib.redirect_stdout(reports):
+            path = Path(directory)/"filtered-1.png"
+            Image.new("RGB",(256,160),(70,36,120)).save(path)
+            def apply(revision, **extra):
+                config = dict(style="wallpaper", output="unplugged", brightness=100, tempo="fast",
+                              wallpaper=dict(path=str(path), revision=revision))
+                service.configure(json.dumps({**config,**extra}).encode())
+                for _ in range(9):
+                    now.return_value += .25
+                    service.step(fd)
+                self.assertEqual(service.next_step,float("inf"))
+                return service.rgb.last
+            self.assertEqual(apply("first"),(100,51,171))
+            self.assertEqual(apply("first",brighten=False,brightness=50), (35,18,60))
+            self.assertEqual(apply("first",brighten=False,brightness=50,calibration={"blue":50}), (35,18,30))
+            self.assertEqual(decode.call_count,1)
+            before = len(conn.sent)
+            now.return_value += 3600
+            service.step(fd)
+            self.assertEqual(len(conn.sent),before)
+            Image.new("RGB",(256,160),(16,240,18)).save(path)
+            self.assertEqual(apply("second"),(16,240,18))
+            self.assertEqual(decode.call_count,2)
+            service.close()
+            self.assertNotIn(str(path),reports.getvalue())
+            self.assertTrue(all(json.loads(line)["output"]=="wallpaper" for line in reports.getvalue().splitlines()))
+            self.assertEqual(outgoing(conn)[-2][2][-4:], SAVED)
+
+    def test_static_palette_sleeps_no_capture_and_cues_restore_calibrated_color(self):
+        conn = self.peer(controller(kind=light.LAPTOP))
+        fd, writer = os.pipe()
+        self.addCleanup(os.close,fd)
+        self.addCleanup(os.close,writer)
+        config = dict(style="palette",color="#283c64",brightness=100,tempo="fast")
+        service = light.Light()
+        with patch.object(service.server, "connection", return_value=conn), \
+                patch.object(light,"capture",side_effect=AssertionError("palette triggered grim")), \
+                patch.object(light.time,"monotonic",return_value=1) as now, contextlib.redirect_stdout(io.StringIO()):
+            def tick(t):
+                now.return_value=t
+                service.step(fd)
+                return service.rgb.last
+            service.configure(json.dumps(config).encode())
+            tick(1)
+            for i in range(1,9):
+                tick(1+i*0.25)
+            self.assertEqual(service.rgb.last,(40,60,100))
+            self.assertEqual(service.next_step, float("inf"))
+            service.configure(json.dumps(dict(config, calibration={"red":150})).encode())
+            base = tick(3.1)
+            self.assertEqual(base, (60,60,100))
+            service.configure(b'{"event":"notice","color":"#0014ff"}')
+            self.assertEqual(tick(3.44),(0,20,255))
+            service.configure(b'{"event":"notice","color":"#ff0000"}')
+            self.assertEqual(tick(3.78),base)
+            self.assertEqual(tick(4.12),(0,20,255))
+            self.assertEqual(tick(4.5),base)
+            self.assertEqual(service.next_step, float("inf"))
+            service.configure(b'{"event":"layout","color":"#103070"}')
+            self.assertEqual(tick(4.9),(24,48,112))
+            self.assertEqual(tick(5.6),base)
+            self.assertEqual(service.next_step, float("inf"))
+            service.close()
+            self.assertEqual(outgoing(conn)[-2][2][-4:],SAVED)
+
+    def test_calibration_drags_reuse_the_last_screen_frame(self):
+        conn = self.peer(controller())
+        fd, writer = os.pipe()
+        self.addCleanup(os.close,fd)
+        self.addCleanup(os.close,writer)
+        service = light.Light()
+        with patch.object(service.server,"connection",return_value=conn), \
+                patch.object(light,"capture",return_value=(60,110,150)) as sample, \
+                contextlib.redirect_stdout(io.StringIO()):
+            service.configure(CONFIG)
+            service.step(fd)
+            for level in range(0, 151, 10):
+                service.configure(json.dumps(dict(json.loads(CONFIG),calibration={"red":level})).encode())
+                service.step(fd)
+                self.assertEqual(service.rgb.last,(round(60*level/100),110,150))
+            sample.assert_called_once()
+            service.close()
 
     def test_select_by_type_and_name_update_once_and_restore_original_mode(self):
         conn = self.peer(controller(kind=6), controller("Other keyboard"), controller())
@@ -403,6 +547,88 @@ class LightingScene(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
 
+    def test_wallpaper_watches_only_applied_frames_and_ignores_focus(self):
+        env, entry = BENCH["stage"](self.home, count=0, settings={
+            "keyboardLight":True, "lightStyle":"palette", "lightOutput":"unplugged"})
+        state = self.home / "state/kiroshi"
+        state.mkdir(parents=True)
+        original = self.home / "Обои #1.png"
+        (state/"wallpaper-frame").write_text(f"plain classic normal first\n{original}\n")
+        BENCH["stub"](self.home/"bin/python3", r'''
+case "$2" in
+  */keyboard-light.py)
+    while IFS= read -r line; do
+        echo "$line" >> "$HOME/wall.log"
+        if [ "$line" = stop ]; then break; fi
+        case "$line" in
+            *'"output":"palette"'*) echo '{"state":"sync","output":"palette","color":"#6633cc"}' ;;
+            *) echo '{"state":"sync","output":"wallpaper","color":"#2185ff"}' ;;
+        esac
+    done ;;
+esac''')
+        entry.write_text(r'''import QtQuick
+import Quickshell
+import Quickshell.Io
+ShellRoot {
+    ScreenLighting { id: lamp; focusedOutput:"eDP-1"; blocked:false }
+    FileView {
+        id: frame
+        property string folder: Quickshell.env("XDG_STATE_HOME")+"/kiroshi/"
+        path: folder+"wallpaper-frame"
+        atomicWrites:true; blockWrites:true
+    }
+    Timer {
+        interval:200; running:true; repeat:true
+        property int step: -1
+        function check(ok, label) { if (!ok) { Qt.quit(); throw new Error(label) } }
+        onTriggered: {
+            const status = JSON.parse(lamp.status("status"))
+            switch(step++) {
+            case -1:
+                check(status.output === "palette" && !lamp.background.active,"no wallpaper observer")
+                WidgetPrefs.save("lightStyle","wallpaper")
+                break
+            case 0:
+                check(status.output === "wallpaper" && status.state === "sync","loaded wallpaper")
+                check(!lamp.followFocus && !lamp.display && !status.path,"no monitor or image path in status")
+                lamp.focusedOutput = "DP-1"
+                WidgetPrefs.saveValues({lightOutput:"", accent:"#d43335", lightSlot:3})
+                break
+            case 1:
+                frame.setText("ascii classic fine second\n"+frame.folder+"filtered-1.png\n")
+                break
+            case 2:
+                check(lamp.image.ascii && lamp.image.revision === "second","ASCII render")
+                frame.setText("ascii classic fine third\n"+frame.folder+"filtered-1.png\n")
+                break
+            case 3:
+                check(lamp.image.revision === "third","same cache path, different image")
+                WidgetPrefs.save("lightStyle","palette")
+                break
+            case 4:
+                check(status.output === "palette" && !lamp.background.active,"release after source change")
+                lamp.blocked = true
+                break
+            default:
+                check(!lamp.background.active && !lamp.job.running,"release when blocked")
+                console.log("Wallpaper lighting passed")
+                Qt.quit()
+            }
+        }
+    }
+}''')
+        self.assertIn("Wallpaper lighting passed",BENCH["run_scene"](env,entry))
+        records = (self.home/"wall.log").read_text().splitlines()
+        self.assertEqual(records.count("stop"),1)
+        self.assertEqual(records[-1],"stop")
+        self.assertEqual([json.loads(records[i])["style"] for i in (0,-2)],["palette","palette"])
+        configs = [json.loads(row) for row in records[1:-2]]
+        self.assertTrue(all(d["style"] == d["output"] == "wallpaper" and "width" not in d
+                            and "color" not in d for d in configs))
+        self.assertEqual([d["wallpaper"]["revision"] for d in configs],["first","second","third"])
+        self.assertEqual(configs[0]["wallpaper"]["path"],str(original))
+        self.assertEqual(configs[1]["wallpaper"]["path"],str(state/"filtered-1.png"))
+
     def test_shell_privacy_single_worker_hotplug_and_power_saving(self):
         env, entry = BENCH["stage"](self.home, count=0)
         lamp = entry.parent / "ScreenLighting.qml"
@@ -438,11 +664,89 @@ esac''')
         self.assertEqual(log.count("stop"), 6)
         self.assertEqual(log.count("retry"), 1)
         configs = [json.loads(line) for line in log if line.startswith("{")]
+        for cfg in configs:
+            self.assertEqual(cfg.pop("calibration"), dict(saturation=100, minimum=0, red=100, green=100, blue=100))
         self.assertEqual(configs[0], {"output":"eDP-1", "width":1920, "style":"dominant",
                                       "tempo":"normal", "brightness":80, "brighten":True, "start":True, "eco":False})
         self.assertEqual(configs[-1], {"output":"DP-1", "width":2560, "style":"average",
                                        "tempo":"soft", "brightness":55, "brighten":False, "start":False, "eco":False})
         self.assertNotIn("unplugged", str(configs))
+
+    def test_palette_signals_filter_and_live_tuning(self):
+        env, entry = BENCH["stage"](self.home,count=0, settings={
+            "keyboardLight":True, "lightNotifications":True, "lightLayout":True,
+            "lightStyle":"palette", "lightOutput":"missing", "accent":"#6633cc"})
+        BENCH["stub"](self.home/"bin/python3", r'''
+case "$2" in
+  */keyboard-light.py)
+    while IFS= read -r line; do
+        echo "$line" >> "$HOME/palette.log"
+        case "$line" in stop) break ;; *'"event":'*) continue ;; esac
+        echo '{"state":"sync","output":"palette","color":"#6633cc"}'
+    done ;;
+esac''')
+        entry.write_text(entry.read_text().replace("ToolWindows {}", """ToolWindows { id: hub }
+    Timer {
+        interval: 200; running: true; repeat: true
+        property int step: 0
+        function notify(old) {
+            const n = {appName:"Telegram Desktop",actions:[],urgency:1,summary:"private",body:"do not send",lastGeneration:old,
+                hints:{"suppress-sound":true},closed:{connect:()=>{}},expire:function(){this.tracked=false}}
+            Notif.handle(n)
+        }
+        onTriggered: {
+            switch (step++) {
+            case 0:
+                KbLayout.layouts = ["US"]
+                Notif.dnd = true
+                notify(false)
+                Notif.dnd = false
+                notify(true)
+                Notif.rules.setMode("name:Telegram Desktop","history")
+                notify(false)
+                Notif.rules.setMode("name:Telegram Desktop","sound")
+                break
+            case 1:
+                notify(false)
+                KbLayout.layouts = ["RU"]
+                KbLayout.layouts = ["RU"]
+                KbLayout.layouts = ["US"]
+                break
+            case 2:
+                WidgetPrefs.saveValues({lightNotifications:false,lightLayout:false})
+                KbLayout.layouts = ["RU"]
+                notify(false)
+                hub.preview("preview-"+JSON.stringify({green:55}))
+                break
+            case 3:
+                WidgetPrefs.saveValues({lightCalibration:WidgetPrefs.tuning({green:70}),accent:"#398245"})
+                break
+            case 4:
+                WidgetPrefs.publishShare("sharing")
+                KbLayout.layouts = ["US"]
+                notify(false)
+                break
+            default: console.log("Palette scene passed"); Qt.quit()
+            }
+        }
+    }"""))
+        tools = entry.parent/"ToolWindows.qml"
+        tools.write_text(tools.read_text().replace("id: hub\n","id: hub\n    function preview(s) { return lighting.status(s) }\n"))
+        self.assertIn("Palette scene passed", BENCH["run_scene"](env, entry))
+        lines = (self.home/"palette.log").read_text().splitlines()
+        self.assertEqual(lines[-1],"stop")
+        self.assertNotIn("private",str(lines))
+        data = [json.loads(line) for line in lines if line.startswith("{")]
+        events = [d for d in data if "event" in d]
+        self.assertEqual(events,[{"event":"notice","color":"#2aabee"},
+                                 {"event":"layout","color":"#ae68ff"},
+                                 {"event":"layout","color":"#36caff"}])
+        configs = [d for d in data if "style" in d]
+        self.assertTrue(all(d["style"]=="palette" and d["output"]=="palette" for d in configs))
+        self.assertEqual(configs[0]["color"],"#6633cc")
+        self.assertEqual(configs[-1]["color"],"#398245")
+        self.assertIn(55, [d["calibration"]["green"] for d in configs])
+        self.assertEqual(configs[-1]["calibration"]["green"],70)
 
     def test_control_navigation_language_choices_status_and_retry(self):
         env, entry = BENCH["stage"](self.home, control=True, count=0, settings={"language":"en"})

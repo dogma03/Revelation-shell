@@ -23,6 +23,7 @@ const panels = {
     battery: [
         ["Батарея","Battery"],
         ["charge","Процент заряда","Charge level",true],
+        ["profile","Режим питания","Power mode"],
         ["rate","Мощность и состояние","Power and status"],
         ["time","Время до заряда или разряда","Time to charge or discharge"],
         ["forecast","Прогноз к заданному часу","Target time forecast"],

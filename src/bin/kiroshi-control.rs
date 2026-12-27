@@ -98,6 +98,8 @@ const WIDGETS: &[&str] = &[
     "ToolBoard.qml",
     "ToolWindows.qml",
     "WallpaperField.qml",
+    "WallpaperRhythm.qml",
+    "WallpaperClock.qml",
     "WallpaperFrame.qml",
     "WindowOps.js",
     "DevicePolicy.js",
@@ -307,6 +309,9 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         if reverse { patch.arg("-R"); }
         run(&mut patch)
     };
+    if fs::read_to_string(stage.join("Notif.qml"))?.contains("signal toastShown(") {
+        apply_patch("live-effects.patch", true)?;
+    }
     if fs::read_to_string(stage.join("Bar.qml"))?.contains("MouseBatteryLabel {") {
         apply_patch("mouse-icon.patch", true)?;
     }
@@ -422,6 +427,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     apply_patch("system-center.patch", false)?;
     apply_patch("control-lab.patch", false)?;
     apply_patch("mouse-icon.patch", false)?;
+    apply_patch("live-effects.patch", false)?;
     let bin = helpers(root)?;
     copy(&bin.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
     copy(&bin.join("kiroshi-audio"), &stage.join("kiroshi-audio"))?;
@@ -556,6 +562,7 @@ fn main() -> io::Result<()> {
             Ok(())
         }
         Some("power-boost") => power::boost(&env::args().nth(2).unwrap_or_default()),
+        Some("power-mode") => power::select(&env::args().nth(2).unwrap_or_default()),
         Some("power-set") => power::apply(&env::args().nth(2).unwrap_or_default()),
         Some("install") => install(&root),
         None | Some("--section") => {

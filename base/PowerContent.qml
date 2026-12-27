@@ -99,10 +99,10 @@ PanelStack {
         Layout.column: 0
         Layout.row: root.slot("privacy")
         visible: root.shown("privacy")
-        text: WidgetPrefs.presenting
-            ? WidgetPrefs.label("Показать личные данные", "Show private details")
-            : WidgetPrefs.label("Режим демонстрации", "Presentation mode")
-        onClicked: WidgetPrefs.save("presenting", !WidgetPrefs.presenting)
+        text: WidgetPrefs.presenting ? WidgetPrefs.label("В эфире · личное скрыто", "Sharing · privacy on")
+            : WidgetPrefs.autoPresentation ? WidgetPrefs.label("Скрывать в эфире · да", "Hide on share · on")
+            : WidgetPrefs.label("Скрывать в эфире · нет", "Hide on share · off")
+        onClicked: WidgetPrefs.save("autoPresentation", !WidgetPrefs.autoPresentation)
     }
     QuickAction {
         Layout.column: 0

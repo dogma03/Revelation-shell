@@ -15,6 +15,7 @@ QtObject {
     property var history: []       // снимки: { app, summary, body, urgency, time, read }
     property var toasts: []        // живые Notification: { n }
     property var hoveredToasts: [] // уведомления, на которые наведён курсор на любом экране
+    signal toastShown(string token)
 
     readonly property int historyLifetimeMs: 15 * 60 * 1000
     readonly property Timer historyExpiry: Timer {
@@ -121,6 +122,7 @@ QtObject {
         }
 
         const t = toasts.slice()
+        if (!n.lastGeneration) toastShown(appToken(n.desktopEntry || n.appName))
         if (mode === "sound" && !n.lastGeneration && !n.hints["suppress-sound"] && Theme.toastSoundVolume > 0)
             toastSound.running = true
         t.unshift({ n: n, time: Date.now() })

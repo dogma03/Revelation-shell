@@ -22,7 +22,7 @@ ColumnLayout {
     function sample() {
         if (!active || pending || !reader.running) return
         pending = true
-        reader.write(WidgetPrefs.backgroundTracking ? "track\n" : "read\n")
+        reader.write(WidgetPrefs.backgroundTracking && !WidgetPrefs.maximumSaving ? "track\n" : "read\n")
     }
     onActiveChanged: if (!active) report = null
     Process {
@@ -47,7 +47,7 @@ ColumnLayout {
     Timer {
         running: page.active
         repeat: true
-        interval: 3000
+        interval: WidgetPrefs.maximumSaving ? 30000 : 3000
         onTriggered: page.sample()
     }
     RowLayout {
@@ -67,12 +67,13 @@ ColumnLayout {
                                 "Your apps without open windows. Minimized windows and windows on other tags still count as open.")
     }
     Hint {
-        text: WidgetPrefs.label("Отслеживание запоминает закрытие последнего окна процесса на 6 часов. Только в памяти, без заголовков. Блокировка, демонстрация экрана и отключение очищают историю.",
-                                "Tracking remembers when a process lost its last window for 6 hours. In memory only, without titles. Locking, presenting or disabling tracking clears it.")
+        text: WidgetPrefs.label("Отслеживание запоминает закрытие последнего окна процесса на 6 часов. Только в памяти, без заголовков. Блокировка, демонстрация экрана, максимальная экономия и отключение очищают историю.",
+                                "Tracking remembers when a process lost its last window for 6 hours. In memory only, without titles. Locking, screen sharing, maximum saving or disabling tracking clears it.")
     }
     Hint {
         visible: WidgetPrefs.backgroundTracking && !!page.report?.ok && !page.report.tracking
-        text: WidgetPrefs.label("Ожидаю связь с оболочкой. Доступен только текущий список.","Waiting for Shell. Only the current list is available.")
+        text: WidgetPrefs.maximumSaving ? WidgetPrefs.label("Отслеживание приостановлено на время максимальной экономии.","Tracking is paused during maximum saving.")
+              : WidgetPrefs.label("Ожидаю связь с оболочкой. Доступен только текущий список.","Waiting for Shell. Only the current list is available.")
     }
     Label {
         Layout.fillWidth: true

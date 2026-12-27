@@ -1,0 +1,35 @@
+--- a/base/Notif.qml
++++ b/base/Notif.qml
+@@ -15,6 +15,7 @@ QtObject {
+     property var history: []       // снимки: { app, summary, body, urgency, time, read }
+     property var toasts: []        // живые Notification: { n }
+     property var hoveredToasts: [] // уведомления, на которые наведён курсор на любом экране
++    signal toastShown(string token)
+
+     readonly property int historyLifetimeMs: 15 * 60 * 1000
+     readonly property Timer historyExpiry: Timer {
+@@ -121,6 +122,7 @@ QtObject {
+         }
+
+         const t = toasts.slice()
++        if (!n.lastGeneration) toastShown(appToken(n.desktopEntry || n.appName))
+         if (mode === "sound" && !n.lastGeneration && !n.hints["suppress-sound"] && Theme.toastSoundVolume > 0)
+             toastSound.running = true
+         t.unshift({ n: n, time: Date.now() })
+--- a/base/PowerContent.qml
++++ b/base/PowerContent.qml
+@@ -99,10 +99,10 @@ PanelStack {
+         Layout.column: 0
+         Layout.row: root.slot("privacy")
+         visible: root.shown("privacy")
+-        text: WidgetPrefs.presenting
+-            ? WidgetPrefs.label("Показать личные данные", "Show private details")
+-            : WidgetPrefs.label("Режим демонстрации", "Presentation mode")
+-        onClicked: WidgetPrefs.save("presenting", !WidgetPrefs.presenting)
++        text: WidgetPrefs.presenting ? WidgetPrefs.label("В эфире · личное скрыто", "Sharing · privacy on")
++            : WidgetPrefs.autoPresentation ? WidgetPrefs.label("Скрывать в эфире · да", "Hide on share · on")
++            : WidgetPrefs.label("Скрывать в эфире · нет", "Hide on share · off")
++        onClicked: WidgetPrefs.save("autoPresentation", !WidgetPrefs.autoPresentation)
+     }
+     QuickAction {
+         Layout.column: 0

@@ -31,12 +31,99 @@ ColumnLayout {
         currentIndex: model?.length ? savedIndex : -1
     }
 
+    readonly property bool palette: WidgetPrefs.lightStyle === "palette"
+    readonly property bool connected: status?.state === "sync"
+    readonly property var paletteColors: page.theme.lightColors
+    property var pending: null
+    property bool expanded: false
+    function tune(key, number, commit) {
+        const next = Object.assign({},WidgetPrefs.lightCalibration,{[key]:number})
+        if (commit) {
+            previewDelay.stop()
+            pending = null
+            WidgetPrefs.save("lightCalibration",next)
+            reread.restart()
+        } else if (connected) {
+            pending = next
+            if (!previewDelay.running) previewDelay.start()
+        }
+    }
+    // Limit IPC while dragging. A temporary preview expires in the shell even
+    // if Control is closed with a slider held. Only release updates the file.
+    Timer {
+        id: previewDelay
+        interval: 115
+        onTriggered: {
+            if (!page.pending || !page.connected) return
+            if (probe.busy) { restart(); return }
+            probe.send("preview-"+JSON.stringify(page.pending))
+            reread.restart()
+        }
+    }
+    Timer {
+        id: reread
+        interval: 180
+        onTriggered: if (probe.active && !probe.busy) probe.send()
+    }
     ShellQuery {
         id: probe
         active: page.visible && page.theme.visible && !page.theme.minimized && page.active && !page.privateMode
         method: "keyboardLight"
         argument: "status"
         interval: 2200
+    }
+    component Range: RowLayout {
+        id: row
+        required property string title
+        required property string setting
+        required property int upper
+        property int lower: 0
+        property color tint: page.theme.accent
+        Layout.fillWidth: true
+        Label {
+            Layout.preferredWidth: Math.min(188,page.width*0.35)
+            wrapMode: Text.Wrap
+            text: row.title
+        }
+        C.Slider {
+            id: slider
+            objectName: row.setting === "brightness" ? "keyboardLightBrightness" : "keyboardTune-"+row.setting
+            Accessible.name: row.title
+            Layout.fillWidth: true
+            from: row.lower; to: row.upper; stepSize: 5
+            snapMode: C.Slider.SnapAlways
+            value: row.setting === "brightness" ? WidgetPrefs.lightBrightness : WidgetPrefs.lightCalibration[row.setting]
+            property bool edited: false
+            function updateValue() {
+                if (!edited) return
+                if (row.setting !== "brightness") page.tune(row.setting, Math.round(value), !pressed)
+                else if (!pressed) WidgetPrefs.save("lightBrightness",Math.round(value))
+                if (!pressed) edited = false
+            }
+            onMoved: { edited = true; updateValue() }
+            onPressedChanged: if (!pressed) updateValue()
+            padding: 2
+            implicitHeight: 26
+            background: Rectangle {
+                x: slider.leftPadding
+                y: Math.round((slider.height-height)/2)
+                width: slider.availableWidth; height: 4
+                color: page.theme.line
+                Rectangle { width: parent.width*slider.visualPosition; height: parent.height; color: row.tint }
+            }
+            handle: Rectangle {
+                x: slider.leftPadding + slider.visualPosition*(slider.availableWidth-width)
+                y: Math.round((slider.height-height)/2)
+                width: 12; height: 18
+                color: slider.pressed || slider.visualFocus ? page.theme.ink : row.tint
+            }
+        }
+        Label {
+            Layout.preferredWidth: 52
+            horizontalAlignment: Text.AlignRight
+            color: page.theme.accent
+            text: Math.round(slider.value)+"%"
+        }
     }
     RowLayout {
         Layout.fillWidth: true
@@ -53,21 +140,41 @@ ColumnLayout {
             theme: page.theme
             Layout.fillWidth: false
             checked: page.active
-            text: WidgetPrefs.label("Цвет экрана","Screen sync")
+            text: WidgetPrefs.label("Включить","Enable")
             onClicked: WidgetPrefs.save("keyboardLight",checked)
         }
     }
     Hint {
-        text: WidgetPrefs.label("ASUS TUF · Подсветка плавно повторяет цвета экрана. Уменьшенные кадры обрабатываются локально в памяти. При блокировке и в режиме демонстрации захват останавливается.",
-                                "ASUS TUF · The keyboard follows the colors on screen. Small frames are processed locally in memory. Capture pauses on lock and in presentation mode.")
+        text: WidgetPrefs.lightStyle === "wallpaper"
+            ? WidgetPrefs.label("Цвет берётся из файла обоев. Экран не считывается, поэтому игра и открытые окна не меняют подсветку.",
+                                "The color comes from the wallpaper file. Games and open windows have no effect. No screen capture.")
+            : page.palette
+            ? WidgetPrefs.label("Статический цвет из текущей палитры. Экран не считывается. Первый образец повторяет акцент оболочки.",
+                                "A fixed color from the current palette with no screen capture. The first swatch follows the shell accent.")
+            : WidgetPrefs.label("ASUS TUF · Кадры обрабатываются в памяти. При блокировке и трансляции подсветка ставится на паузу.",
+                                "ASUS TUF · Frames are processed in memory. Lighting pauses on lock or when sharing the screen.")
     }
     GridLayout {
         Layout.fillWidth: true
         columns: page.width < 495 ? 1 : 2
         columnSpacing: 22
         rowSpacing: 6
-        Label { text: WidgetPrefs.label("Монитор","Display") }
+        Label { text: WidgetPrefs.label("Источник цвета","Color source") }
         Choice {
+            objectName: "keyboardLightStyle"
+            Accessible.name: WidgetPrefs.label("Источник цвета","Color source")
+            model: [WidgetPrefs.label("Основной оттенок экрана","Dominant screen hue"),WidgetPrefs.label("Средний цвет","Average color"),
+                    WidgetPrefs.label("Палитра системы","System palette"),
+                    WidgetPrefs.label("Основной оттенок обоев","Dominant wallpaper hue")]
+            savedIndex: WidgetPrefs.lightStyles.indexOf(WidgetPrefs.lightStyle)
+            onActivated: index => {
+                WidgetPrefs.save("lightStyle",WidgetPrefs.lightStyles[index])
+                if (page.active) reread.restart()
+            }
+        }
+        Label { visible: WidgetPrefs.lightFromScreen; text: WidgetPrefs.label("Монитор","Display") }
+        Choice {
+            visible: WidgetPrefs.lightFromScreen
             objectName: "keyboardLightScreen"
             Accessible.name: WidgetPrefs.label("Монитор для подсветки","Display for keyboard lighting")
             model: page.choices.map(name => name ? name+(page.outputs.includes(name) ? "" : WidgetPrefs.label(" · отключён"," · disconnected"))
@@ -75,13 +182,31 @@ ColumnLayout {
             savedIndex: Math.max(0,page.choices.indexOf(WidgetPrefs.lightOutput))
             onActivated: index => WidgetPrefs.save("lightOutput",page.choices[index])
         }
-        Label { text: WidgetPrefs.label("Выбор цвета","Color source") }
-        Choice {
-            objectName: "keyboardLightStyle"
-            Accessible.name: WidgetPrefs.label("Выбор цвета","Color source")
-            model: [WidgetPrefs.label("Основной оттенок","Dominant hue"),WidgetPrefs.label("Средний цвет","Average color")]
-            savedIndex: WidgetPrefs.lightStyle === "average" ? 1 : 0
-            onActivated: index => WidgetPrefs.save("lightStyle",index ? "average" : "dominant")
+        Label { visible: page.palette; text: WidgetPrefs.label("Цвет палитры","Palette color") }
+        RowLayout {
+            visible: page.palette
+            Layout.fillWidth: true
+            spacing: 5
+            Repeater {
+                model: page.paletteColors
+                C.Button {
+                    id: swatch
+                    required property int index
+                    required property string modelData
+                    objectName: "keyboardSlot-"+index
+                    Accessible.name: index ? modelData : WidgetPrefs.label("Акцент оболочки","Shell accent")
+                    Layout.preferredHeight: 30
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 20
+                    background: Rectangle {
+                        color: page.theme.color
+                        border.color: WidgetPrefs.lightSlot === swatch.index ? page.theme.ink :
+                            swatch.hovered || swatch.visualFocus ? page.theme.accent : page.theme.line
+                        Rectangle { anchors.fill: parent; anchors.margins: 4; color: swatch.modelData }
+                    }
+                    onClicked: WidgetPrefs.save("lightSlot",index)
+                }
+            }
         }
         Label { text: WidgetPrefs.label("Скорость перехода","Transition speed") }
         Choice {
@@ -91,55 +216,44 @@ ColumnLayout {
             savedIndex: ["soft","normal","fast"].indexOf(WidgetPrefs.lightTempo)
             onActivated: index => WidgetPrefs.save("lightTempo",["soft","normal","fast"][index])
         }
-        Label { text: WidgetPrefs.label("Яркость эффекта","Effect brightness") }
-        RowLayout {
-            Layout.fillWidth: true
-            C.Slider {
-                id: intensity
-                objectName: "keyboardLightBrightness"
-                Accessible.name: WidgetPrefs.label("Яркость подсветки","Keyboard light brightness")
-                Layout.fillWidth: true
-                from: 10; to: 100; stepSize: 5
-                snapMode: C.Slider.SnapAlways
-                value: WidgetPrefs.lightBrightness
-                property bool edited: false
-                function save() {
-                    if (!edited || pressed) return
-                    edited = false
-                    WidgetPrefs.save("lightBrightness",Math.round(value))
-                }
-                onMoved: { edited = true; save() }
-                onPressedChanged: if (!pressed) save()
-                padding: 2
-                implicitHeight: 26
-                background: Rectangle {
-                    x: intensity.leftPadding
-                    y: Math.round((intensity.height-height)/2)
-                    width: intensity.availableWidth; height: 4
-                    color: page.theme.line
-                    Rectangle { width: parent.width*intensity.visualPosition; height: parent.height; color: page.theme.accent }
-                }
-                handle: Rectangle {
-                    x: intensity.leftPadding + intensity.visualPosition*(intensity.availableWidth-width)
-                    y: Math.round((intensity.height-height)/2)
-                    width: 12; height: 18
-                    color: intensity.pressed || intensity.visualFocus ? page.theme.ink : page.theme.accent
-                }
-            }
-            Label {
-                Layout.preferredWidth: 52
-                horizontalAlignment: Text.AlignRight
-                color: page.theme.accent
-                text: Math.round(intensity.value)+"%"
-            }
-        }
     }
+    Range { title: WidgetPrefs.label("Яркость эффекта","Effect brightness"); setting: "brightness"; lower: 10; upper: 100 }
     OptionCheck {
         objectName: "keyboardLightBrighten"
         theme: page.theme
+        visible: !page.palette
         checked: WidgetPrefs.lightBrighten
         text: WidgetPrefs.label("Выбирать более светлые оттенки","Prefer lighter shades")
         onClicked: WidgetPrefs.save("lightBrighten",checked)
+    }
+    component SignalRow: RowLayout {
+        id: signalRow
+        required property string title
+        required property string key
+        required property string previewAction
+        Layout.fillWidth: true
+        OptionCheck {
+            objectName: signalRow.key
+            theme: page.theme
+            checked: WidgetPrefs.values[signalRow.key] === true
+            text: signalRow.title
+            onClicked: WidgetPrefs.save(signalRow.key,checked)
+        }
+        PageAction {
+            objectName: signalRow.previewAction
+            theme: page.theme
+            text: WidgetPrefs.label("Проверить","Test")
+            enabled: page.connected && !probe.busy && WidgetPrefs.values[signalRow.key] === true
+            onClicked: probe.send(signalRow.previewAction)
+        }
+    }
+    SignalRow {
+        title: WidgetPrefs.label("Два световых импульса при уведомлении","Pulse twice for notifications")
+        key: "lightNotifications"; previewAction: "test-notice"
+    }
+    SignalRow {
+        title: WidgetPrefs.label("Смена раскладки · RU фиолетовый, US голубой","Layout change · purple for RU, cyan for US")
+        key: "lightLayout"; previewAction: "test-layout"
     }
     OptionCheck {
         objectName: "keyboardLightServer"
@@ -182,15 +296,53 @@ ColumnLayout {
             }
         }
     }
+    RowLayout {
+        Layout.fillWidth: true
+        PageAction {
+            objectName: "showCalibration"
+            theme: page.theme
+            text: (page.expanded ? "− " : "+ ")+WidgetPrefs.label("Калибровка цвета","Color calibration")
+            onClicked: page.expanded = !page.expanded
+        }
+        Item { Layout.fillWidth: true }
+        PageAction {
+            objectName: "resetCalibration"
+            visible: page.expanded
+            theme: page.theme
+            text: WidgetPrefs.label("Сбросить","Reset")
+            onClicked: {
+                WidgetPrefs.save("lightCalibration",WidgetPrefs.tuning(null))
+                reread.restart()
+            }
+        }
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: page.expanded
+        spacing: 4
+        Hint {
+            text: WidgetPrefs.label("Перемещай ползунки для предпросмотра на клавиатуре. Минимум ограничен яркостью эффекта.",
+                                    "Drag to preview on the keyboard. The minimum is capped by effect brightness.")
+        }
+        Range { title: WidgetPrefs.label("Насыщенность","Saturation"); setting: "saturation"; upper: 200 }
+        Range { title: WidgetPrefs.label("Мин. яркость","Minimum brightness"); setting: "minimum"; upper: 100 }
+        Range { title: WidgetPrefs.label("Красный","Red"); setting: "red"; upper: 150; tint: "#ff696d" }
+        Range { title: WidgetPrefs.label("Зелёный","Green"); setting: "green"; upper: 150; tint: "#66d9a0" }
+        Range { title: WidgetPrefs.label("Синий","Blue"); setting: "blue"; upper: 150; tint: "#68a8ff" }
+    }
     function message() {
         if (!active) return WidgetPrefs.label("Выключено · захват экрана не выполняется","Off · no screen capture")
+        if (WidgetPrefs.maximumSaving) return WidgetPrefs.label("Пауза · максимальная экономия","Paused · maximum saving")
         if (WidgetPrefs.ultraSaving) return WidgetPrefs.label("Пауза · сильное энергосбережение","Paused · ultra power saving")
         if (WidgetPrefs.presenting || status?.state === "private") return WidgetPrefs.label("Пауза · приватность","Paused · privacy")
         if (probe.offline) return WidgetPrefs.label("Запусти обновлённую оболочку Revelation.","Start the updated Revelation shell.")
         switch (status?.state) {
-        case "sync":
-            return status.device+"  ·  "+status.output+"  "+hex.toUpperCase()
+        case "sync": {
+            const source = status.output === "wallpaper" ? WidgetPrefs.label("Обои","Wallpaper")
+                         : status.output === "palette" ? WidgetPrefs.label("Палитра","Palette") : status.output
+            return status.device+"  ·  "+source+"  "+hex.toUpperCase()
                 +(WidgetPrefs.savingPower ? WidgetPrefs.label("  ·  экономия","  ·  power saving") : "")
+        }
         case "gui": case "server":
             return WidgetPrefs.label("В OpenRGB открой «SDK Server» и запусти сервер на 127.0.0.1:6742.",
                                      "In OpenRGB, open SDK Server and start the server at 127.0.0.1:6742.")
@@ -201,6 +353,9 @@ ColumnLayout {
             return WidgetPrefs.label("OpenRGB не видит клавиатуру ASUS TUF. Проверь список устройств в OpenRGB.",
                                      "ASUS TUF keyboard not found. Check the OpenRGB device list.")
         case "display": return WidgetPrefs.label("Пауза · выбранный монитор отключён","Paused · selected display disconnected")
+        case "wallpaper": return WidgetPrefs.label("Не удалось прочитать обои. Выбери их заново в разделе «Оформление».",
+                                                   "Cannot read the wallpaper. Select it again under Appearance.")
+        case "pillow": return WidgetPrefs.label("Для чтения обоев установи пакет python-pillow.","Install python-pillow to read wallpaper images.")
         case "capture": return WidgetPrefs.label("Не удалось получить кадр. Проверь выбранный монитор и grim.",
                                                   "Could not capture a frame. Check the selected display and grim.")
         case "protocol": return WidgetPrefs.label("Не удалось прочитать данные OpenRGB SDK.","Could not read OpenRGB SDK data.")

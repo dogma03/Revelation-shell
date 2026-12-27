@@ -14,6 +14,7 @@ TestCase {
                 ["Settings keyboard","typing"],["износ","energy"],["processes","desktop"],
                 ["настройки курсор","interaction"],["микрофон","privacy"],["session","workspace"],
                 ["архив","archive"],["настройки прогноз","forecast"],["правила","rules"],
+                ["оттенок обоев","openrgb"],["wallpaper hue","openrgb"],
                 ["карта диска","disk"],["нагрузка","resources"],["терминал","terminal"],
                 ["скриншот","screenshot"],["автозапуск","autostart"],["ssd","temperatures"],["сравнение","compare"],["горячие","shortcuts"],
                 ["фоновые","background"],["boot","boot"],["колесо","mouse"],["откат","safety"],["наушники","headphones"]]) {
@@ -76,6 +77,47 @@ TestCase {
         compare(Capture.list(graph,[]),[])
         Capture.merge(graph,[{id:101,info:{state:"active"}}])
         compare(Capture.list(graph,[])[0].app,"Recorder")
+    }
+
+    function test_sharing_requires_a_live_screen_and_a_sharing_client() {
+        const graph = new Map()
+        function camera(media, name) {
+            return {id:1,type:"Node",info:{state:"running",props:{"media.class":media,"node.name":name}}}
+        }
+        function client(app) {
+            return {id:9,type:"Client",info:{props:{"application.process.binary":app}}}
+        }
+        function target(id, name) {
+            return {id,type:"Node",info:{state:"running",props:{"media.class":"Stream/Input/Video","client.id":9,"media.name":name}}}
+        }
+        function link(id, input, state) {
+            return {id,type:"Link",info:{"input-node-id":input,"output-node-id":1,state}}
+        }
+        function sharing(...events) {
+            Capture.merge(graph,events)
+            return Capture.list(graph,[]).some(row => row.sharing)
+        }
+        verify(!sharing(camera("Video/Source","xdpw-screen-cast"),target(2,"Video"),client("Discord")))
+        verify(!sharing(link(3,2,"paused")))
+        verify(sharing(link(3,2,"active")))
+        verify(!sharing(camera("Video/Source","screen webcam v4l2")))
+        verify(!sharing(camera("Video/Source","unknown")))
+        const role = camera("Video/Source","portal")
+        role.info.props["media.role"] = "Screen"
+        verify(sharing(role))
+        role.info.props["device.api"] = "libcamera"
+        verify(!sharing(role))
+        verify(!sharing(camera("Video/Source","xdg-desktop-portal-wlr"),client("obs-studio")))
+        verify(!sharing(client("kooha")))
+        verify(!sharing(client("ffmpeg")))
+        for (const app of ["Chromium","firefox","vesktop","Discord","webrtc-consumer","Google Chrome"])
+            verify(sharing(client(app)),app)
+        verify(!sharing({id:2,info:{state:"idle"}}))
+        verify(sharing(target(2,"Video"),target(4,"Video"),link(5,4,"active")))
+        verify(sharing({id:3,info:null}))
+        verify(!sharing({id:5,info:null}))
+        verify(!sharing(camera("Audio/Source","xdpw-screen-cast"),link(5,4,"active")))
+        verify(!sharing(camera("Video/Source","xdpw-screen-cast"),{id:9,info:null}))
     }
 
     function test_transition_targets() {

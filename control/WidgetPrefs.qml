@@ -46,7 +46,7 @@ QtObject {
     property bool settingsLoaded: false
     readonly property bool asciiEnabled: settingsLoaded && values.asciiEnabled !== false
     function asciiSelected(key) {
-        return ["asciiWebCovers","asciiRepel","asciiTransition","asciiLockMark","asciiPhoto"].includes(key) ? values[key] === true : values[key] !== false
+        return ["asciiWebCovers","asciiRepel","asciiMusic","asciiClock","asciiTransition","asciiLockMark","asciiPhoto"].includes(key) ? values[key] === true : values[key] !== false
     }
     function ascii(key) { return asciiEnabled && asciiSelected(key) }
     readonly property bool asciiShell: ascii("asciiShell")
@@ -223,16 +223,50 @@ QtObject {
     // A single change notification for the active render, including backup restores.
     readonly property string asciiWallpaperMode: asciiWallpaper
         ? asciiWallpaperStyle + "/" + asciiWallpaperSize : "plain"
-    readonly property bool asciiRepel: ascii("asciiRepel") && asciiWallpaper && !savingPower && !minimalBar && !presenting
+    readonly property bool activeWallpaper: asciiEnabled && asciiWallpaper && !savingPower && !minimalBar
+        && !presenting && !sessionLocked
+    readonly property bool asciiRepel: activeWallpaper && asciiSelected("asciiRepel")
+    readonly property bool asciiMusic: activeWallpaper && asciiSelected("asciiMusic")
+    readonly property bool asciiClock: activeWallpaper && asciiSelected("asciiClock")
+    property var coveredWallpapers: []
+    function wallpaperVisible(output) {
+        return !coveredOutputs.includes(output) && !coveredWallpapers.includes(output)
+    }
     readonly property bool asciiTransition: ascii("asciiTransition") && !savingPower && !presenting
-    readonly property bool rotateWallpaper: values.rotateWallpaper === true
+    readonly property bool rotateWallpaper: !maximumSaving && values.rotateWallpaper === true
     readonly property bool autoHideBar: values.autoHideBar === true
     readonly property bool minimalBar: values.minimalBar === true
     readonly property string language: values.language === "en" ? "en" : "ru"
     readonly property var locale: Qt.locale(language === "en" ? "en_US" : "ru_RU")
     function label(ru, en) { return language === "en" ? en : ru }
     readonly property bool preventIdle: values.preventIdle === true
-    readonly property bool presenting: values.presenting === true
+    // Presentation is a live session signal, never a saved switch. Only the
+    // shell publishes this short state. Control and the lock profile follow it.
+    readonly property bool autoPresentation: settingsLoaded && values.autoPresentation !== false
+    readonly property bool presenting: autoPresentation && shareState === "sharing"
+    property string shareState: "waiting"
+    property bool shareOwner: false
+    function publishShare(state) {
+        if (shareOwner && shareState === state) return
+        shareOwner = true
+        shareState = state
+        if (shareFile.path) shareFile.setText(state)
+    }
+    readonly property FileView shareFile: FileView {
+        readonly property string dir: Quickshell.env("XDG_RUNTIME_DIR") || ""
+        readonly property string display: (Quickshell.env("WAYLAND_DISPLAY") || "default").replace(/[^a-zA-Z0-9_.-]/g,"_")
+        path: dir ? dir+"/revelation-share-"+display : ""
+        printErrors: false
+        watchChanges: !prefs.shareOwner
+        blockWrites: true
+        atomicWrites: true
+        onFileChanged: reload()
+        onLoaded: if (!prefs.shareOwner) {
+            const state = text().trim()
+            prefs.shareState = ["sharing","idle","unavailable"].includes(state) ? state : "waiting"
+        }
+        onLoadFailed: if (!prefs.shareOwner) prefs.shareState = "waiting"
+    }
     readonly property string processSort: values.processSort === "mem" ? "mem" : "cpu"
     readonly property bool privacyIndicator: settingsLoaded && values.privacyIndicator === true
     readonly property bool restoreWorkspace: settingsLoaded && values.restoreWorkspace === true
@@ -241,11 +275,35 @@ QtObject {
     readonly property bool lightServer: values.lightServer !== false
     readonly property bool lightBrighten: values.lightBrighten !== false
     readonly property string lightOutput: typeof values.lightOutput === "string" ? values.lightOutput : ""
-    readonly property string lightStyle: values.lightStyle === "average" ? "average" : "dominant"
+    readonly property var lightStyles: ["dominant","average","palette","wallpaper"]
+    readonly property string lightStyle: lightStyles.includes(values.lightStyle) ? values.lightStyle : "dominant"
+    readonly property bool lightFromScreen: lightStyle === "dominant" || lightStyle === "average"
+    readonly property bool lightNotifications: values.lightNotifications === true
+    readonly property bool lightLayout: values.lightLayout === true
+    readonly property int lightSlot: Number.isInteger(values.lightSlot) && values.lightSlot >= 1 && values.lightSlot <= 6
+        ? values.lightSlot : 0
+    function lightColors(accentColor, scheme) {
+        const result = [String(accentColor)]
+        // Use Revelation's built-in alert, text and accent colours until the
+        // first wallpaper palette is available. Slot numbers stay stable.
+        const defaults = ["#e60000","#8fa3b8","#ffa62b","#4fa3ae","#3a4a63","#c9d1db"]
+        for (let i=1; i<=6; ++i) {
+            const value = scheme?.colors?.["color"+i]
+            result.push(String(tone(/^#[a-f0-9]{6}$/i.test(value || "") ? value : defaults[i-1])))
+        }
+        return result
+    }
+    function tuning(data) {
+        const level = (key,defaultValue,limit) => Number.isInteger(data?.[key]) && data[key] >= 0 && data[key] <= limit
+            ? data[key] : defaultValue
+        return {saturation:level("saturation",100,200),minimum:level("minimum",0,100),
+            red:level("red",100,150),green:level("green",100,150),blue:level("blue",100,150)}
+    }
+    readonly property var lightCalibration: tuning(values.lightCalibration)
     readonly property string lightTempo: ["soft","normal","fast"].includes(values.lightTempo) ? values.lightTempo : "normal"
     readonly property int lightBrightness: Number.isInteger(values.lightBrightness)
         && values.lightBrightness >= 10 && values.lightBrightness <= 100 ? values.lightBrightness : 80
-    readonly property bool memoryTracking: settingsLoaded && values.memoryTracking === true
+    readonly property bool memoryTracking: settingsLoaded && !maximumSaving && values.memoryTracking === true
     readonly property bool backgroundTracking: settingsLoaded && values.backgroundTracking === true
     readonly property bool thermalMonitoring: settingsLoaded && values.thermalMonitoring === true
     readonly property bool thermalAlerts: thermalMonitoring && values.thermalAlerts !== false
@@ -317,8 +375,15 @@ QtObject {
         if (!t) return c
         return Qt.rgba(c.r + (0.065 - 0.09*c.r)*t, c.g*(1-0.11*t), c.b*(1-0.24*t), c.a)
     }
-    readonly property string powerMode: ["ultra","eco","balanced","performance"].includes(values.powerMode) ? values.powerMode : "balanced"
-    readonly property bool ultraSaving: powerMode === "ultra"
+    readonly property var powerNames: ({
+        performance: label("Производительность", "Performance"), balanced: label("Баланс", "Balanced"),
+        eco: label("Экономия", "Power saving"), ultra: label("Сильная экономия", "Deep saving"),
+        maximum: label("Максимальная экономия", "Maximum saving")
+    })
+    readonly property var powerModes: Object.keys(powerNames)
+    readonly property string powerMode: powerModes.includes(values.powerMode) ? values.powerMode : "balanced"
+    readonly property bool maximumSaving: powerMode === "maximum"
+    readonly property bool ultraSaving: maximumSaving || powerMode === "ultra"
     readonly property bool desktopWidgetsEnabled: !minimalBar && !ultraSaving
     readonly property bool savingPower: ultraSaving || powerMode === "eco"
     function interval(normal, panel) {

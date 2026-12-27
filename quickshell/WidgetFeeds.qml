@@ -50,7 +50,7 @@ QtObject {
     property string updateError: ""
     // Resuming an occluded screen must not repeatedly sync package databases.
     property double lastUpdateCheck: 0
-    readonly property bool wantsUpdates: !WidgetPrefs.sessionLocked && (WidgetPrefs.enabled("updates")
+    readonly property bool wantsUpdates: !WidgetPrefs.maximumSaving && !WidgetPrefs.sessionLocked && (WidgetPrefs.enabled("updates")
         || (WidgetPrefs.moduleAssigned("updates") && (!WidgetPrefs.minimalBar || WidgetPrefs.conditional("updates"))))
     function nextCheck() {
         if (!wantsUpdates) { updateTimer.stop(); return }
@@ -62,6 +62,7 @@ QtObject {
     onWantsUpdatesChanged: Qt.callLater(nextCheck)
     readonly property Timer updateTimer: Timer {
         onTriggered: {
+            if (!feeds.wantsUpdates) return
             feeds.lastUpdateCheck = Date.now()
             if (!feeds.updateCheck.running) {
                 feeds.updateError = ""
@@ -126,7 +127,8 @@ QtObject {
     // Some games and browsers do not publish MPRIS playback. Track output
     // links only while the ASCII wave needs them. Exclude capture streams
     // so that CAVA cannot keep itself alive through its monitor input.
-    readonly property bool waveEnabled: animatedSpectrum || (!WidgetPrefs.sessionLocked && WidgetPrefs.edgeWave
+    readonly property bool wallpaperAudio: WidgetPrefs.asciiMusic && Quickshell.screens.some(s => WidgetPrefs.wallpaperVisible(s.name))
+    readonly property bool waveEnabled: animatedSpectrum || wallpaperAudio || (!WidgetPrefs.sessionLocked && WidgetPrefs.edgeWave
         && WidgetPrefs.uncoveredScreens.length > 0)
     readonly property var playbackLinks: waveEnabled && !Sys.media.playing
         ? Pipewire.links.values.filter(link => link.source?.type === PwNodeType.AudioOutStream) : []

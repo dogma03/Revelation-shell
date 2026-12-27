@@ -51,11 +51,11 @@ Timer {
             break
         case 6:
             synced("DP-1")
-            WidgetPrefs.save("presenting", true)
+            WidgetPrefs.publishShare("sharing")
             break
         case 7:
             paused("private")
-            WidgetPrefs.save("presenting", false)
+            WidgetPrefs.publishShare("idle")
             break
         case 8:
             synced("DP-1")

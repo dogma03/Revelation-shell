@@ -34,7 +34,7 @@ QtObject {
         reader.running = true
     }
     readonly property Timer poll: Timer {
-        interval: WidgetPrefs.savingPower ? 300000 : 60000
+        interval: WidgetPrefs.maximumSaving ? 900000 : WidgetPrefs.savingPower ? 300000 : 60000
         repeat: true
         triggeredOnStart: true
         running: meter.watching

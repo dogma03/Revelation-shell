@@ -88,9 +88,9 @@ Timer {
             check(find("diskTree").count === 2,"initial branch expanded")
             view.expanded = []
             check(find("diskTree").count === 1,"collapsed tree")
-            WidgetPrefs.save("presenting",true)
+            WidgetPrefs.publishShare("sharing")
             check(!view.disk,"tree data cleared")
-            WidgetPrefs.save("presenting",false)
+            WidgetPrefs.publishShare("idle")
             host.goTo("emblem")
             break
         case 10:

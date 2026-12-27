@@ -7,12 +7,15 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[path = "maximum.rs"]
+mod maximum;
+
 const PROFILE: &str = "/sys/firmware/acpi/platform_profile";
 const CHOICES: &str = "/sys/firmware/acpi/platform_profile_choices";
 
 fn target<'a>(mode: &str, choices: &'a str) -> Option<&'a str> {
     let preferred: &[&str] = match mode {
-        "ultra" | "eco" => &["low-power", "quiet", "cool"],
+        "maximum" | "ultra" | "eco" => &["low-power", "quiet", "cool"],
         "balanced" => &["balanced"],
         "performance" => &["performance", "balanced-performance"],
         _ => return None,
@@ -57,7 +60,7 @@ pub fn charge_set(name: &str, value: &str) -> io::Result<()> {
     write_setting(&Path::new(SUPPLIES).join(name).join(END_THRESHOLD), value)
 }
 
-const BOOST: &str = "/sys/devices/system/cpu/cpufreq/boost";
+const CPUFREQ: &str = "/sys/devices/system/cpu/cpufreq";
 
 fn boost_state_dir() -> io::Result<PathBuf> {
     let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
@@ -66,7 +69,7 @@ fn boost_state_dir() -> io::Result<PathBuf> {
         .join(format!("cpu-boost-{}", boot.trim())))
 }
 
-pub fn boost(action: &str) -> io::Result<()> {
+fn power_lock() -> io::Result<(PathBuf, fs::File)> {
     let dir = boost_state_dir()?;
     fs::create_dir_all(&dir)?;
     let lock = fs::OpenOptions::new()
@@ -75,7 +78,18 @@ pub fn boost(action: &str) -> io::Result<()> {
         .write(true)
         .open(dir.join("lock"))?;
     lock.lock()?;
-    change_boost(action, Path::new(BOOST), &dir.join("restore"))
+    Ok((dir, lock))
+}
+
+pub fn boost(action: &str) -> io::Result<()> {
+    let (dir, _lock) = power_lock()?;
+    change_boost(action, &Path::new(CPUFREQ).join("boost"), &dir.join("restore"))
+}
+
+// Only invoked by an explicit selection in Control, never on login or config reload.
+pub fn select(mode: &str) -> io::Result<()> {
+    let (dir, _lock) = power_lock()?;
+    maximum::select(mode, &dir, Path::new(PROFILE), Path::new(CHOICES), Path::new(CPUFREQ))
 }
 
 fn change_boost(action: &str, path: &Path, marker: &Path) -> io::Result<()> {
@@ -117,26 +131,36 @@ pub fn status() {
         .join(",");
     let choices = fs::read_to_string(CHOICES).unwrap_or_default();
     let current = fs::read_to_string(PROFILE).unwrap_or_default();
-    let mappings = ["ultra", "eco", "balanced", "performance"]
+    let mappings = ["maximum", "ultra", "eco", "balanced", "performance"]
         .iter()
         .filter_map(|key| {
             target(key, &choices).map(|v| format!("{}:{}", quote_json(key), quote_json(v)))
         })
         .collect::<Vec<_>>()
         .join(",");
-    let boost_enabled = match fs::read_to_string(BOOST).as_deref().map(str::trim) {
+    let boost_enabled = match fs::read_to_string(Path::new(CPUFREQ).join("boost")).as_deref().map(str::trim) {
         Ok("0") => "false",
         Ok("1") => "true",
         _ => "null",
     };
     let boost_managed = boost_state_dir().is_ok_and(|dir| dir.join("restore").is_file());
+    let maximum_managed = boost_state_dir().is_ok_and(|dir| dir.join("maximum").is_file());
+    let (epp_total, epp_saving) = maximum::epp_status(Path::new(CPUFREQ));
     println!(
-        "{{\"active\":{},\"targets\":{{{mappings}}},\"batteries\":[{batteries}],\"boostEnabled\":{boost_enabled},\"boostManaged\":{boost_managed}}}",
-        quote_json(current.trim())
+        concat!(
+            "{{\"active\":{},\"targets\":{{{}}},\"batteries\":[{}],",
+            "\"boostEnabled\":{},\"boostManaged\":{},\"maximumManaged\":{},",
+            "\"eppTotal\":{},\"eppSaving\":{}}}"
+        ),
+        quote_json(current.trim()), mappings, batteries, boost_enabled, boost_managed,
+        maximum_managed, epp_total, epp_saving
     );
 }
 
 pub fn apply(mode: &str) -> io::Result<()> {
+    if mode == "maximum" {
+        return select(mode);
+    }
     let choices = fs::read_to_string(CHOICES)?;
     let value = target(mode, &choices)
         .ok_or_else(|| io::Error::other(super::ui_text("Этот режим недоступен на устройстве", "This profile is unavailable on this device")))?;
@@ -144,31 +168,43 @@ pub fn apply(mode: &str) -> io::Result<()> {
 }
 
 fn write_setting(path: &Path, value: &str) -> io::Result<()> {
-    if fs::read_to_string(path)?.trim() == value {
-        return Ok(());
-    }
+    write_settings(&[path], value)
+}
+
+fn write_settings(paths: &[&Path], value: &str) -> io::Result<()> {
     let data = format!("{value}\n");
-    match fs::write(path, &data) {
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-            // Only the system tee runs with polkit authorization, never the user-installed app.
-            let mut child = Command::new(Path::new("/usr/bin/pkexec"))
-                .arg("/usr/bin/tee")
-                .arg(path)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .spawn()?;
-            let write_result = child.stdin.take().unwrap().write_all(data.as_bytes());
-            if !child.wait()?.success() {
-                return Err(io::Error::other(
-                    super::ui_text("Настройка не применена. Проверьте авторизацию polkit.", "Setting not applied. Check polkit authorization."),
-                ));
-            }
-            write_result?;
+    let mut privileged = Vec::new();
+    for path in paths {
+        if fs::read_to_string(path)?.trim() == value {
+            continue;
         }
-        result => result?,
+        match fs::write(path, &data) {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => privileged.push(path),
+            result => result?,
+        }
     }
-    if fs::read_to_string(path)?.trim() != value {
-        return Err(io::Error::other(super::ui_text("Устройство не подтвердило новое значение", "The device did not confirm the new value")));
+    if !privileged.is_empty() {
+        // One authorization per distinct value, not one dialog per CPU. Only
+        // system tee is elevated. All paths come from kernel device discovery.
+        let mut child = Command::new("/usr/bin/pkexec")
+            .arg("/usr/bin/tee")
+            .args(privileged)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()?;
+        let write_result = child.stdin.take().unwrap().write_all(data.as_bytes());
+        if !child.wait()?.success() {
+            return Err(io::Error::other(super::ui_text(
+                "Настройка не применена. Проверьте авторизацию polkit.",
+                "Setting not applied. Check polkit authorization.",
+            )));
+        }
+        write_result?;
+    }
+    for path in paths {
+        if fs::read_to_string(path)?.trim() != value {
+            return Err(io::Error::other(super::ui_text("Устройство не подтвердило новое значение", "The device did not confirm the new value")));
+        }
     }
     Ok(())
 }

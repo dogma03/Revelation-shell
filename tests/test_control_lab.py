@@ -33,6 +33,7 @@ class TemporaryHome(unittest.TestCase):
 class Scenes(TemporaryHome):
     def test_panels_power_and_mouse(self):
         env, entry = BENCH["stage"](self.home, settings={"panelAnimations": False}, count=0)
+        BENCH["stub"](self.home / "bin/kiroshi-control", 'echo "$@" >> "$HOME/navigation"')
         BENCH["stub"](self.home / "bin/python3", """
 case "$2" in
     */vxe.py)
@@ -61,6 +62,7 @@ done""")
         shutil.copyfile(ROOT / "tests/check-panel-stack.qml", entry)
         log = BENCH["run_scene"](env, entry)
         self.assertIn("Panel stacks OK", log)
+        self.assertEqual((self.home / "navigation").read_text().strip(), "--section performance")
         self.assertNotRegex(log, "already taken|cell already occupied|Layout polish|recursive rearrange")
         self.assertEqual((self.home / "mouse.log").read_text().splitlines(), ["called"])
         jobs = (self.home / "jobs").read_text().splitlines()
@@ -271,7 +273,15 @@ class Maintenance(TemporaryHome):
                 backup.validate({"appearance":{"panelContents":{"power":bad}}})
         backup.validate({"appearance":{"lightStyle":"average","lightBrightness":65,"lightTempo":"fast",
                                        "lightBrighten":False}})
+        backup.validate({"appearance":{"lightStyle":"wallpaper","lightBrighten":True}})
+        tuning = dict(red=0, green=150, blue=100, saturation=200, minimum=25)
+        backup.validate({"appearance":{"lightStyle":"palette", "lightSlot":1, "lightCalibration":tuning,
+                                       "lightNotifications":True, "lightLayout":False, "autoPresentation":True},
+                         "ascii":{"asciiMusic":True, "asciiClock":True}})
         for key, value in [("lightStyle", "bad"), ("lightBrightness", 101), ("lightBrightness", True),
+                           ("lightSlot",7), ("lightSlot",False), ("lightCalibration",{"red":40}),
+                           ("lightCalibration",dict(tuning,blue=151)), ("lightCalibration",dict(tuning,green=True)),
+                           ("lightCalibration",dict(tuning,saturation=-1)),("autoPresentation",1),
                            ("lightTempo", "bad"), ("lightBrighten", 1), ("keyboardLight", True)]:
             with self.assertRaises(ValueError):
                 backup.validate({"appearance":{key:value}})

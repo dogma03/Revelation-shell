@@ -27,7 +27,7 @@ QtObject {
                                 : mode === "plain" && file.startsWith("/")
             // A fresh key matters when either of the two PNG slots is reused.
             const url = "file://"+file.split("/").map(encodeURIComponent).join("/")+"?v="+encodeURIComponent(revision || "0")
-            frame.info = valid ? {ascii,style,size,url} : null
+            frame.info = valid ? {ascii,style,size,url,file,revision} : null
             frame.loaded = true
         }
         onLoadFailed: { frame.info = null; frame.loaded = true }

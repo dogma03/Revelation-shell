@@ -10,20 +10,21 @@ from urllib.parse import urlsplit, unquote
 CONFIG = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "kiroshi-control.json"
 RULES = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "kiroshi/notification-rules.json"
 ASCII_SWITCHES = ("asciiEnabled asciiShell asciiVolume asciiBrightness asciiPanels asciiNotifications "
-                  "asciiLauncher asciiPower asciiArtwork asciiWebCovers asciiRepel asciiTransition asciiBoot asciiLowBattery asciiCustom asciiLockMark").split()
+                  "asciiLauncher asciiPower asciiArtwork asciiWebCovers asciiRepel asciiMusic asciiClock asciiTransition asciiBoot asciiLowBattery asciiCustom asciiLockMark").split()
 WALLPAPER_STYLES = ("classic", "block", "braille", "matrix", "eye", "glitch", "hex",
                     "lines", "petscii", "flow", "stars", "teletext")
-SWITCHES = ("thermalAlerts healthHistory rememberLayout privacyIndicator panelAnimations adaptivePalette customBorders systemScan edgeWave batteryHistory "
-            "preventIdle minimalBar autoHideBar rotateWallpaper asciiWallpaper pauseCovered pauseHeadphones safeSettings lightBrighten").split()
+SWITCHES = ("thermalAlerts healthHistory rememberLayout privacyIndicator autoPresentation panelAnimations adaptivePalette customBorders systemScan edgeWave batteryHistory "
+            "preventIdle minimalBar autoHideBar rotateWallpaper asciiWallpaper pauseCovered pauseHeadphones safeSettings lightBrighten lightNotifications lightLayout").split()
 GROUPS = {
     "widgets": ("cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week "
                 "storage swatches nowPlaying uptime inbox yearDots widgetOrder artSpectrum artWeather "
                 "artPlanet artAquarium artTree artCover artSigil activity processes ioMap latency topology monitorWidgets pauseCovered").split(),
     "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity", "systemScan", "edgeWave"],
-    "appearance": ["lightBrightness", "lightBrighten", "lightStyle", "lightTempo", "panelContents", "panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
+    "appearance": ["lightBrightness", "lightBrighten", "lightStyle", "lightTempo", "lightSlot", "lightCalibration", "lightNotifications", "lightLayout",
+                   "panelContents", "panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
                    "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize", "panelShade", "adaptivePalette",
                    "customBorders", "borderWidth", "borderOpacity", "borderActive", "borderInactive",
-                   "borderCorners", "pingHost", "processSort", "rememberLayout", "privacyIndicator", "windowRules", "pauseHeadphones", "safeSettings"],
+                   "borderCorners", "pingHost", "processSort", "rememberLayout", "privacyIndicator", "autoPresentation", "windowRules", "pauseHeadphones", "safeSettings"],
     "power": ["powerMode", "preventIdle", "batteryHistory", "healthHistory", "batteryTarget", "thermalAlerts", "ssdLimit", "gpuLimit"],
 }
 SECTIONS = {*GROUPS, "notifications"}
@@ -41,7 +42,7 @@ BAR_ACTIONS = set(("off launcher calendar notifications dnd audio up down mute m
 PANEL_BLOCKS = {
     "power": ("header minimal privacy idle actions", "actions"),
     "actions": ("lock screenshot logout suspend reboot shutdown", "lock"),
-    "battery": ("charge rate time forecast health capacity history", "charge"),
+    "battery": ("charge profile rate time forecast health capacity history", "charge"),
     "calendar": ("header week days today", "days"),
     "notifications": ("header count list footer", "list"),
     "wifi": ("header status list footer", "header"),
@@ -164,7 +165,13 @@ def validate(sections):
             elif key == "conditionalModules":
                 ok = isinstance(value, list) and all(item in ("battery", "mic", "updates") for item in value)
             elif key == "lightStyle":
-                ok = value in ("dominant", "average")
+                ok = value in ("dominant", "average", "palette", "wallpaper")
+            elif key == "lightSlot":
+                ok = type(value) is int and 0 <= value <= 6
+            elif key == "lightCalibration":
+                limits = dict(saturation=200, minimum=100, red=150, green=150, blue=150)
+                ok = (isinstance(value, dict) and value.keys() == limits.keys()
+                      and all(type(v) is int and 0 <= v <= limits[k] for k, v in value.items()))
             elif key == "lightBrightness":
                 ok = type(value) is int and 10 <= value <= 100
             elif key == "lightTempo":
@@ -225,7 +232,7 @@ def validate(sections):
             elif key in ("accent", "asciiColor", "borderActive", "borderInactive"):
                 ok = isinstance(value, str) and (value == "" or re.fullmatch(r"#[0-9a-fA-F]{6}", value))
             else:
-                ok = value in ("ultra", "eco", "balanced", "performance")
+                ok = key == "powerMode" and value in ("maximum", "ultra", "eco", "balanced", "performance")
             if not ok:
                 raise ValueError(label("Недопустимое значение в разделе ", "Invalid value in section: ") + group)
 

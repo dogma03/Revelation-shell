@@ -113,7 +113,7 @@ class Startup(unittest.TestCase):
     def test_disabled(self):
         self.assertFalse(boot.disabled({}))
         for settings in ({"asciiEnabled": False}, {"asciiBoot": False},
-                         {"powerMode": "eco"}, {"powerMode": "ultra"}):
+                         {"powerMode": "eco"}, {"powerMode": "ultra"}, {"powerMode": "maximum"}):
             self.assertTrue(boot.disabled(settings))
 
     def test_preview_does_not_consume_startup(self):

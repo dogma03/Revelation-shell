@@ -46,12 +46,12 @@ QtObject {
     property string previous: ""
     property bool dirty: false
     readonly property IdleMonitor idle: IdleMonitor {
-        enabled: history.tracking || history.diagnosing
+        enabled: !WidgetPrefs.maximumSaving && (history.tracking || history.diagnosing)
         timeout: 60
         respectInhibitors: false
     }
     readonly property string current: {
-        if (!tracking || !appsReady || locked || idle.isIdle || WidgetPrefs.presenting) return ""
+        if (!tracking || !appsReady || locked || WidgetPrefs.maximumSaving || idle.isIdle || WidgetPrefs.presenting) return ""
         const window = ToplevelManager.activeToplevel
         const id = window?.activated ? window.appId || "" : ""
         return id.replace(/[\u0000-\u001f\u007f]/g,"").trim().slice(0,128)
@@ -159,7 +159,7 @@ QtObject {
         }
         since = now
         previous = next
-        if (now-lastSave >= 60000 || now < lastSave || locked || idle.isIdle || WidgetPrefs.presenting)
+        if (now-lastSave >= 60000 || now < lastSave || locked || WidgetPrefs.maximumSaving || idle.isIdle || WidgetPrefs.presenting)
             saveDay()
     }
     function receive(line) {
@@ -202,7 +202,7 @@ QtObject {
             if (dirty) saveDay()
         } else if (name === "battery" && charting) {
             battery = Array.isArray(data) ? data.filter(p => Array.isArray(p) && (p.length === 3 || (p.length === 4
-                && ["ultra","eco","balanced","performance"].includes(p[3])))
+                && WidgetPrefs.powerModes.includes(p[3])))
                 && p.slice(0,3).every(Number.isFinite) && p[0] <= now && p[0] > now-86400000
                 && p[1] >= 0 && p[1] <= 100).slice(-289) : []
             batteryReady = true

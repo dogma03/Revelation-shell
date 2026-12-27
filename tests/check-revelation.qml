@@ -56,17 +56,36 @@ ShellRoot {
             check(KbLayout.activeCode === "US" && KbLayout.switches === 2,"restore terminal once")
             Sys.telemetry.history.locked = true
             check(!CaptureFeed.active && !CaptureFeed.streams.length,"stop device monitor at lock")
-            WidgetPrefs.saveValues({rememberLayout:false,privacyIndicator:false,presenting:true})
+            WidgetPrefs.saveValues({rememberLayout:false,privacyIndicator:false})
             Sys.telemetry.history.locked = false
             check(typing.choices.size === 0,"disable layout memory")
             check(!CaptureFeed.active && !CaptureFeed.streams.length,"discard captures on disable")
+            check(!WidgetPrefs.presenting && CaptureFeed.watching,"only screen sharing activates privacy")
+            CaptureFeed.accept(JSON.stringify([
+                {id:11,type:"Node",info:{props:{"media.class":"Video/Source","node.name":"xdpw-screen-cast"}}},
+                {id:12,type:"Node",info:{props:{"media.class":"Stream/Input/Video","client.id":14}}},
+                {id:14,type:"Client",info:{props:{"application.name":"Discord"}}},
+                {id:13,type:"Link",info:{"output-node-id":11,"input-node-id":12,state:"active"}}
+            ]))
+            break
+        }
+        case 5: {
+            check(WidgetPrefs.presenting && !CaptureFeed.active && !CaptureFeed.streams.length,"share without badge")
             QuickTimers.update([{due:Date.now()-1,label:"secret"}])
             check(QuickTimers.suggestions("таймер ")[0].name !== "secret","hide private name")
             QuickTimers.tick()
             check(!QuickTimers.entries.length,"timer expired")
+            CaptureFeed.accept('[{"id":13,"info":null}]')
+            break
+        }
+        case 6: {
+            check(!WidgetPrefs.presenting,"restore after sharing")
+            WidgetPrefs.save("autoPresentation",false)
+            check(!CaptureFeed.watching, "end the unused subscription")
             break
         }
         default:
+            check(!CaptureFeed.monitor.running,"release the unused monitor")
             console.log("Revelation session checks passed")
             Qt.quit()
         }

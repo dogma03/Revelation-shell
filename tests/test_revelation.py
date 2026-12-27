@@ -222,6 +222,7 @@ class Session(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
             for path in ["control/WidgetPrefs.qml","quickshell/WallpaperFrame.qml","quickshell/WallpaperField.qml",
+                         "quickshell/WallpaperRhythm.qml","quickshell/WallpaperClock.qml",
                          "lock/WallpaperTransition.qml","lock/Transition.js","lock/Cells.js"]:
                 shutil.copy(ROOT/path,tmp)
             shutil.copy(ROOT/"tests/check-wallpaper-frame.qml",tmp/"shell.qml")

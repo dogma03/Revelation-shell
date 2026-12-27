@@ -71,6 +71,44 @@ class Session(unittest.TestCase):
             self.run_edit("bind", preset="spawn,run", mods="CTRL", key="Y")
         self.assertEqual(self.conf.read_bytes(), self.initial)
 
+    def test_external_mouse_native_setting_roundtrip_and_live_apply(self):
+        with patch.dict(os.environ, {"MANGO_INSTANCE_SIGNATURE":"fake"}), \
+                patch.object(self.session.subprocess, "run") as send:
+            send.return_value.returncode = 0
+            send.return_value.stdout = b'{"success":true}'
+            state = self.session.run({"action":"readTouchpad"})
+            self.assertFalse(state["enabled"])
+            self.assertEqual(self.initial, self.conf.read_bytes())
+            data = self.run_edit("setTouchpad", enabled=True)
+            self.assertTrue(data["enabled"] and data["sent"])
+            self.assertEqual(self.conf.read_bytes(), b"# Revelation external mouse\r\ntrackpad_send_events_mode=2\r\n"+self.initial)
+            self.assertEqual(send.call_args.args[0], ["mmsg", "dispatch", "setoption,trackpad_send_events_mode,2"])
+            with self.assertRaisesRegex(self.session.Problem,"changed"):
+                self.run_edit("setTouchpad",enabled=False)
+            self.session.run(dict(action="setTouchpad",revision=data["revision"],enabled=False))
+            self.assertEqual(self.initial, self.conf.read_bytes())
+            self.assertEqual(send.call_args.args[0][-1], "setoption,trackpad_send_events_mode,0")
+            self.assertEqual(send.call_count,2)
+
+    def test_preserve_manual_trackpad_settings_and_includes(self):
+        original = b"disable_trackpad=0\n  trackpad_send_events_mode = 0  # custom"
+        self.conf.write_bytes(original)
+        def switch(enable):
+            state = self.session.run({"action":"readTouchpad"})
+            return self.session.run(dict(action="setTouchpad",revision=state["revision"],enabled=enable))
+        with self.assertRaisesRegex(self.session.Problem,"invalid"):
+            switch("2")
+        switch(True)
+        self.assertEqual(self.conf.read_bytes(),original.replace(b"= 0",b"= 2"))
+        switch(False)
+        self.assertEqual(self.conf.read_bytes(),original)
+        for data in (b"disable_trackpad=1", b"trackpad_send_events_mode=1", b"source=other.conf"):
+            self.conf.write_bytes(data)
+            (self.conf.parent/"other.conf").write_text("trackpad_send_events_mode=0\n")
+            with self.assertRaisesRegex(self.session.Problem,"disabled|readonly"):
+                switch(True)
+            self.assertEqual(self.conf.read_bytes(),data)
+
     def test_remove_only_owned_additions(self):
         with self.assertRaisesRegex(self.session.Problem, "readonly"):
             self.run_edit("removeShortcut", line=0)

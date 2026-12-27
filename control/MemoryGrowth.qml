@@ -22,9 +22,9 @@ ColumnLayout {
         PageAction {
             theme: page.theme
             objectName: "growthToggle"
-            marked: WidgetPrefs.memoryTracking
+            marked: WidgetPrefs.values.memoryTracking === true
             text: marked ? WidgetPrefs.label("Наблюдение включено","Monitoring on") : WidgetPrefs.label("Начать наблюдение","Start monitoring")
-            onClicked: { WidgetPrefs.save("memoryTracking",!WidgetPrefs.memoryTracking); refresh.restart() }
+            onClicked: { WidgetPrefs.save("memoryTracking",!marked); if (WidgetPrefs.memoryTracking) refresh.restart() }
         }
         Item { Layout.fillWidth: true }
         Label {
@@ -33,8 +33,8 @@ ColumnLayout {
         }
     }
     Hint {
-        text: WidgetPrefs.label("Проверяем память RSS твоих процессов каждые 5 минут. Наблюдение продолжается, когда Control закрыт. История хранится в памяти и очищается при блокировке, демонстрации экрана или отключении.",
-                                "Sample your processes’ RSS every 5 minutes, even with Control closed. In-memory history clears when locked, presenting or disabled.")
+        text: WidgetPrefs.label("Проверяем память RSS твоих процессов каждые 5 минут. Наблюдение продолжается, когда Control закрыт. История хранится в памяти и очищается при блокировке, демонстрации экрана, максимальной экономии или отключении.",
+                                "Sample your processes’ RSS every 5 minutes, even with Control closed. In-memory history clears on lock, screen sharing, maximum saving or disabling the monitor.")
     }
     Hint {
         text: WidgetPrefs.label("Метка ▲ означает рост минимум на 128 МиБ и 10% за два часа с подъёмом хотя бы в пяти из шести интервалов. Это повод проверить приложение. Похожий рост возможен при заполнении кэша.",
@@ -43,9 +43,10 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        visible: WidgetPrefs.memoryTracking
+        visible: WidgetPrefs.values.memoryTracking === true
         color: page.theme.accent
-        text: source.offline ? WidgetPrefs.label("Запусти обновлённую оболочку Revelation.","Start the updated Revelation shell.")
+        text: WidgetPrefs.maximumSaving ? WidgetPrefs.label("Наблюдение приостановлено на время максимальной экономии.","Monitoring is paused during maximum saving.")
+              : source.offline ? WidgetPrefs.label("Запусти обновлённую оболочку Revelation.","Start the updated Revelation shell.")
               : !page.report ? WidgetPrefs.label("Ожидаю данные оболочки…","Waiting for Shell…")
               : page.report.samples < 25 ? WidgetPrefs.label("Сбор данных · ","Collecting data · ")+page.report.samples+" / 25"
               : WidgetPrefs.label("Устойчивый рост · ","Sustained growth · ")+page.report.flagged

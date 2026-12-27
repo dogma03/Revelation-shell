@@ -25,14 +25,14 @@ ColumnLayout {
     }
     function watts(value) { return value.toLocaleString(WidgetPrefs.locale,"f",2)+WidgetPrefs.label(" Вт"," W") }
     function mode(key) {
-        return ({eco:WidgetPrefs.label("Экономия","Eco"),ultra:WidgetPrefs.label("Макс. экономия","Ultra saving"),
-            performance:WidgetPrefs.label("Производительность","Performance"),balanced:WidgetPrefs.label("Баланс","Balanced")})[key] || key
+        return WidgetPrefs.powerModes.includes(key) ? WidgetPrefs.powerNames[key] : key
     }
     function diff(a,b) {
         const labels = {
             mode:WidgetPrefs.label("питание","power"), minimal:WidgetPrefs.label("минимализм","minimal mode"),
             widgets:WidgetPrefs.label("виджеты","widgets"), pause:WidgetPrefs.label("пауза виджетов","widget pause"),
             panels:WidgetPrefs.label("панели","panels"),speed:WidgetPrefs.label("скорость анимаций","animation speed"),
+            lighting:WidgetPrefs.label("подсветка клавиатуры","keyboard lighting"),
             effects:WidgetPrefs.label("эффекты ASCII","ASCII effects"),motion:WidgetPrefs.label("анимация ASCII","ASCII animation"),
             shade:WidgetPrefs.label("затемнение","panel shade"),rotate:WidgetPrefs.label("ротация обоев","wallpaper rotation"),
             ascii:"ASCII",wave:WidgetPrefs.label("волна","wave"),wallpaper:WidgetPrefs.label("обои ASCII","ASCII wallpaper"),

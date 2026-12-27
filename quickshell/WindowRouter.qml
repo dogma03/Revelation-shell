@@ -7,7 +7,7 @@ QtObject {
     required property var feed
     required property bool restoring
     readonly property bool routing: WidgetPrefs.windowRules.length > 0
-    readonly property bool pausing: WidgetPrefs.pauseCovered
+    readonly property bool pausing: WidgetPrefs.pauseCovered || WidgetPrefs.asciiMusic || WidgetPrefs.asciiClock
     readonly property bool watching: routing || pausing
     readonly property bool usable: feed.ready && !feed.failed
     property var seen: null
@@ -35,15 +35,22 @@ QtObject {
             Theme.barPosition === "bottom" ? Theme.barHeight : 0))
         .map(s => s.name)
     // Restore immediately, but avoid unloading widgets in the middle of a drag.
+    property var occluded: []
+    readonly property var paused: WidgetPrefs.pauseCovered ? occluded : []
+    onPausedChanged: WidgetPrefs.coveredOutputs = paused
+    onOccludedChanged: WidgetPrefs.coveredWallpapers = occluded
     onHiddenChanged: {
-        const active = WidgetPrefs.coveredOutputs.filter(name => hidden.includes(name))
-        if (active.length !== WidgetPrefs.coveredOutputs.length) WidgetPrefs.coveredOutputs = active
+        const active = occluded.filter(name => hidden.includes(name))
+        if (active.length !== occluded.length) occluded = active
         if (hidden.length === active.length) delay.stop()
         else if (!delay.running) delay.start()
     }
     readonly property Timer delay: Timer {
         interval: 300
-        onTriggered: WidgetPrefs.coveredOutputs = router.hidden
+        onTriggered: router.occluded = router.hidden
     }
-    Component.onDestruction: WidgetPrefs.coveredOutputs = []
+    Component.onDestruction: {
+        WidgetPrefs.coveredOutputs = []
+        WidgetPrefs.coveredWallpapers = []
+    }
 }

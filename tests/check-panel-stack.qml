@@ -117,6 +117,9 @@ ShellRoot {
                               "smaller outline and stable layout with ASCII off")
                     WidgetPrefs.save("asciiShell",true)
                     win.check(win.stats.watchMemory && win.stats.growth?.count === 8,"growth sample")
+                    const profile = win.find(battery, "batteryProfile")
+                    win.check(profile.visible && profile.text.includes(WidgetPrefs.powerNames.balanced), "power mode in battery")
+                    profile.click()
                     for (const panel of win.panels) win.verifyLayout(panel,false)
                     win.check(power.items[0]?.label === "lock" && power.items.length === 6,"normal power commands")
                     win.verifyPowerIcons()
@@ -135,6 +138,7 @@ ShellRoot {
                 case 3:
                     win.check(!win.stats.mouse.watching && !win.stats.watchMemory && !win.stats.growth,"lock clears data")
                     win.check(!win.find(bar.contentItem,"mouseBatteryLabel").visible,"mouse hidden while locked")
+                    win.check(!win.find(battery, "batteryProfile").visible, "hide power mode in battery")
                     for (const panel of win.panels) win.verifyLayout(panel,true)
                     win.check(power.items.length === 1 && power.items[0].label === "lock","lock retained")
                     win.check(win.blocks(wifi).some(c => c.Layout.row === wifi.slot("list")), "networks with hidden status")

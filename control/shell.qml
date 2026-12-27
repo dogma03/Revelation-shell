@@ -44,6 +44,7 @@ ShellRoot {
         Revelation.ControlPalette { id: theme }
         color: theme.background
         readonly property color accent: theme.accent
+        readonly property var lightColors: WidgetPrefs.lightColors(theme.rawAccent,theme.wal.scheme)
         readonly property color ink: theme.ink
         readonly property color muted: theme.muted
         readonly property color surface: theme.surface
@@ -114,6 +115,11 @@ ShellRoot {
         property var firmware: ({active:"", targets:{}})
         property string powerError: ""
         readonly property string firmwareTarget: firmware.targets?.[WidgetPrefs.powerMode] || ""
+        readonly property bool powerBusy: probe.running || switchPower.running || powerWriter.running || chargeWriter.running
+        readonly property bool needsTuning: WidgetPrefs.maximumSaving && (firmware.boostEnabled === true
+            || (!!firmwareTarget && firmwareTarget !== firmware.active) || firmware.eppSaving < firmware.eppTotal)
+        readonly property bool needsRestore: !WidgetPrefs.maximumSaving && (!!firmware.maximumManaged
+            || (!!firmware.boostManaged && !WidgetPrefs.ultraSaving))
         onPageChanged: {
             navigate.stop()
             toolMessage = ""
@@ -146,24 +152,34 @@ ShellRoot {
             return WidgetPrefs.label(labels[key] || key, key)
         }
         function selectPower(mode) {
+            if (powerBusy || !WidgetPrefs.powerModes.includes(mode)) return
             powerError = ""
-            const limit = mode === "ultra" && firmware.boostEnabled === true
-            if (limit || (mode !== "ultra" && firmware.boostManaged)) {
-                boostWriter.mode = mode
-                boostWriter.exec([Quickshell.env("KIROSHI_CONTROL_BIN"), "power-boost",
-                                  limit ? "off" : "restore"])
-            } else {
-                WidgetPrefs.save("powerMode", mode)
+            const maximum = mode === "maximum" || WidgetPrefs.maximumSaving || !!firmware.maximumManaged
+            const boost = mode === "ultra" ? firmware.boostEnabled === true : !!firmware.boostManaged
+            // Display, lighting and shell changes work even without an authorization agent.
+            if (maximum || !boost) WidgetPrefs.save("powerMode", mode)
+            if (maximum && WidgetPrefs.powerMode !== mode) return
+            if (maximum || boost) {
+                powerWriter.mode = mode
+                powerWriter.saved = maximum
+                powerWriter.exec([Quickshell.env("KIROSHI_CONTROL_BIN"), "power-mode", mode])
             }
         }
         Process {
-            id: boostWriter
+            id: powerWriter
             environment: ({KIROSHI_LANGUAGE: WidgetPrefs.language})
             property string mode: ""
-            stderr: SplitParser { onRead: line => win.powerError = line }
+            property bool saved: false
             onExited: code => {
-                if (code === 0) WidgetPrefs.save("powerMode", mode)
-                else if (!win.powerError) win.powerError = WidgetPrefs.label("Не удалось изменить CPU Boost", "Could not change CPU Boost")
+                if (code === 0) {
+                    if (!saved) WidgetPrefs.save("powerMode", mode)
+                } else if (mode === "maximum") {
+                    win.powerError = WidgetPrefs.label("Оболочка перешла в режим экономии. Не все настройки ноутбука применены. Проверь авторизацию polkit.",
+                        "Shell power saving is on. Some laptop settings were not applied. Check polkit authorization.")
+                } else {
+                    win.powerError = WidgetPrefs.label("Не удалось изменить все настройки ноутбука. Проверь авторизацию polkit и повтори попытку.",
+                        "Could not change all laptop settings. Check polkit authorization and retry.")
+                }
                 probe.running = true
             }
         }
@@ -499,16 +515,25 @@ ShellRoot {
                         visible: active
                         sourceComponent: ColumnLayout {
                             spacing: 12
+                            Section { objectName: "jump-presentation"; text: WidgetPrefs.label("Режим демонстрации","Presentation mode") }
                             SettingCheck {
                                 objectName: "presenting"
-                                text: WidgetPrefs.label("Режим демонстрации экрана", "Presentation mode")
-                                checked: WidgetPrefs.presenting
-                                onClicked: WidgetPrefs.save("presenting", checked)
+                                text: WidgetPrefs.label("Скрывать личное во время трансляции экрана", "Hide personal details while sharing the screen")
+                                checked: WidgetPrefs.autoPresentation
+                                onClicked: WidgetPrefs.save("autoPresentation", checked)
                             }
                             Hint {
                                 text: WidgetPrefs.label(
-                                    "Скрывает всплывающие уведомления и их историю, заголовки окон, буфер обмена и личные виджеты Revelation. Содержимое программ остаётся видно.",
-                                    "Hides Revelation notifications, history, window titles, clipboard entries and personal widgets. Other applications remain visible.")
+                                    "При показе экрана через PipeWire в Discord или браузере Revelation скрывает уведомления, заголовки, буфер обмена и личные виджеты. После показа они возвращаются. Отдельные вкладки браузера могут быть не видны PipeWire.",
+                                    "Revelation hides notifications, titles, clipboard entries and personal widgets when Discord or a browser shares a screen over PipeWire. They return when sharing stops. Browser tab sharing may bypass PipeWire.")
+                            }
+                            Hint {
+                                visible: WidgetPrefs.autoPresentation
+                                color: WidgetPrefs.presenting ? win.accent : win.muted
+                                text: WidgetPrefs.presenting ? WidgetPrefs.label("Идёт трансляция · личные данные скрыты", "Sharing · personal details hidden")
+                                    : WidgetPrefs.shareState === "unavailable" ? WidgetPrefs.label("PipeWire недоступен · трансляции не определяются", "PipeWire unavailable · sharing detection paused")
+                                    : WidgetPrefs.shareState === "idle" ? WidgetPrefs.label("Нет активной трансляции", "No active screen share")
+                                    : WidgetPrefs.label("Ожидание ответа оболочки", "Waiting for the shell")
                             }
                             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
                             Section { objectName: "jump-screenshot"; text: WidgetPrefs.label("Оптика", "Optics") }
@@ -837,6 +862,8 @@ ShellRoot {
                                     : WidgetPrefs.label("Нажми на индикатор в баре, чтобы узнать приложение. Доступны потоки PipeWire и открытые камеры V4L2. Прямые захваты экрана без PipeWire могут быть невидимы.",
                                         "Click the indicator to see apps. Includes PipeWire streams and open V4L2 cameras. Screen capture outside PipeWire may be invisible.")
                             }
+                            Section { objectName: "jump-touchpad"; text: WidgetPrefs.label("Тачпад · MangoWM","Touchpad · MangoWM") }
+                            Revelation.TouchpadSettings { theme: win; Layout.fillWidth: true }
                             Section { objectName: "jump-typing"; text: WidgetPrefs.label("Раскладка клавиатуры","Keyboard layout") }
                             SettingCheck {
                                 objectName: "rememberLayout"
@@ -900,8 +927,8 @@ ShellRoot {
                             }
                             Hint {
                                 text: WidgetPrefs.label(
-                                    "Только за сегодня. В локальный файл попадают идентификаторы приложений и суммарное время. Учёт на паузе при блокировке, демонстрации и после минуты бездействия.",
-                                    "Today only. The local file contains app IDs and total time. Tracking pauses when locked, presenting or idle for one minute.")
+                                    "Только за сегодня. В локальный файл попадают идентификаторы приложений и суммарное время. Учёт приостанавливается при блокировке, демонстрации экрана, максимальной экономии и после минуты бездействия.",
+                                    "Today only. The local file contains app IDs and total time. Tracking pauses when locked, sharing the screen, using maximum saving or idle for one minute.")
                             }
                             Hint { visible: !!text; color: win.accent; text: win.toolMessage }
                         }
@@ -955,6 +982,25 @@ ShellRoot {
                             }
                             Section { objectName: "jump-interaction"; text: WidgetPrefs.label("Обои и заставка","Wallpaper and screensaver") }
                             SettingCheck {
+                                objectName: "asciiMusic"
+                                text: WidgetPrefs.label("Изменять яркость и плотность символов в такт музыке", "Pulse glyph brightness and density with music")
+                                enabled: WidgetPrefs.asciiEnabled
+                                checked: WidgetPrefs.asciiSelected("asciiMusic")
+                                onClicked: WidgetPrefs.save("asciiMusic",checked)
+                            }
+                            SettingCheck {
+                                objectName: "asciiClock"
+                                text: WidgetPrefs.label("Часы из символов в центре обоев", "Clock formed by wallpaper glyphs")
+                                enabled: WidgetPrefs.asciiEnabled
+                                checked: WidgetPrefs.asciiSelected("asciiClock")
+                                onClicked: WidgetPrefs.save("asciiClock",checked)
+                            }
+                            Action {
+                                visible: !WidgetPrefs.asciiWallpaper
+                                text: WidgetPrefs.label("Перейти к настройкам ASCII-обоев", "Open ASCII wallpaper settings")
+                                onClicked: win.goTo("wallpaper")
+                            }
+                            SettingCheck {
                                 objectName: "asciiRepel"
                                 text: WidgetPrefs.label("Раздвигать символы вокруг курсора", "Displace glyphs around the pointer")
                                 enabled: WidgetPrefs.asciiEnabled
@@ -970,8 +1016,8 @@ ShellRoot {
                             }
                             Hint {
                                 text: WidgetPrefs.label(
-                                    "Курсор влияет только на ASCII-обои из раздела «Оформление». Переход работает с любыми обоями. Оба эффекта отключаются при энергосбережении и демонстрации экрана.",
-                                    "The pointer effect needs ASCII wallpaper under Appearance. The transition works with any wallpaper. Both effects pause while saving power or presenting.")
+                                    "Для музыки, часов и реакции на курсор включи ASCII-обои в «Оформлении». Звук анализирует CAVA. В минимализме, при энергосбережении и трансляции эти эффекты на паузе. Переход работает с любыми обоями.",
+                                    "Music, clock and pointer effects require ASCII wallpaper under Appearance. CAVA analyzes audio. The effects pause in minimal mode, power saving or screen sharing. The transition works with any wallpaper.")
                             }
                             Revelation.ArtSettings { id: artSettings; theme: win; Layout.fillWidth: true }
                             Section { text: WidgetPrefs.label("Запуск оболочки","Shell startup") }
@@ -2048,8 +2094,13 @@ ShellRoot {
                         }
                         SettingCheck {
                             text: WidgetPrefs.label("Менять обои случайным образом каждые 10 минут", "Change to a random wallpaper every 10 minutes")
-                            checked: WidgetPrefs.rotateWallpaper
+                            checked: WidgetPrefs.values.rotateWallpaper === true
                             onClicked: WidgetPrefs.save("rotateWallpaper", checked)
+                        }
+                        Hint {
+                            visible: WidgetPrefs.maximumSaving && WidgetPrefs.values.rotateWallpaper === true
+                            text: WidgetPrefs.label("Смена обоев приостановлена на время максимальной экономии.",
+                                                    "Wallpaper rotation is paused during maximum saving.")
                         }
                         Section { objectName: "jump-palettes"; text: WidgetPrefs.label("Кастомные палитры", "Custom palettes") }
                         Label {
@@ -2336,6 +2387,11 @@ ShellRoot {
                         Hint { visible: !!text; color: win.accent; text: win.toolMessage }
                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
                         Section { objectName: "jump-refresh"; text: WidgetPrefs.label("Частота встроенного экрана","Internal display refresh rate") }
+                        Hint {
+                            visible: WidgetPrefs.maximumSaving
+                            text: WidgetPrefs.label("Максимальная экономия временно снижает частоту до ближайшей к 60 Гц. Выбранные ниже частоты сохраняются.",
+                                "Maximum saving temporarily lowers the rate to the closest mode to 60 Hz. Your choices below are kept.")
+                        }
                         RowLayout {
                             Layout.fillWidth: true
                             SettingCheck {
@@ -2414,31 +2470,62 @@ ShellRoot {
                         Section { objectName: "jump-performance"; text: WidgetPrefs.label("Производительность","Performance") }
                         Repeater {
                             model: [
-                                ["ultra",WidgetPrefs.label("Макс. экономия", "Ultra saving"),WidgetPrefs.label("Отключает CPU Boost при поддержке драйвером и убирает виджеты рабочего стола. Метрики раз в минуту, в открытой панели — раз в 5 с.", "Disables CPU Boost on supported drivers and hides desktop widgets. Metrics update every minute, or every 5 seconds in an open panel.")],
-                                ["eco",WidgetPrefs.label("Экономия", "Power saving"),WidgetPrefs.label("Метрики раз в 30 с, в открытой панели — раз в 3 с. Музыкальный спектр отключён, заставка блокировки статична.", "Metrics update every 30 seconds, or every 3 seconds in an open panel. The music spectrum is off and the lock screen is static.")],
-                                ["balanced",WidgetPrefs.label("Баланс", "Balanced"),WidgetPrefs.label("Обычный ритм оболочки: по умолчанию 8 с на рабочем столе и 1 с в открытой панели. Спектр и анимации включены.", "Metrics update every 8 seconds on the desktop and every second in an open panel. Spectrum and animations are enabled.")],
-                                ["performance",WidgetPrefs.label("Производительность", "Performance"),WidgetPrefs.label("Более частое обновление графиков: раз в 2 с на рабочем столе и раз в 1 с в панели.", "Charts update every 2 seconds on the desktop and every second in an open panel.")]
+                                ["maximum",WidgetPrefs.label("Включает тихий профиль и экономию ЦП, отключает Boost, виджеты и подсветку клавиатуры. Яркость до 30%, частота около 60 Гц. Может потребоваться пароль.",
+                                    "Uses quiet firmware and a power-efficient CPU profile. Turns off Boost, widgets and keyboard lights. Targets 30% brightness or less and 60 Hz. May require a password.")],
+                                ["ultra",WidgetPrefs.label("Отключает CPU Boost, виджеты и эффекты OpenRGB. Метрики раз в минуту, в открытой панели раз в 5 с.",
+                                    "Disables CPU Boost, widgets and OpenRGB effects. Metrics update every minute, or every 5 seconds in an open panel.")],
+                                ["eco",WidgetPrefs.label("Метрики раз в 30 с, в открытой панели раз в 3 с. Спектр отключён, заставка блокировки статична.",
+                                    "Metrics update every 30 seconds, or every 3 seconds in an open panel. Spectrum is off and the lock screen is static.")],
+                                ["balanced",WidgetPrefs.label("Метрики раз в 8 с на рабочем столе и раз в секунду в панели. Спектр и анимации включены.",
+                                    "Metrics update every 8 seconds on the desktop and every second in an open panel. Spectrum and animations are enabled.")],
+                                ["performance",WidgetPrefs.label("Графики обновляются раз в 2 с на рабочем столе и раз в секунду в панели.",
+                                    "Charts update every 2 seconds on the desktop and every second in an open panel.")]
                             ]
                             RowLayout {
                                 id: powerRow
                                 required property var modelData
                                 Layout.fillWidth: true
                                 Action {
-                                    Layout.preferredWidth: 184
-                                    text: powerRow.modelData[1]
+                                    objectName: "power-" + powerRow.modelData[0]
+                                    Layout.preferredWidth: 204
+                                    text: WidgetPrefs.powerNames[powerRow.modelData[0]]
                                     marked: WidgetPrefs.powerMode === powerRow.modelData[0]
-                                    enabled: !switchPower.running && !boostWriter.running && !probe.running
+                                    enabled: !win.powerBusy
                                     onClicked: win.selectPower(powerRow.modelData[0])
                                 }
-                                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: powerRow.modelData[2]; color: win.muted }
+                                Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: powerRow.modelData[1]; color: win.muted }
                             }
                         }
                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
+                        Hint {
+                            visible: WidgetPrefs.maximumSaving
+                            text: WidgetPrefs.label("На паузе смена обоев, проверка пакетов, наблюдение за памятью и приложениями. Выбери другой режим для возврата настроек.",
+                                "Wallpaper rotation, package checks, memory and app tracking are paused. Choose another mode to restore settings.")
+                        }
+                        Hint {
+                            objectName: "powerResult"
+                            visible: !!text
+                            color: win.accent
+                            text: powerWriter.running ? WidgetPrefs.label("Применяю настройки ноутбука…","Applying laptop settings…") : win.powerError
+                        }
+                        Action {
+                            objectName: "retryPower"
+                            visible: !win.powerBusy && (win.needsTuning || win.needsRestore)
+                            text: win.needsRestore ? WidgetPrefs.label("Вернуть настройки ноутбука","Restore laptop settings")
+                                : WidgetPrefs.label("Применить экономию к ноутбуку","Apply saving to laptop")
+                            onClicked: win.selectPower(WidgetPrefs.powerMode)
+                        }
+                        Hint {
+                            objectName: "powerEpp"
+                            visible: WidgetPrefs.maximumSaving && win.firmware.eppTotal > 0
+                            text: WidgetPrefs.label("Экономный режим ЦП (EPP)  ·  ","CPU power preference (EPP)  ·  ")
+                                + (win.firmware.eppSaving || 0) + " / " + (win.firmware.eppTotal || 0)
+                        }
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.Wrap
                             visible: WidgetPrefs.ultraSaving || !!win.firmware.boostManaged
                             text: win.firmware.boostEnabled === false ? WidgetPrefs.label("CPU Boost отключён.", "CPU Boost is off.")
-                                : win.firmware.boostEnabled === true ? WidgetPrefs.label("CPU Boost включён. Выбери «Макс. экономия», чтобы отключить его.", "CPU Boost is on. Select Ultra saving to disable it.")
+                                : win.firmware.boostEnabled === true ? WidgetPrefs.label("CPU Boost включён.", "CPU Boost is on.")
                                 : WidgetPrefs.label("Драйвер не предоставляет общий переключатель CPU Boost.", "The driver has no global CPU Boost switch.")
                         }
                         Label {
@@ -2448,14 +2535,14 @@ ShellRoot {
                         }
                         Label {
                             Layout.fillWidth: true; wrapMode: Text.Wrap; color: win.muted
-                            visible: !!win.firmware.active
+                            visible: !!win.firmware.active && !WidgetPrefs.maximumSaving
                             text: win.firmwareTarget ? WidgetPrefs.label("Для смены профиля прошивки может потребоваться пароль администратора.", "Changing the firmware profile may require an administrator password.")
                                                      : WidgetPrefs.label("Прошивка не предлагает профиль для выбранного режима.", "The firmware has no matching profile.")
                         }
                         Action {
-                            visible: !!win.firmwareTarget
+                            visible: !!win.firmwareTarget && !WidgetPrefs.maximumSaving && !win.needsRestore
                             text: switchPower.running ? WidgetPrefs.label("Применяется…", "Applying…") : WidgetPrefs.label("Применить к ноутбуку · ", "Apply to laptop · ") + win.profileName(win.firmwareTarget)
-                            enabled: !switchPower.running && !boostWriter.running && !probe.running && win.firmware.active !== win.firmwareTarget
+                            enabled: !win.powerBusy && win.firmware.active !== win.firmwareTarget
                             onClicked: { win.powerError = ""; switchPower.running = true }
                         }
                         Section { objectName: "jump-charge"; text: WidgetPrefs.label("Предел заряда", "Charge limit") }
@@ -2478,7 +2565,7 @@ ShellRoot {
                                             required property int modelData
                                             text: modelData + "%"
                                             marked: batteryRow.modelData.limit === modelData
-                                            enabled: !marked && !chargeWriter.running && !probe.running
+                                            enabled: !marked && !win.powerBusy
                                             onClicked: {
                                                 win.powerError = ""
                                                 chargeWriter.exec([Quickshell.env("KIROSHI_CONTROL_BIN"), "charge-set",
@@ -2489,7 +2576,6 @@ ShellRoot {
                                 }
                             }
                         }
-                        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; visible: !!text; text: win.powerError; color: win.accent }
                     }
                     PageSlot { number: 4; sourceComponent: DiagnosticsPage {} }
                     component DiagnosticsPage: SettingsPage {

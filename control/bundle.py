@@ -26,7 +26,7 @@ def main():
                          "control/desktop_archive.py", "control/DesktopArchive.qml",
                          "control/guard.py", "control/SettingsGuard.qml",
                          "control/SystemPage.qml", "control/PageLabel.qml", "control/PageChoice.qml", "control/ShellQuery.qml",
-                         "control/SessionEditor.qml", "control/KeyboardMap.qml", "control/KeyboardLighting.qml", "control/session.py",
+                         "control/SessionEditor.qml", "control/KeyboardMap.qml", "control/KeyboardLighting.qml", "control/TouchpadSettings.qml", "control/session.py",
                          "control/BootReport.qml", "control/boot.py", "control/BackgroundApps.qml", "control/background.py",
                          "control/Temperatures.qml", "control/PowerTest.qml",
                          "control/OptionCheck.qml", "control/PanelCatalog.js", "control/PanelDesigner.qml",

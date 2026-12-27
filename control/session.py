@@ -1,4 +1,4 @@
-"""Edit selected MangoWM shortcuts and login items. Never run config commands."""
+"""Edit selected MangoWM shortcuts, pointer settings and login items. Never run config commands."""
 import configparser
 import fcntl
 import hashlib
@@ -42,6 +42,9 @@ KEY_MARK = "# Revelation shortcut "
 START = re.compile(r"^\s*exec_once\s*=\s*(.+)$", re.I)
 DESKTOP = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.+-]{0,234}\.desktop")
 INCLUDE = re.compile(r"^\s*source\s*=\s*(.+?)\s*$", re.I)
+PAD_MODE = "trackpad_send_events_mode"
+PAD_MARK = "# Revelation external mouse"
+PAD = re.compile(r"^\s*(disable_trackpad|trackpad_send_events_mode)\s*=\s*([^#\s]+)\s*(?:#.*)?$", re.I)
 LIMIT = 2_000_000
 
 
@@ -152,7 +155,7 @@ def program(command):
     return name[:90]
 
 
-def parse_config(main):
+def parse_config(main, trackpad=None):
     bindings, startups, visited = [], [], set()
     partial = False
     revision = hashlib.sha256()
@@ -189,6 +192,8 @@ def parse_config(main):
                 except (OSError, RuntimeError, ValueError):
                     partial = True
                 continue
+            if trackpad is not None and (option := PAD.match(line)):
+                trackpad[option[1].lower()] = (option[2], index if path == main else -1)
             match = BIND.match(line)
             if match:
                 mods, key = chord(match[3], match[4])
@@ -355,9 +360,55 @@ def modify_config(request, lines, bindings, startups):
             lines[i] = f"{match[1]}{mods},{key}," + lines[i][match.start(5):]
 
 
+def touchpad(main, request):
+    """Let MangoWM/libinput handle hotplug, including when the shell is stopped."""
+    options = {}
+    lines, _, _, revision, partial = parse_config(main, options)
+    mode, index = options.get(PAD_MODE, ("0", None))
+    reason = ("disabled" if options.get("disable_trackpad", ("0",))[0] != "0" or mode == "1"
+              else "readonly" if index == -1 or mode not in ("0", "2") or partial else "")
+    if request["action"] == "readTouchpad":
+        return dict(ok=True, enabled=mode == "2", revision=revision, reason=reason)
+    if revision != request.get("revision"):
+        raise Problem("changed")
+    if reason:
+        raise Problem(reason)
+    if type(request.get("enabled")) is not bool:
+        raise Problem("invalid")
+    target = "2" if request["enabled"] else "0"
+    if mode != target:
+        original = "".join(lines)
+        if index is None:
+            eol = "\r\n" if "\r\n" in original else "\n"
+            lines.insert(0, PAD_MARK + eol + PAD_MODE + "=2" + eol)
+        elif (target == "0" and index > 0 and lines[index-1].rstrip("\r\n") == PAD_MARK
+              and lines[index].rstrip("\r\n") == PAD_MODE + "=2"):
+            del lines[index-1:index+1]
+        else:
+            row = lines[index]
+            match = PAD.match(row.rstrip("\r\n"))
+            lines[index] = row[:match.start(2)] + target + row[match.end(2):]
+        write_change(main, original, "".join(lines))
+    result = touchpad(main, {"action":"readTouchpad"})
+    # A running compositor may apply this immediately. Some versions only
+    # initialize the libinput option at login. Never reload the whole session.
+    if os.getenv("MANGO_INSTANCE_SIGNATURE"):
+        try:
+            out = subprocess.run(["mmsg", "dispatch", f"setoption,{PAD_MODE},{target}"],
+                                 capture_output=True, timeout=2)
+            reply = json.loads(out.stdout) if out.stdout else {}
+            result["sent"] = (not out.returncode and isinstance(reply, dict)
+                              and not reply.get("error") and reply.get("success") is not False)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            result["sent"] = False
+    return result
+
+
 def execute(request):
     main = config_path()
     action = request.get("action", "read")
+    if action in ("readTouchpad", "setTouchpad"):
+        return touchpad(main, request)
     if action == "reload":
         if not os.getenv("MANGO_INSTANCE_SIGNATURE"):
             raise Problem("offline")
@@ -405,7 +456,7 @@ def execute(request):
 
 
 def run(request):
-    if request.get("action", "read") in ("read", "reload"):
+    if request.get("action", "read") in ("read", "reload", "readTouchpad"):
         return execute(request)
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (STATE / "session-edit.lock").open("a") as lock:
