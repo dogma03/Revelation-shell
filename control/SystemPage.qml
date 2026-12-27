@@ -12,7 +12,10 @@ ColumnLayout {
         ["boot",WidgetPrefs.label("Загрузка","Boot"),"BootReport.qml"],
         ["background",WidgetPrefs.label("В фоне","Background"),"BackgroundApps.qml"],
         ["temperatures",WidgetPrefs.label("Температуры","Temperatures"),"Temperatures.qml"],
-        ["compare",WidgetPrefs.label("Расход","Power test"),"PowerTest.qml"]
+        ["compare",WidgetPrefs.label("Расход","Power test"),"PowerTest.qml"],
+        ["growth",WidgetPrefs.label("Рост памяти","Memory growth"),"MemoryGrowth.qml"],
+        ["orphans",WidgetPrefs.label("Пакеты","Packages"),"Orphans.qml"],
+        ["smart","SMART","DiskHealth.qml"]
     ]
     objectName: "jump-" + topic
     spacing: 12

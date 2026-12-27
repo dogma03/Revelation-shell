@@ -3,9 +3,10 @@ import QtQuick.Layouts
 import Quickshell
 
 // Панель истории уведомлений + режим «не беспокоить».
-ColumnLayout {
+PanelStack {
     id: root
-    spacing: 8
+    panelKey: "notifications"
+    gap: 8
 
     property string editingKey: ""
     property string editingName: ""
@@ -27,6 +28,9 @@ ColumnLayout {
 
     // ---- шапка -----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("header")
+        visible: root.shown("header")
         Layout.fillWidth: true
         spacing: 8
 
@@ -62,6 +66,9 @@ ColumnLayout {
     }
 
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("count")
+        visible: root.shown("count")
         Layout.fillWidth: true
         spacing: 8
 
@@ -82,9 +89,11 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("count", 1); visible: root.shown("count"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     ColumnLayout {
+        Layout.column: 0
+        Layout.row: root.slot("list")
         visible: root.editingKey !== ""
         Layout.fillWidth: true
         Text {
@@ -127,6 +136,8 @@ ColumnLayout {
 
     // ---- история ---------------------------------------------------
     ListView {
+        Layout.column: 0
+        Layout.row: root.slot("list", 1)
         id: list
 
         Layout.fillWidth: true
@@ -243,6 +254,8 @@ ColumnLayout {
     }
 
     Text {
+        Layout.column: 0
+        Layout.row: root.slot("list", 2)
         Layout.fillWidth: true
         Layout.preferredHeight: 48
         visible: Notif.history.length === 0
@@ -254,10 +267,13 @@ ColumnLayout {
         verticalAlignment: Text.AlignVCenter
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("footer"); visible: root.shown("footer"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     // ---- подвал ----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("footer", 1)
+        visible: root.shown("footer")
         Layout.fillWidth: true
         spacing: 8
 

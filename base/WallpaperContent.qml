@@ -4,16 +4,17 @@ import QtQuick.Layouts
 import Quickshell
 
 // Содержимое панели выбора обоев: сетка миниатюр из ~/Wallpapers.
-ColumnLayout {
+PanelStack {
     id: root
-    spacing: 8
+    panelKey: "wallpaper"
+    gap: 8
 
-    readonly property int columns: 4
+    readonly property int tileColumns: 4
     readonly property int cellGap: 8
     readonly property int maxRows: 4
-    readonly property real cellW: (width - columns * cellGap) / columns
+    readonly property real cellW: (width - tileColumns * cellGap) / tileColumns
     readonly property real cellH: Math.round(cellW * 9 / 16)
-    readonly property int rowCount: Math.ceil(Wallpaper.files.length / columns)
+    readonly property int rowCount: Math.ceil(Wallpaper.files.length / tileColumns)
     readonly property int visibleRows: Math.min(rowCount, maxRows)
     readonly property real gridH: visibleRows > 0
         ? visibleRows * (cellH + cellGap) - cellGap
@@ -29,6 +30,9 @@ ColumnLayout {
 
     // ---- шапка -----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("header")
+        visible: root.shown("header")
         Layout.fillWidth: true
         spacing: 8
 
@@ -48,20 +52,22 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("header", 1); visible: root.shown("header"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     // ---- сетка миниатюр -------------------------------------------
     GridView {
+        Layout.column: 0
+        Layout.row: root.slot("gallery")
         id: grid
         readonly property real scrollOffset: Math.max(0, contentY - originY)
         Binding {
             target: Wallpaper; property: "previewStart"
-            value: grid.cellHeight > 0 ? Math.floor(grid.scrollOffset / grid.cellHeight) * root.columns : 0
+            value: grid.cellHeight > 0 ? Math.floor(grid.scrollOffset / grid.cellHeight) * root.tileColumns : 0
         }
         Binding {
             target: Wallpaper; property: "previewEnd"
             value: Ui.wallpaperOpen && grid.cellHeight > 0 && grid.height > 0
-                ? (Math.ceil((grid.scrollOffset + grid.height) / grid.cellHeight) + 1) * root.columns : 0
+                ? (Math.ceil((grid.scrollOffset + grid.height) / grid.cellHeight) + 1) * root.tileColumns : 0
         }
 
         Layout.fillWidth: true
@@ -142,6 +148,8 @@ ColumnLayout {
     }
 
     Text {
+        Layout.column: 0
+        Layout.row: root.slot("gallery", 1)
         Layout.fillWidth: true
         Layout.preferredHeight: 40
         visible: Wallpaper.files.length === 0
@@ -154,9 +162,11 @@ ColumnLayout {
         horizontalAlignment: Text.AlignHCenter
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("palette"); visible: root.shown("palette"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     Text {
+        Layout.column: 0
+        Layout.row: root.slot("gallery", 2)
         visible: Wallpaper.failure !== ""
         text: Wallpaper.failure
         color: Theme.warn
@@ -164,6 +174,9 @@ ColumnLayout {
     }
 
     PalettePicker {
+        Layout.column: 0
+        Layout.row: root.slot("palette", 1)
+        visible: root.shown("palette")
         id: picker
         Layout.fillWidth: true
         imagePath: Wallpaper.files.includes(root.selection) ? root.selection : ""
@@ -171,6 +184,9 @@ ColumnLayout {
 
     // ---- подвал: действия -----------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("footer")
+        visible: root.shown("footer")
         Layout.fillWidth: true
         spacing: 8
 

@@ -66,6 +66,16 @@ TestCase {
         verify(!covers([]))
     }
 
+    function test_charge_estimates() {
+        compare(Policy.chargeTime("Charging",50,80,32,64,24),48)
+        compare(Policy.chargeTime("Charging",50,100,32,64,24),80)
+        compare(Policy.chargeTime("Charging",50,60,32,64,24),16)
+        compare(Policy.chargeTime("Charging",80,80,51.2,64,20),-1)
+        compare(Policy.chargeTime("Not_charging",50,80,32,64,20),-1)
+        compare(Policy.chargeTime("Charging",50,80,32,64,0),-1)
+        compare(Policy.chargeTime("Charging",50,80,-1,64,20),-1)
+    }
+
     function test_forecast() {
         const at = new Date(2026,11,25,16,0,0).getTime()
         compare(Policy.forecast(at,"18:00",240,76),{tomorrow:false,left:120,percent:38})

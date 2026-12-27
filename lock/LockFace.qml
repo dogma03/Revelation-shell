@@ -73,6 +73,16 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(472, face.width - 44)
         spacing: 10
+        Loader {
+            Layout.alignment: Qt.AlignHCenter
+            active: face.awake && WidgetPrefs.ascii("asciiLockMark") && face.height >= 520 && terminal.width >= 240
+            visible: active
+            sourceComponent: MachineMark {
+                cell: 12
+                face: WidgetPrefs.asciiFont
+                color: WidgetPrefs.asciiColor || saver.accent
+            }
+        }
         KiroshiBanner {
             Layout.alignment: Qt.AlignHCenter
             availableWidth: terminal.width

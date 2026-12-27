@@ -439,6 +439,23 @@ PanelWindow {
 
         Text {
             Layout.row: 0
+            Layout.column: WidgetPrefs.barSlots.mouseBattery
+            Layout.alignment: Qt.AlignVCenter
+            readonly property var meter: Sys.telemetry.mouse
+            visible: modules.shown("mouseBattery") && meter.watching
+            text: meter.label
+            color: mouseBatteryHover.hovered ? Theme.fg : meter.level < 0 ? Theme.muted
+                   : meter.level <= 15 ? Theme.warn : Theme.accent
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize
+            HoverHandler { id: mouseBatteryHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: parent.meter.read() }
+            C.ToolTip.visible: mouseBatteryHover.hovered
+            C.ToolTip.delay: 300
+            C.ToolTip.text: "VXE R1 SE+  ·  "+meter.message+"\n"+WidgetPrefs.label("Нажми для обновления","Click to refresh")
+        }
+        Text {
+            Layout.row: 0
             Layout.column: WidgetPrefs.barSlots.updates
             Layout.alignment: Qt.AlignVCenter
             visible: modules.shown("updates") && WidgetPrefs.showWhen("updates", WidgetFeeds.pendingUpdates > 0)

@@ -121,6 +121,11 @@ def sources():
             prefs = json.loads(source.read_bytes())
             if not isinstance(prefs, dict) or "_barTrial" in prefs:
                 raise ArchiveError("trial")
+            if "asciiPhoto" in prefs or "memoryTracking" in prefs:
+                prefs.pop("asciiPhoto", None)
+                prefs.pop("memoryTracking", None)
+                items[name] = json.dumps(prefs, ensure_ascii=False, indent=2).encode()
+                continue
         items[name] = source
     for group, (directory, extensions) in TREES.items():
         if not directory.is_dir():
@@ -252,6 +257,10 @@ def prepare(source, staging=None):
                     prefs = json.loads(raw)
                     if not isinstance(prefs, dict) or "_barTrial" in prefs:
                         raise ArchiveError("trial")
+                    if "asciiPhoto" in prefs or "memoryTracking" in prefs:
+                        prefs.pop("asciiPhoto", None)
+                        prefs.pop("memoryTracking", None)
+                        raw = json.dumps(prefs, ensure_ascii=False, indent=2).encode()
                 elif name == SELECTED:
                     selected = raw.decode().rstrip("\n")
                     if not selected.startswith("Wallpapers/"):

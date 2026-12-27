@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: editor
+    objectName: "barPreview"
     required property color accent
     required property color ink
     required property color surface
@@ -12,6 +13,7 @@ ColumnLayout {
     required property color hoverColor
     required property color backgroundColor
     required property color muted
+    property string mouseLabel: WidgetPrefs.label("Мышь —","Mouse —")
     property string dragKey: ""
     property string selectedKey: ""
     signal moduleChosen(string key)
@@ -20,7 +22,7 @@ ColumnLayout {
     property int targetIndex: -1
     readonly property int chipHeight: WidgetPrefs.barStyle === "compact" ? 22 : WidgetPrefs.barStyle === "spacious" ? 36 : 28
     readonly property var labels: ({
-        timer:"T−05:00", privacy:WidgetPrefs.label("[МИК]", "[MIC]"), updates:"↑3", brand:"REVELATION", tags:"[1]", title:WidgetPrefs.label("Окно", "Window"), media:"♫",
+        mouseBattery:mouseLabel, timer:"T−05:00", privacy:WidgetPrefs.label("[МИК]", "[MIC]"), updates:"↑3", brand:"REVELATION", tags:"[1]", title:WidgetPrefs.label("Окно", "Window"), media:"♫",
         volume:"◖))", mic:WidgetPrefs.label("мик","mic"), cpu:WidgetPrefs.label("ЦП","CPU"),
         mem:WidgetPrefs.label("ОЗУ","RAM"), battery:"78%", tray:"⋯", layout:"EN", wifi:"\uf1eb",
         bluetooth:"\uf293", notifications:"\uf0f3", clock:"12:45", wallpaper:"▦", power:"⏻", cursor:"█"

@@ -4,9 +4,10 @@ import Quickshell
 import Quickshell.Networking
 
 // Панель Wi-Fi: список сетей, подключение, пароль, переключение радио.
-ColumnLayout {
+PanelStack {
     id: root
-    spacing: 8
+    panelKey: "wifi"
+    gap: 8
 
     property var pskTarget: null
     property string pskText: ""
@@ -58,6 +59,8 @@ ColumnLayout {
 
     // ---- шапка -----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("header")
         Layout.fillWidth: true
         spacing: 8
 
@@ -97,6 +100,9 @@ ColumnLayout {
 
     // ---- состояние -------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("status")
+        visible: root.shown("status")
         Layout.fillWidth: true
         spacing: 6
 
@@ -144,16 +150,18 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("status", 1); visible: root.shown("status"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     // ---- список сетей ---------------------------------------------
     ListView {
+        Layout.column: 0
+        Layout.row: root.slot("list")
         id: list
 
         Layout.fillWidth: true
         Layout.preferredHeight: root.listH
         implicitHeight: root.listH
-        visible: Net.available && Net.enabled && Net.networks.length > 0
+        visible: root.shown("list") && Net.available && Net.enabled && Net.networks.length > 0
         clip: true
         model: Net.networks
         boundsBehavior: Flickable.StopAtBounds
@@ -245,9 +253,11 @@ ColumnLayout {
     }
 
     Text {
+        Layout.column: 0
+        Layout.row: root.slot("list", 1)
         Layout.fillWidth: true
         Layout.preferredHeight: 40
-        visible: Net.available && Net.enabled && Net.networks.length === 0
+        visible: root.shown("list") && (Net.available && Net.enabled && Net.networks.length === 0)
         text: WidgetPrefs.label("— сети не найдены —", "— No networks found —")
         color: Theme.dim
         font.family: Theme.mono
@@ -258,9 +268,11 @@ ColumnLayout {
 
     // ---- пароль ----------------------------------------------------
     Rectangle {
+        Layout.column: 0
+        Layout.row: root.slot("list", 2)
         Layout.fillWidth: true
         implicitHeight: 32
-        visible: root.pskTarget !== null
+        visible: root.shown("list") && (root.pskTarget !== null)
         color: Theme.bg
         border.width: 1
         border.color: Theme.warn
@@ -317,6 +329,8 @@ ColumnLayout {
     }
 
     Text {
+        Layout.column: 0
+        Layout.row: root.slot("header", 1)
         Layout.fillWidth: true
         visible: Net.error !== ""
         text: Net.error
@@ -326,10 +340,13 @@ ColumnLayout {
         font.pixelSize: Theme.fontSize - 2
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("footer"); visible: root.shown("footer"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     // ---- подвал ----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("footer", 1)
+        visible: root.shown("footer")
         Layout.fillWidth: true
         spacing: 8
 

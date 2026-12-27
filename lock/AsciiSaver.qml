@@ -52,6 +52,20 @@ Rectangle {
     readonly property bool kana: WidgetPrefs.installedFonts.some(name => name.includes("Noto Sans CJK"))
     property bool preview: false
     property bool paused: false
+    property bool previewGallery: false
+    readonly property bool photoRequested: WidgetPrefs.ascii("asciiPhoto") && !WidgetPrefs.presenting
+        && !(preview && previewGallery)
+    readonly property bool photoActive: photoRequested && !!photo.item?.ready
+    readonly property bool galleryVisible: !photoRequested || !!photo.item?.failed
+    function replay() {
+        if (photoActive) photo.item.replay()
+        else {
+            previewGallery = false
+            frame = 0
+            if (position === 0) introDone = false
+        }
+        paused = false
+    }
     property var playlist: Gallery.playlist(preview)
     property int position: 0
     readonly property var selection: playlist[position]
@@ -74,6 +88,7 @@ Rectangle {
     }
     property bool introDone: false
     function browse(styleStep, sceneStep) {
+        if (preview && photoActive) previewGallery = true
         introDone = true
         const count = Gallery.groups.length
         const style = (selection.group + styleStep + count) % count
@@ -96,7 +111,7 @@ Rectangle {
         interval: saver.preview || WidgetPrefs.powerMode === "performance" ? 33 : 50
         property double previous: 0
         onRunningChanged: previous = Date.now()
-        running: saver.visible && saver.animated && !saver.paused && !intro.active
+        running: saver.visible && saver.galleryVisible && saver.animated && !saver.paused && !intro.active
         repeat: true
         onTriggered: {
             const now = Date.now()
@@ -109,6 +124,7 @@ Rectangle {
     }
     Item {
         anchors.fill: parent
+        visible: saver.galleryVisible
         opacity: tick.running ? Math.min(1, (saver.frame + 1) / 5, (saver.endFrame - saver.frame) / 5) : 1
         Canvas {
             id: scene
@@ -145,7 +161,7 @@ Rectangle {
         }
         Loader {
             anchors.centerIn: parent
-            active: saver.classic
+            active: saver.classic && saver.galleryVisible
             sourceComponent: KiroshiBanner {
                 availableWidth: Math.max(1, Math.min(saver.width * 0.9, saver.height * 2.1, 1150))
                 height: Math.min(saver.height, availableWidth * 0.49)
@@ -159,7 +175,7 @@ Rectangle {
     Loader {
         id: intro
         anchors.fill: parent
-        active: !saver.introDone && saver.visible && !saver.paused && saver.position === 0
+        active: saver.galleryVisible && !saver.introDone && saver.visible && !saver.paused && saver.position === 0
             && saver.frame <= 6 && WidgetPrefs.asciiTransition
         sourceComponent: WallpaperTransition {
             firstFrame: scene.buffer
@@ -169,6 +185,18 @@ Rectangle {
             mosaic: !!saver.group.mosaic
             dpr: scene.dpr
             onFinished: saver.introDone = true
+        }
+    }
+    Loader {
+        id: photo
+        anchors.fill: parent
+        active: saver.visible && saver.photoRequested
+        visible: saver.photoActive
+        sourceComponent: PhotoScene {
+            animated: saver.animated
+            paused: saver.paused
+            face: WidgetPrefs.asciiFont
+            speed: WidgetPrefs.asciiSpeed
         }
     }
 }

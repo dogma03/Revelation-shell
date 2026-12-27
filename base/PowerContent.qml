@@ -2,11 +2,13 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import Quickshell
+import "PanelCatalog.js" as Catalog
 
 // Содержимое панели питания.
-ColumnLayout {
+PanelStack {
     id: root
-    spacing: 4
+    panelKey: "power"
+    gap: 4
 
     Runner { id: runner }
     function choose(item) {
@@ -15,7 +17,10 @@ ColumnLayout {
         if (item.label !== "lock") runner.run(item.cmd)
     }
 
-    readonly property var items: [
+    readonly property var buttons: Catalog.layout("actions",WidgetPrefs.values.panelContents?.actions)
+    readonly property var items: buttons.order.filter(key => Catalog.shown(buttons,key))
+        .map(key => commands.find(item => item.label === key)).filter(Boolean)
+    readonly property var commands: [
         { label: "lock",       hint: "Revelation",  danger: false,
           cmd: [Quickshell.shellPath("kiroshi-lock/lock")] },
         { label: "screenshot", hint: WidgetPrefs.label("область", "region"),    danger: false,
@@ -31,6 +36,9 @@ ColumnLayout {
     ]
 
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("header")
+        visible: root.shown("header")
         Layout.fillWidth: true
         Layout.bottomMargin: 2
 
@@ -51,7 +59,7 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("header", 1); visible: root.shown("header"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     component QuickAction: Controls.Button {
         id: quick
@@ -79,24 +87,34 @@ ColumnLayout {
     }
 
     QuickAction {
+        Layout.column: 0
+        Layout.row: root.slot("minimal")
+        visible: root.shown("minimal")
         text: WidgetPrefs.minimalBar
             ? WidgetPrefs.label("Выключить минимализм", "Disable minimal mode")
             : WidgetPrefs.label("Включить минимализм", "Enable minimal mode")
         onClicked: WidgetPrefs.save("minimalBar", !WidgetPrefs.minimalBar)
     }
     QuickAction {
+        Layout.column: 0
+        Layout.row: root.slot("privacy")
+        visible: root.shown("privacy")
         text: WidgetPrefs.presenting
             ? WidgetPrefs.label("Показать личные данные", "Show private details")
             : WidgetPrefs.label("Режим демонстрации", "Presentation mode")
         onClicked: WidgetPrefs.save("presenting", !WidgetPrefs.presenting)
     }
     QuickAction {
-        visible: IdlePause.active
+        Layout.column: 0
+        Layout.row: root.slot("idle")
+        visible: root.shown("idle") && (IdlePause.active)
         text: WidgetPrefs.label("Снять паузу · ", "Resume idle · ") + IdlePause.label
         onClicked: IdlePause.start("stop")
     }
 
     Loader {
+        Layout.column: 0
+        Layout.row: root.slot("actions")
         active: WidgetPrefs.asciiPower
         visible: active
         Layout.fillWidth: true
@@ -109,6 +127,9 @@ ColumnLayout {
         model: WidgetPrefs.asciiPower ? [] : root.items
 
         delegate: Rectangle {
+            required property int index
+            Layout.column: 0
+            Layout.row: root.slot("actions", row.index)
             id: row
             required property var modelData
 

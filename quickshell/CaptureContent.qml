@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 
-Column {
+PanelStack {
     id: panel
-    spacing: 8
+    panelKey: "capture"
+    gap: 8
     component Caption: Text {
         font.family: Theme.mono
         font.pixelSize: Theme.fontSize
@@ -12,21 +14,29 @@ Column {
         elide: Text.ElideRight
     }
     Caption {
-        width: parent.width
+        Layout.column: 0
+        Layout.row: panel.slot("header")
+        visible: panel.shown("header")
+        Layout.fillWidth: true
         text: WidgetPrefs.label("ДОСТУП К УСТРОЙСТВАМ","ACTIVE CAPTURE")
         color: Theme.accent
         font.bold: true
     }
     Caption {
-        width: parent.width
+        Layout.column: 0
+        Layout.row: panel.slot("list")
+        Layout.fillWidth: true
         visible: !CaptureFeed.streams.length || CaptureFeed.unavailable
         wrapMode: Text.Wrap
         text: CaptureFeed.unavailable ? WidgetPrefs.label("Сведения PipeWire недоступны","PipeWire data unavailable")
             : WidgetPrefs.label("Нет активных потоков","No active streams")
     }
     ListView {
-        width: parent.width
-        height: Math.min(232,contentHeight)
+        Layout.column: 0
+        Layout.row: panel.slot("list", 1)
+        Layout.fillWidth: true
+        Layout.preferredHeight: Math.min(232,contentHeight)
+        visible: count > 0
         clip: true
         model: CaptureFeed.streams
         delegate: Item {
@@ -52,7 +62,10 @@ Column {
         }
     }
     Caption {
-        width: parent.width
+        Layout.column: 0
+        Layout.row: panel.slot("footer")
+        visible: panel.shown("footer")
+        Layout.fillWidth: true
         wrapMode: Text.Wrap
         text: WidgetPrefs.label("Видны доступные потоки PipeWire и открытые устройства камеры V4L2.","Shows visible PipeWire streams and open V4L2 camera devices.")
         color: Theme.muted

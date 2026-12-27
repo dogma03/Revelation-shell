@@ -1,0 +1,769 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -437,6 +437,23 @@
+                     : Theme.fg
+         }
+
++        Text {
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.mouseBattery
++            Layout.alignment: Qt.AlignVCenter
++            readonly property var meter: Sys.telemetry.mouse
++            visible: modules.shown("mouseBattery") && meter.watching
++            text: meter.label
++            color: mouseBatteryHover.hovered ? Theme.fg : meter.level < 0 ? Theme.muted
++                   : meter.level <= 15 ? Theme.warn : Theme.accent
++            font.family: Theme.mono
++            font.pixelSize: Theme.fontSize
++            HoverHandler { id: mouseBatteryHover; cursorShape: Qt.PointingHandCursor }
++            TapHandler { onTapped: parent.meter.read() }
++            C.ToolTip.visible: mouseBatteryHover.hovered
++            C.ToolTip.delay: 300
++            C.ToolTip.text: "VXE R1 SE+  ·  "+meter.message+"\n"+WidgetPrefs.label("Нажми для обновления","Click to refresh")
++        }
+         Text {
+             Layout.row: 0
+             Layout.column: WidgetPrefs.barSlots.updates
+--- a/base/BtContent.qml
++++ b/base/BtContent.qml
+@@ -3,9 +3,10 @@
+ import Quickshell
+
+ // Панель Bluetooth: адаптер, поиск, подключение, забывание устройств.
+-ColumnLayout {
++PanelStack {
+     id: root
+-    spacing: 8
++    panelKey: "bluetooth"
++    gap: 8
+
+     property string forgetAddr: ""
+
+@@ -34,6 +35,8 @@
+
+     // ---- шапка -----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("header")
+         Layout.fillWidth: true
+         spacing: 8
+
+@@ -73,6 +76,8 @@
+
+     // ---- BlueZ отсутствует ----------------------------------------
+     Rectangle {
++        Layout.column: 0
++        Layout.row: root.slot("header", 1)
+         Layout.fillWidth: true
+         implicitHeight: missing.implicitHeight + 16
+         visible: !Bt.available
+@@ -127,8 +132,10 @@
+
+     // ---- состояние -------------------------------------------------
+     RowLayout {
+-        Layout.fillWidth: true
+-        visible: Bt.available
++        Layout.column: 0
++        Layout.row: root.slot("status")
++        Layout.fillWidth: true
++        visible: root.shown("status") && (Bt.available)
+         spacing: 6
+
+         Text {
+@@ -174,20 +181,24 @@
+     }
+
+     Rectangle {
++        Layout.column: 0
++        Layout.row: root.slot("status", 1)
+         Layout.fillWidth: true
+         Layout.preferredHeight: 1
+-        visible: Bt.available
++        visible: root.shown("status") && (Bt.available)
+         color: Theme.line
+     }
+
+     // ---- список устройств -----------------------------------------
+     ListView {
++        Layout.column: 0
++        Layout.row: root.slot("list")
+         id: list
+
+         Layout.fillWidth: true
+         Layout.preferredHeight: root.listH
+         implicitHeight: root.listH
+-        visible: Bt.available && Bt.enabled && Bt.devices.length > 0
++        visible: root.shown("list") && (Bt.available && Bt.enabled && Bt.devices.length > 0)
+         clip: true
+         model: Bt.devices
+         boundsBehavior: Flickable.StopAtBounds
+@@ -299,9 +310,11 @@
+     }
+
+     Text {
++        Layout.column: 0
++        Layout.row: root.slot("list", 1)
+         Layout.fillWidth: true
+         Layout.preferredHeight: 36
+-        visible: Bt.available && Bt.enabled && Bt.devices.length === 0
++        visible: root.shown("list") && (Bt.available && Bt.enabled && Bt.devices.length === 0)
+         text: Bt.discovering ? WidgetPrefs.label("— поиск устройств… —", "— Searching for devices… —") : WidgetPrefs.label("— устройств нет —", "— No devices —")
+         color: Theme.dim
+         font.family: Theme.mono
+@@ -311,14 +324,19 @@
+     }
+
+     Rectangle {
++        Layout.column: 0
++        Layout.row: root.slot("footer")
+         Layout.fillWidth: true
+         Layout.preferredHeight: 1
+-        visible: Bt.available
++        visible: root.shown("footer") && (Bt.available)
+         color: Theme.line
+     }
+
+     // ---- подвал ----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("footer", 1)
++        visible: root.shown("footer")
+         Layout.fillWidth: true
+         spacing: 8
+
+--- a/base/CalendarContent.qml
++++ b/base/CalendarContent.qml
+@@ -2,9 +2,10 @@
+ import QtQuick.Layouts
+
+ // Содержимое панели-календаря.
+-ColumnLayout {
++PanelStack {
+     id: root
+-    spacing: 6
++    panelKey: "calendar"
++    gap: 6
+
+     property date today: new Date()
+     property date viewDate: new Date()
+@@ -52,6 +53,9 @@
+
+     // ---- шапка -----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("header")
++        visible: root.shown("header")
+         Layout.fillWidth: true
+         spacing: 8
+
+@@ -84,10 +88,13 @@
+         }
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("header", 1); visible: root.shown("header"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     // ---- дни недели -------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("week")
++        visible: root.shown("week")
+         Layout.fillWidth: true
+         spacing: 0
+
+@@ -108,6 +115,8 @@
+
+     // ---- сетка ------------------------------------------------------
+     Grid {
++        Layout.column: 0
++        Layout.row: root.slot("days")
+         Layout.fillWidth: true
+         Layout.alignment: Qt.AlignHCenter
+         columns: 7
+@@ -146,10 +155,13 @@
+         }
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("today"); visible: root.shown("today"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     // ---- подвал -----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("today", 1)
++        visible: root.shown("today")
+         Layout.fillWidth: true
+
+         Text {
+--- a/base/NotifyContent.qml
++++ b/base/NotifyContent.qml
+@@ -3,9 +3,10 @@
+ import Quickshell
+
+ // Панель истории уведомлений + режим «не беспокоить».
+-ColumnLayout {
++PanelStack {
+     id: root
+-    spacing: 8
++    panelKey: "notifications"
++    gap: 8
+
+     property string editingKey: ""
+     property string editingName: ""
+@@ -27,6 +28,9 @@
+
+     // ---- шапка -----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("header")
++        visible: root.shown("header")
+         Layout.fillWidth: true
+         spacing: 8
+
+@@ -62,6 +66,9 @@
+     }
+
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("count")
++        visible: root.shown("count")
+         Layout.fillWidth: true
+         spacing: 8
+
+@@ -82,9 +89,11 @@
+         }
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("count", 1); visible: root.shown("count"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     ColumnLayout {
++        Layout.column: 0
++        Layout.row: root.slot("list")
+         visible: root.editingKey !== ""
+         Layout.fillWidth: true
+         Text {
+@@ -127,6 +136,8 @@
+
+     // ---- история ---------------------------------------------------
+     ListView {
++        Layout.column: 0
++        Layout.row: root.slot("list", 1)
+         id: list
+
+         Layout.fillWidth: true
+@@ -243,6 +254,8 @@
+     }
+
+     Text {
++        Layout.column: 0
++        Layout.row: root.slot("list", 2)
+         Layout.fillWidth: true
+         Layout.preferredHeight: 48
+         visible: Notif.history.length === 0
+@@ -254,10 +267,13 @@
+         verticalAlignment: Text.AlignVCenter
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("footer"); visible: root.shown("footer"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     // ---- подвал ----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("footer", 1)
++        visible: root.shown("footer")
+         Layout.fillWidth: true
+         spacing: 8
+
+--- a/base/PowerContent.qml
++++ b/base/PowerContent.qml
+@@ -2,11 +2,13 @@
+ import QtQuick.Controls.Basic as Controls
+ import QtQuick.Layouts
+ import Quickshell
++import "PanelCatalog.js" as Catalog
+
+ // Содержимое панели питания.
+-ColumnLayout {
++PanelStack {
+     id: root
+-    spacing: 4
++    panelKey: "power"
++    gap: 4
+
+     Runner { id: runner }
+     function choose(item) {
+@@ -15,7 +17,10 @@
+         if (item.label !== "lock") runner.run(item.cmd)
+     }
+
+-    readonly property var items: [
++    readonly property var buttons: Catalog.layout("actions",WidgetPrefs.values.panelContents?.actions)
++    readonly property var items: buttons.order.filter(key => Catalog.shown(buttons,key))
++        .map(key => commands.find(item => item.label === key)).filter(Boolean)
++    readonly property var commands: [
+         { label: "lock",       hint: "Revelation",  danger: false,
+           cmd: [Quickshell.shellPath("kiroshi-lock/lock")] },
+         { label: "screenshot", hint: WidgetPrefs.label("область", "region"),    danger: false,
+@@ -31,6 +36,9 @@
+     ]
+
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("header")
++        visible: root.shown("header")
+         Layout.fillWidth: true
+         Layout.bottomMargin: 2
+
+@@ -51,7 +59,7 @@
+         }
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("header", 1); visible: root.shown("header"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     component QuickAction: Controls.Button {
+         id: quick
+@@ -79,24 +87,34 @@
+     }
+
+     QuickAction {
++        Layout.column: 0
++        Layout.row: root.slot("minimal")
++        visible: root.shown("minimal")
+         text: WidgetPrefs.minimalBar
+             ? WidgetPrefs.label("Выключить минимализм", "Disable minimal mode")
+             : WidgetPrefs.label("Включить минимализм", "Enable minimal mode")
+         onClicked: WidgetPrefs.save("minimalBar", !WidgetPrefs.minimalBar)
+     }
+     QuickAction {
++        Layout.column: 0
++        Layout.row: root.slot("privacy")
++        visible: root.shown("privacy")
+         text: WidgetPrefs.presenting
+             ? WidgetPrefs.label("Показать личные данные", "Show private details")
+             : WidgetPrefs.label("Режим демонстрации", "Presentation mode")
+         onClicked: WidgetPrefs.save("presenting", !WidgetPrefs.presenting)
+     }
+     QuickAction {
+-        visible: IdlePause.active
++        Layout.column: 0
++        Layout.row: root.slot("idle")
++        visible: root.shown("idle") && (IdlePause.active)
+         text: WidgetPrefs.label("Снять паузу · ", "Resume idle · ") + IdlePause.label
+         onClicked: IdlePause.start("stop")
+     }
+
+     Loader {
++        Layout.column: 0
++        Layout.row: root.slot("actions")
+         active: WidgetPrefs.asciiPower
+         visible: active
+         Layout.fillWidth: true
+@@ -109,6 +127,9 @@
+         model: WidgetPrefs.asciiPower ? [] : root.items
+
+         delegate: Rectangle {
++            required property int index
++            Layout.column: 0
++            Layout.row: root.slot("actions", row.index)
+             id: row
+             required property var modelData
+
+--- a/base/SysContent.qml
++++ b/base/SysContent.qml
+@@ -4,11 +4,12 @@
+ import Quickshell.Io
+
+ // Содержимое панели «система»: топ процессов + быстрые действия.
+-ColumnLayout {
++PanelStack {
+     id: root
+-    spacing: 6
+-
+-    property var rows: []
++    panelKey: "system"
++    gap: 6
++
++    property var processRows: []
+
+     Runner { id: runner }
+
+@@ -31,10 +32,10 @@
+             onStreamFinished: {
+                 const out = text.trim()
+                 if (out === "") {
+-                    root.rows = []
++                    root.processRows = []
+                     return
+                 }
+-                root.rows = out.split("\n", 8).map(line => {
++                root.processRows = out.split("\n", 8).map(line => {
+                     const p = line.trim().split(/\s+/)
+                     return { cpu: p[0], mem: p[1], name: p.slice(2).join(" ") }
+                 })
+@@ -55,6 +56,9 @@
+
+     // ---- шапка -----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("header")
++        visible: root.shown("header")
+         Layout.fillWidth: true
+         spacing: 8
+
+@@ -74,10 +78,13 @@
+         }
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("header", 1); visible: root.shown("header"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     // ---- колонки ---------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("labels")
++        visible: root.shown("labels")
+         Layout.fillWidth: true
+         spacing: 8
+         Text { Layout.preferredWidth: 22; text: "#"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+@@ -87,13 +94,25 @@
+     }
+
+     // ---- процессы --------------------------------------------------
++    Text {
++        Layout.column: 0
++        Layout.row: root.slot("list")
++        Layout.fillWidth: true
++        visible: !root.processRows.length
++        text: WidgetPrefs.label("Пока нет данных о процессах","No process data yet")
++        font.family: Theme.mono
++        font.pixelSize: Theme.fontSize
++        color: Theme.muted
++    }
+     Repeater {
+-        model: root.rows.length
++        model: root.processRows.length
+
+         delegate: RowLayout {
++            Layout.column: 0
++            Layout.row: root.slot("list", procRow.index + 1)
+             id: procRow
+             required property int index
+-            readonly property var entry: root.rows[index] || {name:"", cpu:"", mem:""}
++            readonly property var entry: root.processRows[index] || {name:"", cpu:"", mem:""}
+
+             Layout.fillWidth: true
+             spacing: 8
+@@ -133,10 +152,13 @@
+         }
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("footer"); visible: root.shown("footer"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     // ---- действия ---------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("footer", 1)
++        visible: root.shown("footer")
+         Layout.fillWidth: true
+         spacing: 8
+
+@@ -182,7 +204,7 @@
+             }
+             TapHandler {
+                 onTapped: {
+-                    const w = root.rows.length > 0 ? root.rows[0].name : ""
++                    const w = root.processRows.length > 0 ? root.processRows[0].name : ""
+                     if (w === "")
+                         return
+                     // pkill accepts a regular expression. Treat the displayed
+--- a/base/Telemetry.qml
++++ b/base/Telemetry.qml
+@@ -1,11 +1,13 @@
+ import QtQuick
+ import Quickshell
+ import Quickshell.Io
++import "DevicePolicy.js" as Policy
+
+ // Живые метрики: CPU / MEM / батарея.
+ QtObject {
+     id: root
+
++    readonly property MouseCharge mouse: MouseCharge { automatic: true }
+     readonly property bool chartCpu: WidgetPrefs.enabled("cpu")
+     readonly property bool countPackets: WidgetPrefs.enabled("packets")
+     property var cpuHistory: []
+@@ -21,6 +23,20 @@
+         if (!showCameras) directCameras = []
+         if (history.connected) worker.write("tasks "+taskRequest+"\n")
+     }
++    readonly property bool watchMemory: history.connected && WidgetPrefs.memoryTracking && !history.locked && !WidgetPrefs.presenting
++    property var growth: null
++    onWatchMemoryChanged: if (!watchMemory) {
++        growth = null
++        if (history.connected) worker.write("growth off\n")
++    }
++    readonly property Timer memoryClock: Timer {
++        interval: 300000
++        running: root.watchMemory
++        repeat: true
++        triggeredOnStart: true
++        onTriggered: root.worker.write("growth\n")
++    }
++
+     readonly property Timer taskClock: Timer {
+         running: root.history.connected && (root.showTasks || root.showCameras)
+         interval: 1000 * WidgetPrefs.interval(4,false)
+@@ -38,6 +54,10 @@
+     property real averageWatts: -1
+     property real lastPowerSample: 0
+     property int remainingMinutes: -1
++    property int chargeLimit: 100
++    property int chargeMinutes: -1
++    property real chargeRate: -1
++    property double lastCharge: 0
+     property real batteryHealth: -1
+     property int cycles: -1
+     property real fullCapacity: -1
+@@ -80,6 +100,15 @@
+         externalPower = Number(parts[18] ?? -1)
+         batteryWatts = Number(parts[10])
+         const energy = Number(parts[11])
++        chargeLimit = Number(parts[19]) || 100
++        if (batteryState === "Charging" && batteryWatts > 0 && externalPower !== 0) {
++            const elapsedMs = now-lastCharge
++            const k = 1-Math.exp(-Math.max(0,elapsedMs)/90000)
++            chargeRate = chargeRate < 0 || elapsedMs < 0 || elapsedMs > 180000
++                ? batteryWatts : chargeRate+k*(batteryWatts-chargeRate)
++            lastCharge = now
++        } else chargeRate = -1
++        chargeMinutes = Policy.chargeTime(batteryState,bat,chargeLimit,energy,Number(parts[20]),chargeRate)
+         if (batteryState !== "Discharging" || !(batteryWatts > 0)) {
+             remainingMinutes = -1
+             averageWatts = -1
+@@ -149,6 +178,13 @@
+         onExited: root.history.connected = false
+         stdout: SplitParser {
+             onRead: line => {
++                if (line.startsWith("growth ")) {
++                    if (root.watchMemory) {
++                        try { root.growth = JSON.parse(line.slice(7)) }
++                        catch(e) { root.growth = null }
++                    }
++                    return
++                }
+                 if (line.startsWith("thermal ")) {
+                     try { root.heat.receive(JSON.parse(line.slice(8))) }
+                     catch(e) { console.warn("Revelation: invalid thermal sample") }
+--- a/base/WallpaperContent.qml
++++ b/base/WallpaperContent.qml
+@@ -4,16 +4,17 @@
+ import Quickshell
+
+ // Содержимое панели выбора обоев: сетка миниатюр из ~/Wallpapers.
+-ColumnLayout {
++PanelStack {
+     id: root
+-    spacing: 8
+-
+-    readonly property int columns: 4
++    panelKey: "wallpaper"
++    gap: 8
++
++    readonly property int tileColumns: 4
+     readonly property int cellGap: 8
+     readonly property int maxRows: 4
+-    readonly property real cellW: (width - columns * cellGap) / columns
++    readonly property real cellW: (width - tileColumns * cellGap) / tileColumns
+     readonly property real cellH: Math.round(cellW * 9 / 16)
+-    readonly property int rowCount: Math.ceil(Wallpaper.files.length / columns)
++    readonly property int rowCount: Math.ceil(Wallpaper.files.length / tileColumns)
+     readonly property int visibleRows: Math.min(rowCount, maxRows)
+     readonly property real gridH: visibleRows > 0
+         ? visibleRows * (cellH + cellGap) - cellGap
+@@ -29,6 +30,9 @@
+
+     // ---- шапка -----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("header")
++        visible: root.shown("header")
+         Layout.fillWidth: true
+         spacing: 8
+
+@@ -48,20 +52,22 @@
+         }
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("header", 1); visible: root.shown("header"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     // ---- сетка миниатюр -------------------------------------------
+     GridView {
++        Layout.column: 0
++        Layout.row: root.slot("gallery")
+         id: grid
+         readonly property real scrollOffset: Math.max(0, contentY - originY)
+         Binding {
+             target: Wallpaper; property: "previewStart"
+-            value: grid.cellHeight > 0 ? Math.floor(grid.scrollOffset / grid.cellHeight) * root.columns : 0
++            value: grid.cellHeight > 0 ? Math.floor(grid.scrollOffset / grid.cellHeight) * root.tileColumns : 0
+         }
+         Binding {
+             target: Wallpaper; property: "previewEnd"
+             value: Ui.wallpaperOpen && grid.cellHeight > 0 && grid.height > 0
+-                ? (Math.ceil((grid.scrollOffset + grid.height) / grid.cellHeight) + 1) * root.columns : 0
++                ? (Math.ceil((grid.scrollOffset + grid.height) / grid.cellHeight) + 1) * root.tileColumns : 0
+         }
+
+         Layout.fillWidth: true
+@@ -142,6 +148,8 @@
+     }
+
+     Text {
++        Layout.column: 0
++        Layout.row: root.slot("gallery", 1)
+         Layout.fillWidth: true
+         Layout.preferredHeight: 40
+         visible: Wallpaper.files.length === 0
+@@ -154,9 +162,11 @@
+         horizontalAlignment: Text.AlignHCenter
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("palette"); visible: root.shown("palette"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     Text {
++        Layout.column: 0
++        Layout.row: root.slot("gallery", 2)
+         visible: Wallpaper.failure !== ""
+         text: Wallpaper.failure
+         color: Theme.warn
+@@ -164,6 +174,9 @@
+     }
+
+     PalettePicker {
++        Layout.column: 0
++        Layout.row: root.slot("palette", 1)
++        visible: root.shown("palette")
+         id: picker
+         Layout.fillWidth: true
+         imagePath: Wallpaper.files.includes(root.selection) ? root.selection : ""
+@@ -171,6 +184,9 @@
+
+     // ---- подвал: действия -----------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("footer")
++        visible: root.shown("footer")
+         Layout.fillWidth: true
+         spacing: 8
+
+--- a/base/WifiContent.qml
++++ b/base/WifiContent.qml
+@@ -4,9 +4,10 @@
+ import Quickshell.Networking
+
+ // Панель Wi-Fi: список сетей, подключение, пароль, переключение радио.
+-ColumnLayout {
++PanelStack {
+     id: root
+-    spacing: 8
++    panelKey: "wifi"
++    gap: 8
+
+     property var pskTarget: null
+     property string pskText: ""
+@@ -58,6 +59,8 @@
+
+     // ---- шапка -----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("header")
+         Layout.fillWidth: true
+         spacing: 8
+
+@@ -97,6 +100,9 @@
+
+     // ---- состояние -------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("status")
++        visible: root.shown("status")
+         Layout.fillWidth: true
+         spacing: 6
+
+@@ -144,16 +150,18 @@
+         }
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("status", 1); visible: root.shown("status"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     // ---- список сетей ---------------------------------------------
+     ListView {
++        Layout.column: 0
++        Layout.row: root.slot("list")
+         id: list
+
+         Layout.fillWidth: true
+         Layout.preferredHeight: root.listH
+         implicitHeight: root.listH
+-        visible: Net.available && Net.enabled && Net.networks.length > 0
++        visible: root.shown("list") && Net.available && Net.enabled && Net.networks.length > 0
+         clip: true
+         model: Net.networks
+         boundsBehavior: Flickable.StopAtBounds
+@@ -245,9 +253,11 @@
+     }
+
+     Text {
++        Layout.column: 0
++        Layout.row: root.slot("list", 1)
+         Layout.fillWidth: true
+         Layout.preferredHeight: 40
+-        visible: Net.available && Net.enabled && Net.networks.length === 0
++        visible: root.shown("list") && (Net.available && Net.enabled && Net.networks.length === 0)
+         text: WidgetPrefs.label("— сети не найдены —", "— No networks found —")
+         color: Theme.dim
+         font.family: Theme.mono
+@@ -258,9 +268,11 @@
+
+     // ---- пароль ----------------------------------------------------
+     Rectangle {
++        Layout.column: 0
++        Layout.row: root.slot("list", 2)
+         Layout.fillWidth: true
+         implicitHeight: 32
+-        visible: root.pskTarget !== null
++        visible: root.shown("list") && (root.pskTarget !== null)
+         color: Theme.bg
+         border.width: 1
+         border.color: Theme.warn
+@@ -317,6 +329,8 @@
+     }
+
+     Text {
++        Layout.column: 0
++        Layout.row: root.slot("header", 1)
+         Layout.fillWidth: true
+         visible: Net.error !== ""
+         text: Net.error
+@@ -326,10 +340,13 @@
+         font.pixelSize: Theme.fontSize - 2
+     }
+
+-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
++    Rectangle { Layout.column: 0; Layout.row: root.slot("footer"); visible: root.shown("footer"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+     // ---- подвал ----------------------------------------------------
+     RowLayout {
++        Layout.column: 0
++        Layout.row: root.slot("footer", 1)
++        visible: root.shown("footer")
+         Layout.fillWidth: true
+         spacing: 8
+

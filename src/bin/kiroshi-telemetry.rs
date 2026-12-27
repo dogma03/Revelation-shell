@@ -67,6 +67,8 @@ struct Battery {
     state: String,
     watts: Option<f64>,
     watt_hours: Option<f64>,
+    full_wh: Option<f64>,
+    charge_limit: Option<u8>,
     health: Option<f64>,
     cycles: Option<u32>,
     // Native units avoid guessing a nominal voltage on charge-only batteries.
@@ -94,8 +96,11 @@ fn battery_reading(event: &str) -> Battery {
     };
     let capacity = pair("ENERGY_FULL", "ENERGY_FULL_DESIGN", 1.0, "Wh")
         .or_else(|| pair("CHARGE_FULL", "CHARGE_FULL_DESIGN", 1000.0, "mAh"));
+    let full_wh = micro("ENERGY_FULL").or_else(|| Some(micro("CHARGE_FULL")? * voltage?));
     Battery {
         capacity,
+        full_wh,
+        charge_limit: None,
         health: capacity.map(|(full, rated, _)| full / rated * 100.0),
         cycles: field("CYCLE_COUNT").and_then(|v| v.parse().ok()),
         percent: field("CAPACITY").and_then(|v| v.parse().ok()),
@@ -132,6 +137,12 @@ fn battery(supplies: &Path) -> Battery {
                     .unwrap_or_default()
                     .trim()
                     .to_owned();
+            }
+            if sample.state != "Discharging" {
+                sample.charge_limit = fs::read_to_string(b.join("charge_control_end_threshold"))
+                    .ok()
+                    .and_then(|v| v.trim().parse().ok())
+                    .filter(|v| (1..=100).contains(v));
             }
             sample.percent.map(|_| sample)
         })
@@ -220,6 +231,7 @@ fn main() -> io::Result<()> {
     let mut previous = (0, 0);
     let mut widgets = widgets::Sampler::default();
     let mut processes = processes::Sampler::default();
+    let mut growth = processes::growth::Watch::default();
     let mut metrics = widgets::Metrics::standard();
     let mut previous_network = None;
     let mut output = io::stdout().lock();
@@ -249,14 +261,16 @@ fn main() -> io::Result<()> {
         };
         writeln!(
             output,
-            "telemetry {cpu} {mem} {bat} {} {uptime} {tcp:.2} {udp:.2} {icmp:.2} {} {:.4} {:.4} {} {:.1} {} {full:.3} {rated:.3} {unit} {ac}",
+            "telemetry {cpu} {mem} {bat} {} {uptime} {tcp:.2} {udp:.2} {icmp:.2} {} {:.4} {:.4} {} {:.1} {} {full:.3} {rated:.3} {unit} {ac} {} {:.4}",
             u8::from(charging),
             u8::from(discharging),
             battery.watts.unwrap_or(-1.0),
             battery.watt_hours.unwrap_or(-1.0),
             battery.state.replace(' ', "_"),
             battery.health.unwrap_or(-1.0),
-            battery.cycles.map(i64::from).unwrap_or(-1)
+            battery.cycles.map(i64::from).unwrap_or(-1),
+            battery.charge_limit.unwrap_or(100),
+            battery.full_wh.unwrap_or(-1.0)
         )?;
         if let Some(frame) = widgets.sample(metrics) {
             writeln!(output, "widgets {frame}")?;
@@ -265,6 +279,13 @@ fn main() -> io::Result<()> {
         if requested {
             loop {
                 match requests.next().transpose()? {
+                    Some(line) if line == "growth off" => {
+                        growth = processes::growth::Watch::default();
+                    }
+                    Some(line) if line == "growth" => {
+                        writeln!(output, "growth {}", growth.sample())?;
+                        output.flush()?;
+                    }
                     Some(line) if line == "thermal" => {
                         writeln!(
                             output,
@@ -310,6 +331,23 @@ mod tests {
         assert_eq!(external_power(&path, "Discharging"), 0);
         fs::remove_dir_all(&path).unwrap();
         assert_eq!(external_power(&path, "Unknown"), -1);
+    }
+
+    #[test]
+    fn charge_threshold_and_energy() {
+        let root = env::temp_dir().join(format!("charge-test-{}", std::process::id()));
+        let dir = root.join("BAT7");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("uevent"), "POWER_SUPPLY_VOLTAGE_NOW=16000000\nPOWER_SUPPLY_CURRENT_NOW=1500000\nPOWER_SUPPLY_CHARGE_NOW=2000000\nPOWER_SUPPLY_CHARGE_FULL=4000000\nPOWER_SUPPLY_CAPACITY=50\nPOWER_SUPPLY_STATUS=Charging").unwrap();
+        fs::write(dir.join("charge_control_end_threshold"), "80\n").unwrap();
+        let b = battery(&root);
+        assert_eq!(b.charge_limit, Some(80));
+        assert_eq!(b.watt_hours, Some(32.0));
+        assert_eq!(b.full_wh, Some(64.0));
+        assert_eq!(b.watts, Some(24.0));
+        fs::write(dir.join("charge_control_end_threshold"), "999\n").unwrap();
+        assert_eq!(battery(&root).charge_limit, None);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

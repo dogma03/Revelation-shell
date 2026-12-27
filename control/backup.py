@@ -10,7 +10,7 @@ from urllib.parse import urlsplit, unquote
 CONFIG = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "kiroshi-control.json"
 RULES = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "kiroshi/notification-rules.json"
 ASCII_SWITCHES = ("asciiEnabled asciiShell asciiVolume asciiBrightness asciiPanels asciiNotifications "
-                  "asciiLauncher asciiPower asciiArtwork asciiWebCovers asciiRepel asciiTransition asciiBoot asciiLowBattery asciiCustom").split()
+                  "asciiLauncher asciiPower asciiArtwork asciiWebCovers asciiRepel asciiTransition asciiBoot asciiLowBattery asciiCustom asciiLockMark").split()
 WALLPAPER_STYLES = ("classic", "block", "braille", "matrix", "eye", "glitch", "hex",
                     "lines", "petscii", "flow", "stars", "teletext")
 SWITCHES = ("thermalAlerts healthHistory rememberLayout privacyIndicator panelAnimations adaptivePalette customBorders systemScan edgeWave batteryHistory "
@@ -18,9 +18,9 @@ SWITCHES = ("thermalAlerts healthHistory rememberLayout privacyIndicator panelAn
 GROUPS = {
     "widgets": ("cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week "
                 "storage swatches nowPlaying uptime inbox yearDots widgetOrder artSpectrum artWeather "
-                "artPlanet artAquarium artTree artCover activity processes ioMap latency topology monitorWidgets pauseCovered").split(),
+                "artPlanet artAquarium artTree artCover artSigil activity processes ioMap latency topology monitorWidgets pauseCovered").split(),
     "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity", "systemScan", "edgeWave"],
-    "appearance": ["panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
+    "appearance": ["panelContents", "panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
                    "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize", "panelShade", "adaptivePalette",
                    "customBorders", "borderWidth", "borderOpacity", "borderActive", "borderInactive",
                    "borderCorners", "pingHost", "processSort", "rememberLayout", "privacyIndicator", "windowRules", "pauseHeadphones", "safeSettings"],
@@ -31,9 +31,45 @@ WIDGETS = set(GROUPS["widgets"]) - {"widgetOrder", "monitorWidgets", "pauseCover
 
 
 BAR_MODULES = set(("brand tags title media volume mic cpu mem battery tray layout wifi bluetooth notifications "
-                   "privacy timer clock wallpaper power cursor updates").split())
+                   "privacy timer clock wallpaper power cursor updates mouseBattery").split())
 BAR_ACTIONS = set(("off launcher calendar notifications dnd audio up down mute mic play previous next media "
                    "wifi bluetooth layout system battery capture timer wallpaper random minimal power control").split())
+
+
+# IDs and required blocks mirror PanelCatalog.js. No labels or commands
+# from a backup are ever evaluated by a panel.
+PANEL_BLOCKS = {
+    "power": ("header minimal privacy idle actions", "actions"),
+    "actions": ("lock screenshot logout suspend reboot shutdown", "lock"),
+    "battery": ("charge rate time forecast health capacity history", "charge"),
+    "calendar": ("header week days today", "days"),
+    "notifications": ("header count list footer", "list"),
+    "wifi": ("header status list footer", "header"),
+    "bluetooth": ("header status list footer", "header"),
+    "system": ("header labels list footer", "list"),
+    "wallpaper": ("header gallery palette footer", "gallery"),
+    "capture": ("header list footer", "list"),
+    "audio": ("header volume list", "header list"),
+    "media": ("art title artist seek controls", "title"),
+}
+
+
+def panel_contents(value):
+    if not isinstance(value, dict):
+        return False
+    for panel, config in value.items():
+        if panel not in PANEL_BLOCKS or not isinstance(config, dict) or set(config) - {"order", "hidden", "compact"}:
+            return False
+        blocks, required = (set(row.split()) for row in PANEL_BLOCKS[panel])
+        for key in ("order", "hidden"):
+            keys = config.get(key, [])
+            if (not isinstance(keys, list) or len(keys) > len(blocks)
+                    or not all(isinstance(item, str) and item in blocks for item in keys)
+                    or len(set(keys)) != len(keys) or (key == "hidden" and required.intersection(keys))):
+                return False
+        if not isinstance(config.get("compact", False), bool):
+            return False
+    return True
 
 
 def mouse_actions(value):
@@ -127,6 +163,8 @@ def validate(sections):
                 ok = type(value) is int and 0 <= value <= 4
             elif key == "conditionalModules":
                 ok = isinstance(value, list) and all(item in ("battery", "mic", "updates") for item in value)
+            elif key == "panelContents":
+                ok = panel_contents(value)
             elif key == "panelShade":
                 ok = type(value) in (int, float) and value in (0, 0.12, 0.22, 0.35)
             elif key == "borderWidth":

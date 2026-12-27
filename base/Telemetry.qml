@@ -1,11 +1,13 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "DevicePolicy.js" as Policy
 
 // Живые метрики: CPU / MEM / батарея.
 QtObject {
     id: root
 
+    readonly property MouseCharge mouse: MouseCharge { automatic: true }
     readonly property bool chartCpu: WidgetPrefs.enabled("cpu")
     readonly property bool countPackets: WidgetPrefs.enabled("packets")
     property var cpuHistory: []
@@ -21,6 +23,20 @@ QtObject {
         if (!showCameras) directCameras = []
         if (history.connected) worker.write("tasks "+taskRequest+"\n")
     }
+    readonly property bool watchMemory: history.connected && WidgetPrefs.memoryTracking && !history.locked && !WidgetPrefs.presenting
+    property var growth: null
+    onWatchMemoryChanged: if (!watchMemory) {
+        growth = null
+        if (history.connected) worker.write("growth off\n")
+    }
+    readonly property Timer memoryClock: Timer {
+        interval: 300000
+        running: root.watchMemory
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.worker.write("growth\n")
+    }
+
     readonly property Timer taskClock: Timer {
         running: root.history.connected && (root.showTasks || root.showCameras)
         interval: 1000 * WidgetPrefs.interval(4,false)
@@ -38,6 +54,10 @@ QtObject {
     property real averageWatts: -1
     property real lastPowerSample: 0
     property int remainingMinutes: -1
+    property int chargeLimit: 100
+    property int chargeMinutes: -1
+    property real chargeRate: -1
+    property double lastCharge: 0
     property real batteryHealth: -1
     property int cycles: -1
     property real fullCapacity: -1
@@ -80,6 +100,15 @@ QtObject {
         externalPower = Number(parts[18] ?? -1)
         batteryWatts = Number(parts[10])
         const energy = Number(parts[11])
+        chargeLimit = Number(parts[19]) || 100
+        if (batteryState === "Charging" && batteryWatts > 0 && externalPower !== 0) {
+            const elapsedMs = now-lastCharge
+            const k = 1-Math.exp(-Math.max(0,elapsedMs)/90000)
+            chargeRate = chargeRate < 0 || elapsedMs < 0 || elapsedMs > 180000
+                ? batteryWatts : chargeRate+k*(batteryWatts-chargeRate)
+            lastCharge = now
+        } else chargeRate = -1
+        chargeMinutes = Policy.chargeTime(batteryState,bat,chargeLimit,energy,Number(parts[20]),chargeRate)
         if (batteryState !== "Discharging" || !(batteryWatts > 0)) {
             remainingMinutes = -1
             averageWatts = -1
@@ -149,6 +178,13 @@ QtObject {
         onExited: root.history.connected = false
         stdout: SplitParser {
             onRead: line => {
+                if (line.startsWith("growth ")) {
+                    if (root.watchMemory) {
+                        try { root.growth = JSON.parse(line.slice(7)) }
+                        catch(e) { root.growth = null }
+                    }
+                    return
+                }
                 if (line.startsWith("thermal ")) {
                     try { root.heat.receive(JSON.parse(line.slice(8))) }
                     catch(e) { console.warn("Revelation: invalid thermal sample") }

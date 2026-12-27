@@ -38,7 +38,7 @@ if "$system"; then
         pipewire-pulse pipewire-audio wireplumber wl-clipboard wtype wlr-randr grim slurp libnotify iputils
         tesseract tesseract-data-eng tesseract-data-rus zbar
         playerctl cava brightnessctl sound-theme-freedesktop xdg-utils xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-        xorg-xrdb dbus mesa)
+        xorg-xrdb dbus mesa smartmontools)
     if ! (cargo --version && rustc --version) >/dev/null 2>&1; then packages+=(rust); fi
     sudo pacman -Syu --needed "${packages[@]}"
 fi
@@ -58,6 +58,8 @@ install -m755 target/kiroshi-control.run "$runtime/kiroshi-control.run"
 ln -sfn "$runtime/kiroshi-control.run" "$runtime/bin/kiroshi-control"
 
 if "$system"; then
+    sudo install -Dm644 arch/70-revelation-vxe.rules /etc/udev/rules.d/70-revelation-vxe.rules
+    sudo udevadm control --reload-rules
     sudo install -Dm755 arch/kiroshi-session /usr/local/bin/kiroshi-session
     sudo install -Dm755 arch/kiroshi-mode /usr/local/bin/kiroshi-mode
     sudo install -Dm644 arch/kiroshi.desktop /usr/share/wayland-sessions/kiroshi.desktop

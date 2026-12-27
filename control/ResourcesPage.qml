@@ -29,6 +29,8 @@ ColumnLayout {
     readonly property real total: summary.rows.reduce((n,r) => n+r.bytes,0)
     readonly property real cpu: summary.rows.reduce((n,r) => n+(r.cpu || 0),0)
     property var disk: null
+    property var expanded: []
+    onDiskChanged: expanded = disk?.entries.filter(r => r.children?.length).slice(0,1).map(r => r.url) || []
     readonly property var entries: disk?.entries || []
     property bool cancelled: false
     property string error: ""
@@ -139,10 +141,34 @@ ColumnLayout {
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.theme.line }
     Label {
         objectName: "jump-disk"
-        text: WidgetPrefs.label("Карта диска","Disk usage map")
+        text: page.theme.treeView ? WidgetPrefs.label("Дерево файлов","File tree") : WidgetPrefs.label("Карта диска","Disk usage map")
         font.pixelSize: 17
         font.bold: true
         color: page.theme.accent
+    }
+    RowLayout {
+        objectName: "jump-tree"
+        Action {
+            text: WidgetPrefs.label("Карта","Map")
+            marked: !page.theme.treeView
+            onClicked: page.theme.treeView = false
+        }
+        Action {
+            objectName: "showTree"
+            text: WidgetPrefs.label("ASCII-дерево","ASCII tree")
+            marked: page.theme.treeView
+            onClicked: page.theme.treeView = true
+        }
+        Action {
+            visible: page.theme.treeView && page.expanded.length > 0
+            text: WidgetPrefs.label("Свернуть всё","Collapse all")
+            onClicked: page.expanded = []
+        }
+    }
+    Hint {
+        visible: page.theme.treeView && !WidgetPrefs.presenting
+        text: WidgetPrefs.label("Нажми [+] для раскрытия ветви или → для перехода в папку. Полосы показывают долю родительской папки. Видны три уровня, мелкие элементы объединены.",
+                                "Click [+] to expand or → to open a folder. Bars show a share of the parent folder. Up to three levels, smaller entries grouped.")
     }
     Dialogs.FolderDialog {
         id: folder
@@ -196,8 +222,8 @@ ColumnLayout {
     Hint {
         text: WidgetPrefs.presenting ? WidgetPrefs.label("Недоступно при демонстрации экрана.","Hidden in presentation mode.")
             : scanJob.running ? WidgetPrefs.label("Подсчитываю занятое место…", "Measuring disk usage…")
-            : page.error || WidgetPrefs.label("Выбери папку или нажми на каталог на карте. Учитываются занятые блоки файлов и подпапок. Ссылки и вложенные точки монтирования пропускаются.",
-                "Choose a folder or click a directory on the map. Shows allocated blocks of files and subdirectories. Links and nested mount points are skipped.")
+            : page.error || WidgetPrefs.label("Подсчёт по занятым блокам файлов и подпапок. Символические ссылки и вложенные точки монтирования пропускаются.",
+                "Counts allocated blocks in files and subdirectories. Symbolic links and nested mount points are skipped.")
     }
     Hint {
         visible: !!page.disk
@@ -209,7 +235,7 @@ ColumnLayout {
         id: map
         Layout.fillWidth: true
         implicitHeight: 245
-        visible: page.entries.length > 0
+        visible: page.entries.length > 0 && !page.theme.treeView
         enabled: !scanJob.running
         readonly property var cells: Treemap.layout(page.entries,width,height)
         Repeater {
@@ -250,8 +276,73 @@ ColumnLayout {
             }
         }
     }
+    ListView {
+        id: tree
+        objectName: "diskTree"
+        Layout.fillWidth: true
+        visible: page.theme.treeView && count > 0 && !WidgetPrefs.presenting
+        implicitHeight: Math.min(366, count*32)
+        enabled: !scanJob.running
+        clip: true
+        reuseItems: true
+        model: page.theme.treeView && !WidgetPrefs.presenting ? Treemap.branches(page.entries,page.expanded) : []
+        delegate: Rectangle {
+            id: branch
+            required property var modelData
+            required property int index
+            readonly property var entry: modelData.node
+            width: tree.width
+            height: 32
+            color: branchHover.hovered && entry.url ? page.theme.hoverColor : index%2 ? page.theme.surface : page.theme.color
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 4; anchors.rightMargin: 8
+                spacing: 5
+                Item {
+                    Layout.fillHeight: true
+                    Layout.fillWidth: true
+                    Label {
+                        anchors.fill: parent
+                        font.family: WidgetPrefs.asciiFont
+                        text: branch.modelData.lead+" "+(branch.entry.name || WidgetPrefs.label("Остальное","Other"))
+                        elide: Text.ElideMiddle
+                        color: branch.entry.url ? page.theme.ink : page.theme.muted
+                    }
+                    HoverHandler { id: branchHover; cursorShape: branch.entry.url ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    TapHandler {
+                        onTapped: {
+                            if (!branch.entry.url) return
+                            const url = branch.entry.url
+                            if (!branch.entry.children?.length) page.scan(url)
+                            else page.expanded = page.expanded.includes(url) ? page.expanded.filter(x => x !== url) : page.expanded.concat([url])
+                        }
+                    }
+                }
+                Label {
+                    visible: page.width > 480
+                    font.family: WidgetPrefs.asciiFont
+                    readonly property int filled: Math.min(12,Math.max(1,Math.round(branch.modelData.share*12)))
+                    text: "█".repeat(filled)+"·".repeat(12-filled)
+                    color: page.theme.accent
+                }
+                Label {
+                    Layout.preferredWidth: 115
+                    text: page.size(branch.entry.bytes)
+                    horizontalAlignment: Text.AlignRight
+                }
+                Action {
+                    text: "→"
+                    Accessible.name: WidgetPrefs.label("Открыть папку ","Open folder ")+branch.entry.name
+                    enabled: !!branch.entry.url
+                    opacity: enabled ? 1 : 0
+                    topPadding: 4; bottomPadding: 4
+                    onClicked: page.scan(branch.entry.url)
+                }
+            }
+        }
+    }
     Repeater {
-        model: page.entries
+        model: page.theme.treeView ? [] : page.entries
         Rectangle {
             id: directory
             required property var modelData

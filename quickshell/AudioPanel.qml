@@ -47,11 +47,14 @@ PanelWindow {
             border.width: WidgetPrefs.asciiShell ? 0 : 1
             AsciiFrame { visible: WidgetPrefs.asciiShell }
             MouseArea { anchors.fill: parent }
-            ColumnLayout {
+            PanelStack {
                 id: body
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
-                spacing: 6
+                panelKey: "audio"
+                gap: 6
                 RowLayout {
+                    Layout.column: 0
+                    Layout.row: body.slot("header")
                     Layout.fillWidth: true
                     Text {
                         Layout.fillWidth: true
@@ -73,20 +76,69 @@ PanelWindow {
                         }
                     }
                 }
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
+                Rectangle { Layout.column: 0; Layout.row: body.slot("header", 1); Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
+                RowLayout {
+                    id: master
+                    Layout.column: 0
+                    Layout.row: body.slot("volume")
+                    Layout.fillWidth: true
+                    visible: body.shown("volume") && Sys.volume.pct >= 0
+                    spacing: 4
+                    Text {
+                        Layout.fillWidth: true
+                        text: WidgetPrefs.label("Громкость · ", "Volume · ") + Sys.volume.pct + "%"
+                        color: Sys.volume.muted ? Theme.warn : Theme.fg
+                        font.family: Theme.mono
+                        font.pixelSize: Theme.fontSize
+                        elide: Text.ElideRight
+                        VolumeInput {
+                            anchors.fill: parent
+                            onAction: command => Sys.volume.act([command])
+                            onOpenMenu: Sys.volume.act(["mute"])
+                        }
+                    }
+                    Repeater {
+                        model: ["down","up","mute"]
+                        C.Button {
+                            id: step
+                            required property string modelData
+                            text: modelData === "up" ? "+" : modelData === "down" ? "−"
+                                : Sys.volume.muted ? WidgetPrefs.label("Включить","Unmute") : WidgetPrefs.label("Без звука","Mute")
+                            Accessible.name: modelData === "up" ? WidgetPrefs.label("Громче","Louder")
+                                : modelData === "down" ? WidgetPrefs.label("Тише","Quieter") : text
+                            leftPadding: 10
+                            rightPadding: 10
+                            onClicked: Sys.volume.act([modelData])
+                            contentItem: Text {
+                                text: step.text
+                                font.family: Theme.mono
+                                font.pixelSize: Theme.fontSize
+                                color: step.modelData === "mute" && Sys.volume.muted ? Theme.warn : Theme.fg
+                            }
+                            background: Rectangle {
+                                color: step.hovered ? Theme.line : Theme.bg
+                                border.color: step.visualFocus ? Theme.accent : Theme.line
+                            }
+                        }
+                    }
+                }
                 Loader {
+                    Layout.column: 0
+                    Layout.row: body.slot("list")
                     Layout.fillWidth: true
                     visible: active
                     active: panel.visible && panel.mixerOpen
                     sourceComponent: AppMixer {
-                        maxListHeight: Math.max(66, panel.height - 130)
+                        maxListHeight: Math.max(66, panel.height - 130 - (master.visible ? master.height + body.rowSpacing : 0))
                     }
                 }
                 ListView {
+                    Layout.column: 0
+                    Layout.row: body.slot("list", 1)
                     id: devices
                     visible: !panel.mixerOpen
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(count * 32, Math.max(32, panel.height - 140))
+                    Layout.preferredHeight: Math.min(count * 32, Math.max(32, panel.height - 140 - (master.visible ? master.height + body.rowSpacing : 0)))
                     model: panel.visible && !panel.mixerOpen ? Sys.volume.outputs : []
                     clip: true
                     delegate: Rectangle {
@@ -108,12 +160,16 @@ PanelWindow {
                     }
                 }
                 Text {
+                    Layout.column: 0
+                    Layout.row: body.slot("list", 2)
                     visible: !panel.mixerOpen && !devices.count
                     text: WidgetPrefs.label("Нет доступных выходов", "No outputs available")
                     color: Theme.muted
                     font.family: Theme.mono
                 }
                 Text {
+                    Layout.column: 0
+                    Layout.row: body.slot("list", 3)
                     visible: !panel.mixerOpen && Sys.volume.failed
                     text: WidgetPrefs.label("Не удалось изменить настройки звука", "Could not change audio settings")
                     color: Theme.warn

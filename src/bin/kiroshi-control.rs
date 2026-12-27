@@ -86,6 +86,11 @@ const WIDGETS: &[&str] = &[
     "ScreenshotEditor.qml",
     "SessionHistory.qml",
     "BarPointer.qml",
+    "MachineMark.qml",
+    "MouseCharge.qml",
+    "vxe.py",
+    "PanelStack.qml",
+    "PanelCatalog.js",
     "DeviceHeat.qml",
     "PowerTrial.qml",
     "ToolBoard.qml",
@@ -237,7 +242,7 @@ fn fresh(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
             || name == "WidgetArt.js"
             || matches!(
                 name.to_str(),
-                Some("WindowOps.js" | "TimerUtils.js" | "CaptureModel.js" | "DevicePolicy.js")
+                Some("WindowOps.js" | "TimerUtils.js" | "CaptureModel.js" | "DevicePolicy.js" | "PanelCatalog.js")
             )
             || name == "widget-spectrum.conf"
         {
@@ -252,6 +257,7 @@ fn fresh(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     }
     for name in [
         "WidgetPrefs.qml",
+        "vxe.py",
         "AsciiArt.js",
         "AsciiCanvas.qml",
         "WallpaperPreview.qml",
@@ -299,6 +305,9 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         if reverse { patch.arg("-R"); }
         run(&mut patch)
     };
+    if fs::read_to_string(stage.join("Bar.qml"))?.contains("WidgetPrefs.barSlots.mouseBattery") {
+        apply_patch("control-lab.patch", true)?;
+    }
     if fs::read_to_string(stage.join("Bar.qml"))?.contains("id: pointerLayer") {
         apply_patch("system-center.patch", true)?;
     }
@@ -406,6 +415,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     apply_patch("workstation.patch", false)?;
     apply_patch("efficiency.patch", false)?;
     apply_patch("system-center.patch", false)?;
+    apply_patch("control-lab.patch", false)?;
     let bin = helpers(root)?;
     copy(&bin.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
     copy(&bin.join("kiroshi-audio"), &stage.join("kiroshi-audio"))?;

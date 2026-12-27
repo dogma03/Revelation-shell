@@ -170,6 +170,15 @@ ShellRoot {
                         font.pixelSize: 14
                     }
                     Item { Layout.fillWidth: true }
+                    Loader {
+                        active: Quickshell.env("KIROSHI_GREETER_MARK") !== "0"
+                        visible: active
+                        sourceComponent: MachineMark {
+                            cell: 9
+                            color: loginWindow.faint
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
                     Glyph { text: Qt.formatTime(clock.date, "HH:mm"); font.bold: true }
                 }
                 Glyph {

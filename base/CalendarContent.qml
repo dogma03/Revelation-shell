@@ -2,9 +2,10 @@ import QtQuick
 import QtQuick.Layouts
 
 // Содержимое панели-календаря.
-ColumnLayout {
+PanelStack {
     id: root
-    spacing: 6
+    panelKey: "calendar"
+    gap: 6
 
     property date today: new Date()
     property date viewDate: new Date()
@@ -52,6 +53,9 @@ ColumnLayout {
 
     // ---- шапка -----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("header")
+        visible: root.shown("header")
         Layout.fillWidth: true
         spacing: 8
 
@@ -84,10 +88,13 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("header", 1); visible: root.shown("header"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     // ---- дни недели -------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("week")
+        visible: root.shown("week")
         Layout.fillWidth: true
         spacing: 0
 
@@ -108,6 +115,8 @@ ColumnLayout {
 
     // ---- сетка ------------------------------------------------------
     Grid {
+        Layout.column: 0
+        Layout.row: root.slot("days")
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignHCenter
         columns: 7
@@ -146,10 +155,13 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("today"); visible: root.shown("today"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     // ---- подвал -----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("today", 1)
+        visible: root.shown("today")
         Layout.fillWidth: true
 
         Text {

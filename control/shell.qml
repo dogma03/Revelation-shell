@@ -52,13 +52,15 @@ ShellRoot {
         readonly property string mono: WidgetPrefs.interfaceFont
         property int page: 0
         property string systemTopic: "shortcuts"
+        property bool treeView: false
+        property bool panelEditor: false
         property bool pagesReady: false
         // Build the requested page only. Keep a page alive when it owns
         // an unsaved draft, a job or an archive that is awaiting review.
         component PageSlot: Loader {
             required property int number
             Layout.fillWidth: true
-            readonly property bool selected: win.pagesReady && win.page === number
+            readonly property bool selected: win.pagesReady && win.page === number && (number !== 5 || !win.panelEditor)
             visible: selected
             active: false
             // Sample retain before unloading. A binding on item would also
@@ -72,7 +74,9 @@ ShellRoot {
         function goTo(key) {
             const topic = Settings.find(key)
             if (!topic) return
+            if (topic[1] === 5) panelEditor = key === "panels"
             if (topic[1] === 9) systemTopic = key
+            if (key === "tree" || key === "disk") treeView = key === "tree"
             page = topic[1]
             navigate.destination = ({ping:"pingEnabled",energy:"batteryHistory"})[key] || "jump-"+key
             navigate.restart()
@@ -180,32 +184,7 @@ ShellRoot {
             verticalAlignment: Text.AlignVCenter
         }
         component Action: Revelation.PageAction { theme: win }
-        component SettingCheck: C.CheckBox {
-            id: check
-            Layout.fillWidth: true
-            padding: 6
-            spacing: 8
-            opacity: enabled ? 1 : 0.52
-            indicator: Rectangle {
-                implicitWidth: 16
-                implicitHeight: 16
-                x: check.leftPadding
-                anchors.verticalCenter: parent.verticalCenter
-                color: check.checked ? win.accent : win.surface
-                border.color: check.visualFocus ? win.ink : check.hovered || check.checked ? win.accent : win.line
-                Label {
-                    anchors.centerIn: parent
-                    visible: check.checked
-                    text: "✓"
-                    color: win.color
-                }
-            }
-            contentItem: Label {
-                leftPadding: check.indicator.width + check.spacing
-                text: check.text
-                wrapMode: Text.Wrap
-            }
-        }
+        component SettingCheck: Revelation.OptionCheck { theme: win }
         component Choice: C.ComboBox {
             id: choice
             implicitWidth: 160
@@ -927,11 +906,10 @@ ShellRoot {
                             Hint { visible: !!text; color: win.accent; text: win.toolMessage }
                         }
                     }
-                    Loader {
-                        active: win.page === 6
-                        visible: active
-                        Layout.fillWidth: true
-                        sourceComponent: ColumnLayout {
+                    PageSlot {
+                        number: 6
+                        sourceComponent: SettingsPage {
+                            retain: artSettings.busy
                             spacing: 12
                             SettingCheck {
                                 objectName: "asciiEnabled"
@@ -995,6 +973,7 @@ ShellRoot {
                                     "Курсор влияет только на ASCII-обои из раздела «Оформление». Переход работает с любыми обоями. Оба эффекта отключаются при энергосбережении и демонстрации экрана.",
                                     "The pointer effect needs ASCII wallpaper under Appearance. The transition works with any wallpaper. Both effects pause while saving power or presenting.")
                             }
+                            Revelation.ArtSettings { id: artSettings; theme: win; Layout.fillWidth: true }
                             Section { text: WidgetPrefs.label("Запуск оболочки","Shell startup") }
                             SettingCheck {
                                 objectName: "systemScan"
@@ -1173,6 +1152,25 @@ ShellRoot {
                             }
                         }
                     }
+                    RowLayout {
+                        visible: win.page === 5
+                        Action {
+                            text: WidgetPrefs.label("Модули бара","Bar modules")
+                            marked: !win.panelEditor
+                            onClicked: win.goTo("bar")
+                        }
+                        Action {
+                            text: WidgetPrefs.label("Выпадающие панели","Drop-down panels")
+                            marked: win.panelEditor
+                            onClicked: win.goTo("panels")
+                        }
+                    }
+                    Loader {
+                        active: win.pagesReady && win.page === 5 && win.panelEditor
+                        visible: active
+                        Layout.fillWidth: true
+                        sourceComponent: Revelation.PanelDesigner { theme: win }
+                    }
                     PageSlot { number: 5; sourceComponent: BarPage {} }
                     component BarPage: SettingsPage {
                         id: barSettings
@@ -1210,6 +1208,7 @@ ShellRoot {
                         retain: listEditor.checked
                         spacing: 5
                         Revelation.BarPreview {
+                            mouseLabel: mouseProbe.label
                             selectedKey: barSettings.selectedKey
                             onModuleChosen: key => barSettings.selectedKey = key
                             Layout.fillWidth: true
@@ -1220,6 +1219,31 @@ ShellRoot {
                             line: win.line
                             hoverColor: win.hoverColor
                             backgroundColor: win.color
+                        }
+                        Section { objectName: "jump-mousebattery"; text: WidgetPrefs.label("Заряд мыши · VXE R1 SE+","Mouse battery · VXE R1 SE+") }
+                        Revelation.MouseCharge { id: mouseProbe }
+                        RowLayout {
+                            SettingCheck {
+                                objectName: "mouseBatteryToggle"
+                                Layout.fillWidth: true
+                                text: WidgetPrefs.label("Показывать заряд мыши в баре","Show mouse battery in the bar")
+                                checked: WidgetPrefs.moduleAssigned("mouseBattery")
+                                onClicked: {
+                                    const zone = checked ? 2 : 3
+                                    const group = WidgetPrefs.barGroups[zone]
+                                    const battery = group.indexOf("battery")
+                                    WidgetPrefs.placeModule("mouseBattery",zone,battery >= 0 ? battery+1 : group.length)
+                                }
+                            }
+                            Action {
+                                objectName: "mouseBatteryProbe"
+                                text: WidgetPrefs.label("Проверить","Check")
+                                enabled: !mouseProbe.busy
+                                onClicked: mouseProbe.read()
+                            }
+                        }
+                        Hint {
+                            text: mouseProbe.busy ? WidgetPrefs.label("Запрос заряда…","Querying battery…") : mouseProbe.message
                         }
                         Section { objectName: "jump-mouse"; text: WidgetPrefs.label("Действия мыши","Mouse actions") }
                         Hint { text: WidgetPrefs.label("Нажми на элемент в макете бара или выбери его в списке. Перетаскивание по-прежнему меняет положение.",

@@ -121,6 +121,10 @@ Scope {
             const t = Sys.telemetry
             return t.trial.command(action,t.batteryWatts,t.measurable)
         }
+        function memoryGrowth(): string {
+            const t = Sys.telemetry
+            return JSON.stringify({enabled:t.watchMemory,stats:t.watchMemory && !hub.privateMode ? t.growth : null})
+        }
         function temperatures(): string { return Sys.telemetry.heat.snapshot() }
         function recentApps(): string {
             if (!hub.trackingApps || !windows.ready || windows.failed || !hub.recent) return "null"

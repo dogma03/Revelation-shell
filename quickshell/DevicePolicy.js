@@ -1,3 +1,13 @@
+// Use the actual charge ceiling, and never predict charging while paused.
+function chargeTime(state, percent, target, energy, full, watts) {
+    if (state !== "Charging" || !(percent >= 0 && percent < target && target <= 100)
+            || !(watts > 0 && full > 0 && energy >= 0 && energy <= full)) return -1
+    const delta = full*target/100 - energy
+    if (!(delta > 0)) return -1
+    const time = 60*delta/watts
+    return Number.isFinite(time) && time <= 1440 ? Math.max(1,Math.round(time)) : -1
+}
+
 // Use the same smoothed runtime as the battery panel. Work in local calendar
 // days so that a target across a daylight-saving change still means local time.
 function forecast(now, time, minutes, percent) {

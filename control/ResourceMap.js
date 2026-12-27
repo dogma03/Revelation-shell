@@ -27,3 +27,20 @@ function layout(rows, width, height) {
         split(0,rows.length,rows.reduce((n,r) => n+r.bytes,0),0,0,width,height)
     return rects
 }
+
+// Reuse the same disk scan as the map. Only materialize expanded branches.
+function branches(entries, expanded) {
+    const rows = []
+    function append(nodes, prefix, parentSize) {
+        nodes.forEach((node,i) => {
+            const last = i === nodes.length-1
+            const open = node.url && expanded.includes(node.url)
+            const marker = node.children?.length ? (open ? "[-]" : "[+]") : node.url ? "[>]" : "   "
+            const share = node.bytes/Math.max(1,parentSize)
+            rows.push({node,lead:prefix+(last ? "└─" : "├─")+marker,share})
+            if (open && node.children) append(node.children,prefix+(last ? "  " : "│ "),node.bytes)
+        })
+    }
+    append(entries,"",entries.reduce((total,e) => total+e.bytes,0))
+    return rows
+}

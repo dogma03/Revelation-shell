@@ -53,6 +53,7 @@ Rectangle {
         }
         Loader {
             sourceComponent: ["activity","latency","topology","ioMap","processes"].includes(card.kind) ? monitorCard
+                : card.kind === "artSigil" ? machineCard
                 : card.kind.startsWith("art") ? artworkCard
                 : ({nowPlaying:nowPlaying, uptime:uptime, inbox:inbox, yearDots:yearDots,
                 dayClock:dayClock, week:week, storage:storage, swatches:swatches,
@@ -63,6 +64,15 @@ Rectangle {
     Component {
         id: monitorCard
         MonitorCard { kind: card.kind }
+    }
+    Component {
+        id: machineCard
+        MachineMark {
+            width: 228
+            height: 104
+            face: WidgetPrefs.asciiFont
+            color: WidgetPrefs.asciiColor || card.ink
+        }
     }
     Component {
         id: artworkCard

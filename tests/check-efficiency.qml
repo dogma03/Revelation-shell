@@ -138,7 +138,7 @@ Timer {
             Ui.toggleSys(screen)
             break
         case 17:
-            const rows = panelHost.item?.testBody?.rows || []
+            const rows = panelHost.item?.testBody?.processRows || []
             verify(rows.length === 8 && rows[0].name === "example 1" && rows[7].name === "example 8", "system rows")
             Ui.toggleWifi(screen)
             break

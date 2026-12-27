@@ -362,6 +362,7 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	install -m644 control/SettingsIndex.js quickshell/TimerUtils.js quickshell/QuickTimers.qml quickshell/TypingTools.qml quickshell/RefreshPolicy.qml \
 	    quickshell/CaptureModel.js quickshell/CaptureContent.qml quickshell/CaptureFeed.qml "$(config_dir)/"
 	install -m644 quickshell/BarPointer.qml quickshell/DeviceHeat.qml quickshell/PowerTrial.qml "$(config_dir)/"
+	install -m644 quickshell/MouseCharge.qml quickshell/PanelStack.qml quickshell/PanelCatalog.js quickshell/MachineMark.qml control/vxe.py "$(config_dir)/"
 	install -m644 quickshell/BatteryGraph.qml quickshell/BorderController.qml quickshell/EdgeWave.qml \
 	    quickshell/FrameCorner.qml quickshell/FrameMark.qml quickshell/IdlePause.qml quickshell/Lens.qml \
 	    quickshell/MangoFeed.qml quickshell/MangoTags.qml quickshell/MangoTagRow.qml quickshell/WindowRouter.qml quickshell/MonitorCard.qml quickshell/OverviewGrid.qml quickshell/PanelShade.qml \
@@ -449,6 +450,11 @@ endif
 
 	@if grep -Fq 'property string sampleRequest:' "$(config_dir)/Telemetry.qml" && ! grep -Fq 'id: pointerLayer' "$(config_dir)/Bar.qml"; then \
 	  p=quickshell/system-center.patch; \
+	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
+
+	@if grep -Fq 'id: pointerLayer' "$(config_dir)/Bar.qml" && ! grep -Fq 'WidgetPrefs.barSlots.mouseBattery' "$(config_dir)/Bar.qml"; then \
+	  p=quickshell/control-lab.patch; \
 	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
 	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
 

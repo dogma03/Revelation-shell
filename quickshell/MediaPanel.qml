@@ -86,20 +86,25 @@ PanelWindow {
         radius: Theme.radius
         MouseArea { anchors.fill: parent }
 
-        ColumnLayout {
+        PanelStack {
             id: content
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
-            spacing: 5
+            panelKey: "media"
+            gap: 5
             Loader {
+                Layout.column: 0
+                Layout.row: content.slot("art")
                 Layout.alignment: Qt.AlignHCenter
-                active: WidgetPrefs.asciiArtwork && !!panel.player?.trackArtUrl
-                visible: active
+                active: content.shown("art") && WidgetPrefs.asciiArtwork && !!panel.player?.trackArtUrl
+                visible: content.shown("art") && (active)
                 sourceComponent: AsciiCover { url: panel.player?.trackArtUrl || "" }
             }
-            Label { Layout.fillWidth: true; text: Sys.media.title; font.bold: true }
-            Label { Layout.fillWidth: true; visible: text.length > 0; text: Sys.media.artist; color: Theme.muted }
+            Label { Layout.column: 0; Layout.row: content.slot("title"); Layout.fillWidth: true; text: Sys.media.title; font.bold: true }
+            Label { Layout.column: 0; Layout.row: content.slot("artist"); Layout.fillWidth: true; visible: content.shown("artist") && text.length > 0; text: Sys.media.artist; color: Theme.muted }
             RowLayout {
-                visible: panel.duration > 0 && !!panel.player?.positionSupported
+                Layout.column: 0
+                Layout.row: content.slot("seek")
+                visible: content.shown("seek") && (panel.duration > 0 && !!panel.player?.positionSupported)
                 Label { text: panel.timestamp(seek.pressed ? seek.preview : panel.elapsed) }
                 Item {
                     Layout.fillWidth: true
@@ -136,6 +141,9 @@ PanelWindow {
                 Label { text: panel.timestamp(panel.duration) }
             }
             RowLayout {
+                Layout.column: 0
+                Layout.row: content.slot("controls")
+                visible: content.shown("controls")
                 Layout.alignment: Qt.AlignHCenter
                 Action { glyph: "⏮"; enabled: !!panel.player?.canGoPrevious; onActivated: panel.player.previous() }
                 Action { glyph: Sys.media.playing ? "❚❚" : "▶"; glyphScale: Sys.media.playing ? 0.75 : 1; enabled: !!panel.player?.canTogglePlaying; onActivated: panel.player.togglePlaying() }

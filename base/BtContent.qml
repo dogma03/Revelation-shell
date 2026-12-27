@@ -3,9 +3,10 @@ import QtQuick.Layouts
 import Quickshell
 
 // Панель Bluetooth: адаптер, поиск, подключение, забывание устройств.
-ColumnLayout {
+PanelStack {
     id: root
-    spacing: 8
+    panelKey: "bluetooth"
+    gap: 8
 
     property string forgetAddr: ""
 
@@ -34,6 +35,8 @@ ColumnLayout {
 
     // ---- шапка -----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("header")
         Layout.fillWidth: true
         spacing: 8
 
@@ -73,6 +76,8 @@ ColumnLayout {
 
     // ---- BlueZ отсутствует ----------------------------------------
     Rectangle {
+        Layout.column: 0
+        Layout.row: root.slot("header", 1)
         Layout.fillWidth: true
         implicitHeight: missing.implicitHeight + 16
         visible: !Bt.available
@@ -127,8 +132,10 @@ ColumnLayout {
 
     // ---- состояние -------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("status")
         Layout.fillWidth: true
-        visible: Bt.available
+        visible: root.shown("status") && (Bt.available)
         spacing: 6
 
         Text {
@@ -174,20 +181,24 @@ ColumnLayout {
     }
 
     Rectangle {
+        Layout.column: 0
+        Layout.row: root.slot("status", 1)
         Layout.fillWidth: true
         Layout.preferredHeight: 1
-        visible: Bt.available
+        visible: root.shown("status") && (Bt.available)
         color: Theme.line
     }
 
     // ---- список устройств -----------------------------------------
     ListView {
+        Layout.column: 0
+        Layout.row: root.slot("list")
         id: list
 
         Layout.fillWidth: true
         Layout.preferredHeight: root.listH
         implicitHeight: root.listH
-        visible: Bt.available && Bt.enabled && Bt.devices.length > 0
+        visible: root.shown("list") && (Bt.available && Bt.enabled && Bt.devices.length > 0)
         clip: true
         model: Bt.devices
         boundsBehavior: Flickable.StopAtBounds
@@ -299,9 +310,11 @@ ColumnLayout {
     }
 
     Text {
+        Layout.column: 0
+        Layout.row: root.slot("list", 1)
         Layout.fillWidth: true
         Layout.preferredHeight: 36
-        visible: Bt.available && Bt.enabled && Bt.devices.length === 0
+        visible: root.shown("list") && (Bt.available && Bt.enabled && Bt.devices.length === 0)
         text: Bt.discovering ? WidgetPrefs.label("— поиск устройств… —", "— Searching for devices… —") : WidgetPrefs.label("— устройств нет —", "— No devices —")
         color: Theme.dim
         font.family: Theme.mono
@@ -311,14 +324,19 @@ ColumnLayout {
     }
 
     Rectangle {
+        Layout.column: 0
+        Layout.row: root.slot("footer")
         Layout.fillWidth: true
         Layout.preferredHeight: 1
-        visible: Bt.available
+        visible: root.shown("footer") && (Bt.available)
         color: Theme.line
     }
 
     // ---- подвал ----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("footer", 1)
+        visible: root.shown("footer")
         Layout.fillWidth: true
         spacing: 8
 

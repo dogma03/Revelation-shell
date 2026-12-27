@@ -139,7 +139,7 @@ def mounts():
         return set()
 
 
-def disk_usage(root, limit=24):
+def disk_usage(root, limit=24, tree=False):
     # Track only hard-linked files, plus the largest immediate children.
     # Opening directories relative to an fd with O_NOFOLLOW prevents loops
     # through symlinks even if a file is replaced during a long scan.
@@ -148,12 +148,13 @@ def disk_usage(root, limit=24):
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
     hardlinks = set()
     boundaries = mounts()
-    biggest = []
-    skipped = count = 0
+    skipped = 0
 
     def walk(fd, parent, depth):
-        nonlocal skipped, count
-        subtotal = 0
+        nonlocal skipped
+        subtotal = count = 0
+        biggest = []
+        keep = limit if not depth else (8 if depth == 1 else 5) if tree and depth < 3 else 0
         with os.scandir(fd) as entries:
             for entry in entries:
                 try:
@@ -169,34 +170,40 @@ def disk_usage(root, limit=24):
                             continue
                         hardlinks.add(info.st_ino)
                     size = info.st_blocks*512
+                    children = []
                     if folder:
                         child = os.open(entry.name, flags, dir_fd=fd)
                         try:
-                            size += walk(child, parent / entry.name, depth+1)
+                            files, children = walk(child, parent / entry.name, depth+1)
+                            size += files
                         finally:
                             os.close(child)
                     subtotal += size
-                    if depth == 0 and size > 0:
+                    if keep and size > 0:
                         count += 1
-                        item = (size, entry.name, folder)
-                        if len(biggest) < limit:
+                        item = (size, entry.name, folder, children)
+                        if len(biggest) < keep:
                             heapq.heappush(biggest, item)
                         else:
                             heapq.heappushpop(biggest, item)
                 except OSError:
                     skipped += 1
-        return subtotal
+        rows = []
+        for size, name, folder, children in sorted(biggest, reverse=True):
+            item = dict(name=os.fsencode(name).decode(errors="replace"), bytes=size,
+                        url=(parent / name).as_uri() if folder else "")
+            if children:
+                item["children"] = children
+            rows.append(item)
+        if len(rows) < count:
+            rows.append({"name": "", "bytes": subtotal-sum(r["bytes"] for r in rows), "url": ""})
+        return subtotal, rows
 
     base = os.open(root, flags)
     try:
-        total = walk(base, root, 0)
+        total, entries = walk(base, root, 0)
     finally:
         os.close(base)
-    entries = [{"name": os.fsencode(name).decode(errors="replace"), "bytes": size,
-                "url": (root / name).as_uri() if folder else ""}
-               for size, name, folder in sorted(biggest, reverse=True)]
-    if len(entries) < count:
-        entries.append({"name": "", "bytes": total-sum(r["bytes"] for r in entries), "url": ""})
     return {"path": str(root), "url": root.as_uri(), "up": root.parent.as_uri() if root != root.parent else "",
             "entries": entries, "bytes": total, "skipped": skipped}
 
@@ -211,7 +218,7 @@ def main():
     elif len(sys.argv) == 3 and sys.argv[1] == "disk":
         try:
             os.nice(10)
-            print(json.dumps(disk_usage(local_path(sys.argv[2]))))
+            print(json.dumps(disk_usage(local_path(sys.argv[2]), tree=True)))
         except (OSError, ValueError, RecursionError):
             print('{"error":"disk"}')
     else:

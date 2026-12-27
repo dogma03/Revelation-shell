@@ -5,6 +5,17 @@ use std::{
     path::Path,
 };
 
+#[path = "growth.rs"]
+pub mod growth;
+
+fn page_mib() -> f64 {
+    unsafe extern "C" {
+        fn getpagesize() -> i32;
+    }
+    // Linux returns the page size in bytes, with no inputs or pointers.
+    unsafe { getpagesize() as f64 / 1048576.0 }
+}
+
 #[derive(Default)]
 pub struct Sampler {
     total: u64,
@@ -128,11 +139,7 @@ impl Sampler {
         }
         self.total = total;
         self.ticks = next;
-        unsafe extern "C" {
-            fn getpagesize() -> i32;
-        }
-        // Linux returns the page size in bytes, with no inputs or pointers.
-        let page = unsafe { getpagesize() } as f64 / 1048576.0;
+        let page = page_mib();
         let apps = rows
             .into_iter()
             .map(|(name, cpu, rss)| {

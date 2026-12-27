@@ -4,11 +4,12 @@ import Quickshell
 import Quickshell.Io
 
 // Содержимое панели «система»: топ процессов + быстрые действия.
-ColumnLayout {
+PanelStack {
     id: root
-    spacing: 6
+    panelKey: "system"
+    gap: 6
 
-    property var rows: []
+    property var processRows: []
 
     Runner { id: runner }
 
@@ -31,10 +32,10 @@ ColumnLayout {
             onStreamFinished: {
                 const out = text.trim()
                 if (out === "") {
-                    root.rows = []
+                    root.processRows = []
                     return
                 }
-                root.rows = out.split("\n", 8).map(line => {
+                root.processRows = out.split("\n", 8).map(line => {
                     const p = line.trim().split(/\s+/)
                     return { cpu: p[0], mem: p[1], name: p.slice(2).join(" ") }
                 })
@@ -55,6 +56,9 @@ ColumnLayout {
 
     // ---- шапка -----------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("header")
+        visible: root.shown("header")
         Layout.fillWidth: true
         spacing: 8
 
@@ -74,10 +78,13 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("header", 1); visible: root.shown("header"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     // ---- колонки ---------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("labels")
+        visible: root.shown("labels")
         Layout.fillWidth: true
         spacing: 8
         Text { Layout.preferredWidth: 22; text: "#"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
@@ -87,13 +94,25 @@ ColumnLayout {
     }
 
     // ---- процессы --------------------------------------------------
+    Text {
+        Layout.column: 0
+        Layout.row: root.slot("list")
+        Layout.fillWidth: true
+        visible: !root.processRows.length
+        text: WidgetPrefs.label("Пока нет данных о процессах","No process data yet")
+        font.family: Theme.mono
+        font.pixelSize: Theme.fontSize
+        color: Theme.muted
+    }
     Repeater {
-        model: root.rows.length
+        model: root.processRows.length
 
         delegate: RowLayout {
+            Layout.column: 0
+            Layout.row: root.slot("list", procRow.index + 1)
             id: procRow
             required property int index
-            readonly property var entry: root.rows[index] || {name:"", cpu:"", mem:""}
+            readonly property var entry: root.processRows[index] || {name:"", cpu:"", mem:""}
 
             Layout.fillWidth: true
             spacing: 8
@@ -133,10 +152,13 @@ ColumnLayout {
         }
     }
 
-    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+    Rectangle { Layout.column: 0; Layout.row: root.slot("footer"); visible: root.shown("footer"); Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
 
     // ---- действия ---------------------------------------------------
     RowLayout {
+        Layout.column: 0
+        Layout.row: root.slot("footer", 1)
+        visible: root.shown("footer")
         Layout.fillWidth: true
         spacing: 8
 
@@ -182,7 +204,7 @@ ColumnLayout {
             }
             TapHandler {
                 onTapped: {
-                    const w = root.rows.length > 0 ? root.rows[0].name : ""
+                    const w = root.processRows.length > 0 ? root.processRows[0].name : ""
                     if (w === "")
                         return
                     // pkill accepts a regular expression. Treat the displayed

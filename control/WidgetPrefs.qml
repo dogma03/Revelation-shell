@@ -33,6 +33,7 @@ QtObject {
         ["artAquarium", label("ASCII · Аквариум", "ASCII · Aquarium"), 0],
         ["artTree", label("ASCII · Дерево", "ASCII · Tree"), 0],
         ["artCover", label("ASCII · Обложка", "ASCII · Cover art"), 0],
+        ["artSigil", label("ASCII · Знак системы", "ASCII · System emblem"), 0],
         ["topology", label("ASCII · Сеть", "ASCII · Network"), 0]
     ]
     readonly property var asciiKeys: new Set(asciiWidgets.map(item => item[0]))
@@ -45,7 +46,7 @@ QtObject {
     property bool settingsLoaded: false
     readonly property bool asciiEnabled: settingsLoaded && values.asciiEnabled !== false
     function asciiSelected(key) {
-        return ["asciiWebCovers","asciiRepel","asciiTransition"].includes(key) ? values[key] === true : values[key] !== false
+        return ["asciiWebCovers","asciiRepel","asciiTransition","asciiLockMark","asciiPhoto"].includes(key) ? values[key] === true : values[key] !== false
     }
     function ascii(key) { return asciiEnabled && asciiSelected(key) }
     readonly property bool asciiShell: ascii("asciiShell")
@@ -95,8 +96,9 @@ QtObject {
     readonly property string weatherCity: typeof values.weatherCity === "string"
         ? values.weatherCity.trim().slice(0, 80) : ""
     readonly property var positions: [prefs.label("Скрыт", "Hidden"),prefs.label("Сверху слева", "Top left"),prefs.label("Сверху справа", "Top right"),prefs.label("Снизу слева", "Bottom left"),prefs.label("Снизу справа", "Bottom right")]
-    readonly property var barDefaults: ([["brand", "tags", "title"], [], ["media", "volume", "mic", "cpu", "mem", "battery", "tray", "layout", "wifi", "bluetooth", "notifications", "privacy", "timer", "clock", "wallpaper", "power"], ["cursor", "updates"]])
+    readonly property var barDefaults: ([["brand", "tags", "title"], [], ["media", "volume", "mic", "cpu", "mem", "battery", "tray", "layout", "wifi", "bluetooth", "notifications", "privacy", "timer", "clock", "wallpaper", "power"], ["cursor", "updates", "mouseBattery"]])
     readonly property var barNames: ({
+        mouseBattery: label("Заряд мыши VXE","VXE mouse battery"),
         timer: label("Активные таймеры","Active timers"),
         privacy: label("Доступ к устройствам","Capture indicator"),
         updates: label("Обновления пакетов", "Package updates"),
@@ -235,6 +237,7 @@ QtObject {
     readonly property bool privacyIndicator: settingsLoaded && values.privacyIndicator === true
     readonly property bool restoreWorkspace: settingsLoaded && values.restoreWorkspace === true
     readonly property bool rememberLayout: settingsLoaded && values.rememberLayout === true
+    readonly property bool memoryTracking: settingsLoaded && values.memoryTracking === true
     readonly property bool backgroundTracking: settingsLoaded && values.backgroundTracking === true
     readonly property bool thermalMonitoring: settingsLoaded && values.thermalMonitoring === true
     readonly property bool thermalAlerts: thermalMonitoring && values.thermalAlerts !== false

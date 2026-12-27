@@ -45,6 +45,7 @@ ShellRoot {
             Connections {
                 target: controls.saver
                 function onSelectionChanged() { hintTimer.restart() }
+                function onPhotoActiveChanged() { hintTimer.restart() }
             }
             Text {
                 id: caption
@@ -64,6 +65,9 @@ ShellRoot {
                     const position = (controls.saver.selection.index + 1) + "/" + group.scenes.length
                     const play = controls.saver.paused ? WidgetPrefs.label("продолжить", "resume") : WidgetPrefs.label("пауза", "pause")
                     const size = previewWindow.fullscreen ? WidgetPrefs.label("в окно", "windowed") : WidgetPrefs.label("на весь экран", "full screen")
+                    if (controls.saver.photoActive)
+                        return WidgetPrefs.label("Фото из символов    ← → галерея    Пробел ","Photo in glyphs    ← → gallery    Space ") + play
+                            + "    F11 " + size + WidgetPrefs.label("    R сначала", "    R replay")
                     return label + "  " + position + WidgetPrefs.label("    ← → сцена    ↑ ↓ стиль    Пробел ", "    ← → scene    ↑ ↓ style    Space ") + play
                         + "    F11 " + size + WidgetPrefs.label("    R сначала", "    R replay")
                 }
@@ -86,11 +90,7 @@ ShellRoot {
                 case Qt.Key_Down: saver.browse(1, 0); break
                 case Qt.Key_Space: if (!event.isAutoRepeat) saver.paused = !saver.paused; break
                 case Qt.Key_R:
-                    if (!event.isAutoRepeat) {
-                        saver.frame = 0
-                        saver.paused = false
-                        if (saver.position === 0) saver.introDone = false
-                    }
+                    if (!event.isAutoRepeat) saver.replay()
                     break
                 case Qt.Key_F11: if (!event.isAutoRepeat) previewWindow.fullscreen = !previewWindow.fullscreen; break
                 case Qt.Key_Escape: previewWindow.fullscreen = false; break
