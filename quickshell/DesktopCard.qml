@@ -10,7 +10,6 @@ Rectangle {
     required property string output
     readonly property var stats: Sys.telemetry
     readonly property color ink: Theme.accent
-    width: 252
     implicitHeight: body.implicitHeight+18
     height: implicitHeight
     color: Qt.rgba(Theme.surface.r,Theme.surface.g,Theme.surface.b,WidgetPrefs.opacity)

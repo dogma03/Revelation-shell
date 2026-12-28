@@ -49,7 +49,7 @@ Rectangle {
         }
         return ramp.map(c => c.toString())
     }
-    readonly property bool kana: WidgetPrefs.installedFonts.some(name => name.includes("Noto Sans CJK"))
+    readonly property bool kana: Qt.fontFamilies().some(name => name.includes("Noto Sans CJK"))
     property bool preview: false
     property bool paused: false
     property bool previewGallery: false

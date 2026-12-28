@@ -112,17 +112,38 @@ fn battery_reading(event: &str) -> Battery {
     }
 }
 
-fn battery(supplies: &Path) -> Battery {
-    let Ok(entries) = fs::read_dir(supplies) else {
-        return Battery::default();
-    };
-    let mut batteries: Vec<_> = entries
-        .flatten()
-        .filter(|e| e.file_name().as_encoded_bytes().starts_with(b"BAT"))
-        .map(|e| e.path())
-        .collect();
+// Inspect power supplies once per sample. Re-read live status on every tick
+// so unplugging a charger or swapping a battery is visible immediately.
+fn power_snapshot(supplies: &Path) -> (Battery, i8) {
+    let mut batteries = Vec::new();
+    let mut ac = -1;
+    for item in fs::read_dir(supplies).into_iter().flatten().flatten() {
+        if item.file_name().as_encoded_bytes().starts_with(b"BAT") {
+            batteries.push(item.path());
+            continue;
+        }
+        if ac == 1 {
+            continue;
+        }
+        let path = item.path();
+        let Ok(online) = fs::read_to_string(path.join("online")) else {
+            continue;
+        };
+        if matches!(
+            fs::read_to_string(path.join("type"))
+                .unwrap_or_default()
+                .trim(),
+            "Mains" | "USB" | "USB_C" | "USB_PD" | "USB_DCP" | "Wireless"
+        ) {
+            match online.trim() {
+                "1" => ac = 1,
+                "0" => ac = 0,
+                _ => {}
+            }
+        }
+    }
     batteries.sort();
-    batteries
+    let battery = batteries
         .iter()
         .find_map(|b| {
             let mut sample =
@@ -146,36 +167,14 @@ fn battery(supplies: &Path) -> Battery {
             }
             sample.percent.map(|_| sample)
         })
-        .unwrap_or_default()
-}
-
-// A battery held at its charge limit can report "Not charging" on AC.
-fn external_power(supplies: &Path, state: &str) -> i8 {
-    let mut offline = false;
-    for item in fs::read_dir(supplies).into_iter().flatten().flatten() {
-        let path = item.path();
-        let Ok(online) = fs::read_to_string(path.join("online")) else {
-            continue;
-        };
-        if !matches!(
-            fs::read_to_string(path.join("type"))
-                .unwrap_or_default()
-                .trim(),
-            "Mains" | "USB" | "USB_C" | "USB_PD" | "USB_DCP" | "Wireless"
-        ) {
-            continue;
-        }
-        if online.trim() == "1" {
-            return 1;
-        }
-        offline |= online.trim() == "0";
+        .unwrap_or_default();
+    // A battery held at its charge limit can report "Not charging" on AC.
+    match battery.state.as_str() {
+        "Charging" => ac = 1,
+        "Discharging" if ac != 1 => ac = 0,
+        _ => {}
     }
-    match state {
-        "Charging" => 1,
-        "Discharging" => 0,
-        _ if offline => 0,
-        _ => -1,
-    }
+    (battery, ac)
 }
 
 // Kernel protocol counters use different units: TCP segments, UDP datagrams and ICMP messages.
@@ -224,6 +223,23 @@ fn outgoing_rates(previous: &mut Option<(Instant, [u64; 3])>) -> [f64; 3] {
     [-1.0; 3]
 }
 
+// sysfs entries here are symlinks. Match the former alphabetical selection,
+// skipping incomplete devices while their drivers are still loading.
+fn backlight_device(root: &Path) -> String {
+    fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
+            let path = entry.path();
+            path.join("brightness").is_file() && path.join("max_brightness").is_file()
+        })
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.contains(['\n', '\r']))
+        .min()
+        .unwrap_or_default()
+}
+
 fn main() -> io::Result<()> {
     let mode = env::args().nth(1);
     let requested = mode.as_deref() == Some("--on-request");
@@ -234,6 +250,8 @@ fn main() -> io::Result<()> {
     let mut growth = processes::growth::Watch::default();
     let mut metrics = widgets::Metrics::standard();
     let mut previous_network = None;
+    let mut backlight = None;
+    let backlight_root = Path::new("/sys/class/backlight");
     let mut output = io::stdout().lock();
     let mut requests = io::stdin().lock().lines();
     loop {
@@ -247,9 +265,8 @@ fn main() -> io::Result<()> {
         let mem = memory_percent(&fs::read_to_string("/proc/meminfo")?).unwrap_or(0);
         let uptime = fs::read_to_string("/proc/uptime")?;
         let uptime = uptime.split('.').next().unwrap_or("0");
-        let battery = battery(Path::new("/sys/class/power_supply"));
+        let (battery, ac) = power_snapshot(Path::new("/sys/class/power_supply"));
         let (full, rated, unit) = battery.capacity.unwrap_or((-1.0, -1.0, "-"));
-        let ac = external_power(Path::new("/sys/class/power_supply"), &battery.state);
         let bat = battery.percent.map(i16::from).unwrap_or(-1);
         let charging = matches!(battery.state.as_str(), "Charging" | "Full");
         let discharging = battery.state == "Discharging";
@@ -275,10 +292,28 @@ fn main() -> io::Result<()> {
         if let Some(frame) = widgets.sample(metrics) {
             writeln!(output, "widgets {frame}")?;
         }
+        // Detect hotplug on existing ticks only. No polling thread or timer.
+        if let Some((last, device)) = &mut backlight {
+            if Instant::now().duration_since(*last) >= Duration::from_secs(30) {
+                *last = Instant::now();
+                let current = backlight_device(backlight_root);
+                if *device != current {
+                    writeln!(output, "backlight {current}")?;
+                    *device = current;
+                }
+            }
+        }
         output.flush()?;
         if requested {
             loop {
                 match requests.next().transpose()? {
+                    Some(line) if line == "backlight on" => {
+                        let device = backlight_device(backlight_root);
+                        writeln!(output, "backlight {device}")?;
+                        output.flush()?;
+                        backlight = Some((Instant::now(), device));
+                    }
+                    Some(line) if line == "backlight off" => backlight = None,
                     Some(line) if line == "growth off" => {
                         growth = processes::growth::Watch::default();
                     }
@@ -320,17 +355,44 @@ fn main() -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn backlight_requires_a_complete_device_and_follows_symlinks() {
+        let root = env::temp_dir().join(format!("backlight-test-{}", std::process::id()));
+        let devices = root.join("backlight");
+        let panel = root.join("panel");
+        assert_eq!(backlight_device(&devices), "");
+        fs::create_dir_all(devices.join("acpi_video0")).unwrap();
+        fs::create_dir_all(&panel).unwrap();
+        fs::write(panel.join("brightness"), "42").unwrap();
+        std::os::unix::fs::symlink(&panel, devices.join("intel_backlight")).unwrap();
+        assert_eq!(backlight_device(&devices), "");
+        fs::write(panel.join("max_brightness"), "100").unwrap();
+        assert_eq!(backlight_device(&devices), "intel_backlight");
+        std::os::unix::fs::symlink(&panel, devices.join("amdgpu_bl0")).unwrap();
+        assert_eq!(backlight_device(&devices), "amdgpu_bl0");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn ac_limit_and_unplug() {
         let path = env::temp_dir().join(format!("power-test-{}", std::process::id()));
         let ac = path.join("ACAD");
         fs::create_dir_all(&ac).unwrap();
         fs::write(ac.join("type"), "Mains\n").unwrap();
         fs::write(ac.join("online"), "1\n").unwrap();
-        assert_eq!(external_power(&path, "Not charging"), 1);
+        let panel = path.join("BAT0");
+        fs::create_dir_all(&panel).unwrap();
+        fs::write(panel.join("capacity"), "80").unwrap();
+        fs::write(panel.join("status"), "Not charging").unwrap();
+        let (battery, connected) = power_snapshot(&path);
+        assert_eq!(battery.percent, Some(80));
+        assert_eq!(connected, 1);
         fs::write(ac.join("online"), "0\n").unwrap();
-        assert_eq!(external_power(&path, "Discharging"), 0);
+        assert_eq!(power_snapshot(&path).1, 0);
+        fs::remove_dir_all(&ac).unwrap();
+        fs::write(panel.join("status"), "Discharging").unwrap();
+        assert_eq!(power_snapshot(&path).1, 0);
         fs::remove_dir_all(&path).unwrap();
-        assert_eq!(external_power(&path, "Unknown"), -1);
+        assert_eq!(power_snapshot(&path).1, -1);
     }
 
     #[test]
@@ -340,13 +402,14 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("uevent"), "POWER_SUPPLY_VOLTAGE_NOW=16000000\nPOWER_SUPPLY_CURRENT_NOW=1500000\nPOWER_SUPPLY_CHARGE_NOW=2000000\nPOWER_SUPPLY_CHARGE_FULL=4000000\nPOWER_SUPPLY_CAPACITY=50\nPOWER_SUPPLY_STATUS=Charging").unwrap();
         fs::write(dir.join("charge_control_end_threshold"), "80\n").unwrap();
-        let b = battery(&root);
+        let (b, ac) = power_snapshot(&root);
+        assert_eq!(ac, 1);
         assert_eq!(b.charge_limit, Some(80));
         assert_eq!(b.watt_hours, Some(32.0));
         assert_eq!(b.full_wh, Some(64.0));
         assert_eq!(b.watts, Some(24.0));
         fs::write(dir.join("charge_control_end_threshold"), "999\n").unwrap();
-        assert_eq!(battery(&root).charge_limit, None);
+        assert_eq!(power_snapshot(&root).0.charge_limit, None);
         fs::remove_dir_all(root).unwrap();
     }
 

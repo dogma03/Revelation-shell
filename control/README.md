@@ -1,6 +1,6 @@
 # Life Vision Revelation Control
 
-Из каталога проекта запустите `./kiroshi-control`. Для переносимой сборки выполните `make control-bundle` и запустите `target/kiroshi-control.run`. Интерфейс отрисовывает Qt; установку и обновление выполняет Rust. Для создания архива нужен Python 3. В сборку входят QML и готовые Rust-программы для архитектуры машины сборки. На целевой машине нужны Quickshell с Wayland, GNU make, patch и системные библиотеки помощников (в частности libpulse и json-c). Спектр использует CAVA с PulseAudio или pipewire-pulse.
+Из каталога проекта запустите `./kiroshi-control`. Для переносимой сборки выполните `make control-bundle` и запустите `target/kiroshi-control.run`. Интерфейс отрисовывает Qt; установку и обновление выполняет Rust. Для создания архива нужен Python 3. В сборку входят QML и готовые Rust-программы для архитектуры машины сборки. На целевой машине нужны Quickshell с Wayland и Qt Quick 6.9 или новее, GNU make, patch и системные библиотеки помощников (в частности libpulse и json-c). Спектр использует CAVA с PulseAudio или pipewire-pulse.
 
 «Установить / обновить» устанавливает Revelation в пользовательский каталог Quickshell и добавляет Life Vision Revelation Control в меню приложений. В существующем профиле Revelation обновляются модули виджетов, телеметрия, настройки темы и форма уже установленного локскрина. «Запустить» открывает профиль Revelation в текущем графическом сеансе. Установка профиля не меняет greetd или действующие привязки MangoWM.
 

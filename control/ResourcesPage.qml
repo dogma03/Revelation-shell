@@ -6,13 +6,13 @@ import Quickshell
 import Quickshell.Io
 import "ResourceMap.js" as Treemap
 
-ColumnLayout {
+SettingsPage {
     id: page
-    required property var theme
     objectName: "jump-resources"
     spacing: 9
     readonly property string script: Quickshell.shellPath("resources.py")
     property var summary: ({rows:[]})
+    readonly property bool monitoring: inView(monitorSection)
     readonly property var names: ({
         shell: WidgetPrefs.label("Оболочка · бар, панели, виджеты","Shell · bar, panels, widgets"),
         control: "Life Vision Revelation Control",
@@ -72,7 +72,7 @@ ColumnLayout {
         id: meter
         command: ["python3","-I",page.script,"monitor"]
         stdinEnabled: true
-        running: page.visible && page.theme.visible && !page.theme.minimized
+        running: page.monitoring
         onStarted: write("sample\n")
         stdout: SplitParser {
             onRead: line => {
@@ -87,54 +87,61 @@ ColumnLayout {
         running: meter.running
         onTriggered: meter.write("sample\n")
     }
-    RowLayout {
+    ColumnLayout {
+        id: monitorSection
+        objectName: "resourceMonitor"
         Layout.fillWidth: true
-        Label {
+        spacing: page.spacing
+        RowLayout {
             Layout.fillWidth: true
-            color: page.theme.accent
-            text: WidgetPrefs.label("Всего · процессов ","Total · processes ") + page.summary.rows.reduce((n,r) => n+r.count,0)
-        }
-        Label {
-            text: WidgetPrefs.label("ЦП  ","CPU  ") + (page.summary.rows.some(r => r.cpu !== null)
-                ? page.cpu.toLocaleString(WidgetPrefs.locale,"f",1)+"%" : "…")
-        }
-        Label { text: "   " + (page.summary.rss ? "PSS / RSS  " : "PSS  ") + page.size(page.total) }
-    }
-    Repeater {
-        model: page.summary.rows
-        Rectangle {
-            id: group
-            required property var modelData
-            Layout.fillWidth: true
-            implicitHeight: 31
-            color: page.theme.surface
-            Rectangle {
-                height: parent.height
-                width: page.total ? parent.width*group.modelData.bytes/page.total : 0
-                color: page.theme.hoverColor
+            Label {
+                Layout.fillWidth: true
+                color: page.theme.accent
+                text: WidgetPrefs.label("Всего · процессов ","Total · processes ") + page.summary.rows.reduce((n,r) => n+r.count,0)
             }
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 9; anchors.rightMargin: 9
-                Label {
-                    Layout.fillWidth: true
-                    text: page.names[group.modelData.name] + (group.modelData.count > 1 ? "  ×"+group.modelData.count : "")
-                    elide: Text.ElideRight
+            Label {
+                text: WidgetPrefs.label("ЦП  ","CPU  ") + (page.summary.rows.some(r => r.cpu !== null)
+                    ? page.cpu.toLocaleString(WidgetPrefs.locale,"f",1)+"%" : "…")
+            }
+            Label { text: "   " + (page.summary.rss ? "PSS / RSS  " : "PSS  ") + page.size(page.total) }
+        }
+        Repeater {
+            model: page.summary.rows.length
+            Rectangle {
+                id: group
+                required property int index
+                readonly property var modelData: page.summary.rows[index] ?? {name:"", count:0, bytes:0, cpu:null}
+                Layout.fillWidth: true
+                implicitHeight: 31
+                color: page.theme.surface
+                Rectangle {
+                    height: parent.height
+                    width: page.total ? parent.width*group.modelData.bytes/page.total : 0
+                    color: page.theme.hoverColor
                 }
-                Label {
-                    color: page.theme.accent
-                    text: group.modelData.cpu === null ? "…" : group.modelData.cpu.toLocaleString(WidgetPrefs.locale,"f",1)+"%"
-                }
-                Label {
-                    Layout.preferredWidth: 130
-                    horizontalAlignment: Text.AlignRight
-                    text: page.size(group.modelData.bytes)
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 9; anchors.rightMargin: 9
+                    Label {
+                        Layout.fillWidth: true
+                        text: page.names[group.modelData.name] + (group.modelData.count > 1 ? "  ×"+group.modelData.count : "")
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        color: page.theme.accent
+                        text: group.modelData.cpu === null ? "…" : group.modelData.cpu.toLocaleString(WidgetPrefs.locale,"f",1)+"%"
+                    }
+                    Label {
+                        Layout.preferredWidth: 130
+                        horizontalAlignment: Text.AlignRight
+                        text: page.size(group.modelData.bytes)
+                    }
                 }
             }
         }
     }
     Hint {
-        text: !meter.running ? WidgetPrefs.label("Нет данных о процессах", "No process data")
+        text: !meter.running && page.monitoring ? WidgetPrefs.label("Нет данных о процессах", "No process data")
             : WidgetPrefs.label("Обновление раз в 2 секунды. 100% ЦП соответствует одному ядру. Полосы показывают долю памяти. PSS делит общие страницы между процессами. Если PSS недоступен, используется RSS.",
                 "Every 2 seconds. 100% CPU means one core. Bars show memory share. PSS divides shared pages between processes. RSS is used if PSS is unavailable.")
     }

@@ -3,22 +3,30 @@
 // Keep just the graph edges and node labels, never device parameters or buffers.
 // pw-dump --monitor emits a snapshot, then arrays of changed or deleted objects.
 function merge(graph, events) {
-    if (!Array.isArray(events)) return
+    if (!Array.isArray(events)) return false
+    let changed = false
     for (const event of events) {
         if (!Number.isInteger(event?.id)) continue
         if (event.info === null) {
-            graph.delete(event.id)
+            if (graph.delete(event.id)) changed = true
             continue
         }
         const info = event.info
         if (!info) continue
         const old = graph.get(event.id)
-        const type = event.type?.split(":").pop() || old?.type
+        const type = event.type ? event.type.slice(event.type.lastIndexOf(":")+1) : old?.type
         if (type !== "Node" && type !== "Link" && type !== "Client") continue
-        const node = old?.type === type ? old : {type}
+        const known = old?.type === type
+        const node = known ? old : {type}
+        const state = info.state ?? node.state
+        // Volume, format and buffer changes can arrive many times a second.
+        // Only a change to the capture graph warrants another privacy check.
         if (type === "Link") {
-            node.input = info["input-node-id"] ?? info.props?.["link.input.node"] ?? node.input
-            node.output = info["output-node-id"] ?? info.props?.["link.output.node"] ?? node.output
+            const input = info["input-node-id"] ?? info.props?.["link.input.node"] ?? node.input
+            const output = info["output-node-id"] ?? info.props?.["link.output.node"] ?? node.output
+            if (known && node.input === input && node.output === output && node.state === state) continue
+            node.input = input
+            node.output = output
         } else if (info.props) {
             const p = info.props
             node.client = p["client.id"]
@@ -29,10 +37,12 @@ function merge(graph, events) {
             node.hints = ["media.role","media.name","node.name","node.description","device.api","application.id",
                 "factory.name","application.process.binary","application.name"].map(k => p[k] || "").join(" ").toLowerCase()
             node.monitor = p["stream.capture.sink"] === true || p["stream.capture.sink"] === "true"
-        }
-        node.state = info.state ?? node.state
-        graph.set(event.id,node)
+        } else if (known && node.state === state) continue
+        node.state = state
+        if (!known) graph.set(event.id,node)
+        changed = true
     }
+    return changed
 }
 
 // A portal source by itself can be an unconfirmed picker or a local recorder.
@@ -46,7 +56,7 @@ function sharingClient(source, target, screenRole) {
     return /webrtc|web-rtc|discord|vesktop|equibop|legcord|webcord|chrom(e|ium)|firefox|librewolf|waterfox|floorp|zen-browser|\bzen\b|brave|vivaldi|msedge|microsoft-edge|opera|browser|zoom|teams|telegram|signal-desktop|element-desktop|slack|jitsi|webex|screenshar/.test(target)
 }
 
-function list(graph, direct) {
+function list(graph, direct, sharingOnly = false) {
     const rows = new Map()
     function add(kind, name, sharing = false) {
         const app = String(name || "").replace(/[\u0000-\u001f]/g,"").trim().slice(0,100)
@@ -56,6 +66,7 @@ function list(graph, direct) {
     for (const link of graph.values()) {
         if (link.type !== "Link" || link.state !== "active") continue
         const source = graph.get(Number(link.output)), target = graph.get(Number(link.input))
+        if (sharingOnly && target?.media !== "Stream/Input/Video") continue
         if (!target?.media || !source?.media || [source,target].some(node =>
             ["suspended","idle","error"].includes(node.state))) continue
         const app = target.app || graph.get(Number(target.client))?.app || target.name
@@ -66,10 +77,11 @@ function list(graph, direct) {
             const camera = /camera|webcam|libcamera|v4l2|video4linux/.test(hints)
             const screen = /screen|portal|desktop|xdpw|window.?capture|wlroots/.test(hints)
             const targetHints = target.hints+" "+(graph.get(Number(target.client))?.hints || "")
-            add(camera ? "camera" : screen ? "screen" : "video",app,
-                !camera && screen && sharingClient(hints,targetHints,source.screenRole))
+            const sharing = !camera && screen && sharingClient(hints,targetHints,source.screenRole)
+            if (!sharingOnly || sharing) add(camera ? "camera" : screen ? "screen" : "video",app,sharing)
+            if (sharingOnly && sharing) break
         }
     }
-    for (const app of direct || []) if (typeof app === "string") add("camera",app)
+    if (!sharingOnly) for (const app of direct || []) if (typeof app === "string") add("camera",app)
     return Array.from(rows.values())
 }

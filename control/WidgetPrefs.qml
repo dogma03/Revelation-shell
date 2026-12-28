@@ -91,8 +91,15 @@ QtObject {
         ? values.asciiSpeed : 1
     readonly property string asciiColor: asciiCustom && /^#[a-f0-9]{6}$/i.test(values.asciiColor || "")
         ? values.asciiColor : ""
-    readonly property string asciiFont: [defaultFont, "Iosevka Nerd Font Mono", "DejaVu Sans Mono"]
-        .find(name => installedFonts.includes(name)) || "monospace"
+    // Resolve the selected family directly. Enumerating every system font at
+    // startup is costly, especially on systems with a full Nerd Fonts set.
+    readonly property FontInfo defaultFace: FontInfo { font.family: prefs.defaultFont }
+    readonly property string asciiFont: {
+        if (defaultFace.family === defaultFont) return defaultFont
+        const installed = Qt.fontFamilies()
+        return [defaultFont, "Iosevka Nerd Font Mono", "DejaVu Sans Mono"]
+            .find(name => installed.includes(name)) || "monospace"
+    }
     readonly property string weatherCity: typeof values.weatherCity === "string"
         ? values.weatherCity.trim().slice(0, 80) : ""
     readonly property var positions: [prefs.label("Скрыт", "Hidden"),prefs.label("Сверху слева", "Top left"),prefs.label("Сверху справа", "Top right"),prefs.label("Снизу слева", "Bottom left"),prefs.label("Снизу справа", "Bottom right")]
@@ -489,9 +496,12 @@ QtObject {
     }
     function enabled(key) { return activeWidgets.has(key) }
     readonly property string defaultFont: "JetBrainsMono Nerd Font Mono"
-    readonly property var installedFonts: Qt.fontFamilies()
-    readonly property string interfaceFont: typeof values.interfaceFont === "string"
-        && installedFonts.includes(values.interfaceFont) ? values.interfaceFont : defaultFont
+    readonly property string chosenFont: typeof values.interfaceFont === "string" && values.interfaceFont
+        ? values.interfaceFont : defaultFont
+    readonly property FontInfo chosenFace: FontInfo { font.family: prefs.chosenFont }
+    // FontInfo may return a canonical name for an installed alias.
+    readonly property string interfaceFont: chosenFont === defaultFont || chosenFace.family === chosenFont
+        || Qt.fontFamilies().includes(chosenFont) ? chosenFont : defaultFont
     readonly property string accent: /^#[a-f0-9]{6}$/i.test(values.accent || "") ? values.accent : ""
     readonly property real opacity: [0.6,0.8,1].includes(values.opacity) ? values.opacity : 0.8
     onLanguageChanged: Qt.uiLanguage = language

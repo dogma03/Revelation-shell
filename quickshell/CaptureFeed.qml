@@ -13,8 +13,8 @@ QtObject {
     property bool unavailable: false
     property var graph: new Map()
     property var streams: []
-    property var frame: []
-    property int frameSize: 0
+    // Mutate a local buffer instead of notifying QML for every line of a dump.
+    readonly property var frame: ({lines: [], size: 0})
     readonly property var devices: active ? Sys.telemetry.directCameras : []
     onDevicesChanged: if (active) schedule()
     readonly property string badge: {
@@ -24,8 +24,8 @@ QtObject {
         return Array.from(kinds).map(k => names[k]).concat(unavailable ? ["?"] : []).join("·")
     }
     function reset() {
-        frame = []
-        frameSize = 0
+        frame.lines = []
+        frame.size = 0
         graph.clear()
         streams = []
         refresh.stop()
@@ -38,8 +38,10 @@ QtObject {
         else if (!refresh.running) refresh.start()
     }
     function publish() {
-        const rows = watching ? Model.list(graph, devices) : []
-        if (active) streams = rows
+        const rows = watching ? Model.list(graph, devices, !active) : []
+        if (active && (streams.length !== rows.length || rows.some((row, i) =>
+                row.kind !== streams[i].kind || row.app !== streams[i].app || row.sharing !== streams[i].sharing)))
+            streams = rows
         WidgetPrefs.publishShare(!autoHide ? "idle" : rows.some(row => row.sharing)
             ? "sharing" : unavailable ? "unavailable" : "idle")
     }
@@ -56,22 +58,24 @@ QtObject {
         monitor.running = watching
     }
     function accept(line) {
-        if (!watching || (!frame.length && !line.startsWith("["))) return
-        frame.push(line)
-        frameSize += line.length
-        if (frameSize > 16777216) {
+        if (!watching || (!frame.lines.length && !line.startsWith("["))) return
+        frame.lines.push(line)
+        frame.size += line.length
+        if (frame.size > 16777216) {
             unavailable = true
             monitor.running = false
             return
         }
         if (!line.startsWith("]") && !(line.startsWith("[") && line.trim().endsWith("]"))) return
+        let publishNeeded = unavailable || !WidgetPrefs.shareOwner
         try {
-            Model.merge(graph,JSON.parse(frame.join("\n")))
+            const changed = Model.merge(graph, JSON.parse(frame.lines.length === 1 ? line : frame.lines.join("\n")))
+            publishNeeded = publishNeeded || changed
             unavailable = false
-        } catch(e) { unavailable = true }
-        schedule()
-        frame = []
-        frameSize = 0
+        } catch(e) { unavailable = true; publishNeeded = true }
+        if (publishNeeded) schedule()
+        frame.lines = []
+        frame.size = 0
     }
     readonly property Timer refresh: Timer {
         interval: 32

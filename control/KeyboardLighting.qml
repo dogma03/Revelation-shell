@@ -8,6 +8,7 @@ ColumnLayout {
     id: page
     objectName: "jump-openrgb"
     required property var theme
+    property bool inViewport: true
     readonly property var outputs: Quickshell.screens.map(s => s.name).filter(name => !!name)
     readonly property var choices: {
         const names = outputs.slice()
@@ -67,9 +68,11 @@ ColumnLayout {
     }
     ShellQuery {
         id: probe
-        active: page.visible && page.theme.visible && !page.theme.minimized && page.active && !page.privateMode
+        active: page.inViewport && page.visible && page.theme.visible && !page.theme.minimized && page.active && !page.privateMode
         method: "keyboardLight"
         argument: "status"
+        // A deep link may pass this section during the first layout pass.
+        initialDelay: 120
         interval: 2200
     }
     component Range: RowLayout {

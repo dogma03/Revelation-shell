@@ -148,24 +148,36 @@ Scope {
         }
         function lockChanged(locked: bool): void { Sys.telemetry.history.locked = locked }
     }
+    // Keep IPC ready without compiling the image editor or overview at login.
+    component ToolView: BoundComponent {
+        id: view
+        Connections {
+            target: view.item
+            function onDismissed() { hub.mode = "" }
+        }
+    }
     LazyLoader {
         active: ["scan","edit","color","lens","hold"].includes(hub.mode)
-        component: ScreenTool {
-            mode: hub.mode
-            onDismissed: hub.mode = ""
+        component: ToolView {
+            source: "ScreenTool.qml"
+            property string mode: hub.mode
         }
     }
     LazyLoader {
         active: hub.mode === "overview" || hub.mode === "activity"
-        component: ToolBoard {
-            feed: windows
-            activity: hub.mode === "activity"
-            onDismissed: hub.mode = ""
+        component: ToolView {
+            source: "ToolBoard.qml"
+            property var feed: windows
+            property bool activity: hub.mode === "activity"
         }
     }
     Variants {
         model: hub.mode === "inspect" ? Quickshell.screens : []
-        delegate: WindowProbe { feed: windows; onDismissed: hub.mode = "" }
+        delegate: ToolView {
+            source: "WindowProbe.qml"
+            required property var modelData
+            property var feed: windows
+        }
     }
     Variants {
         model: hub.corners && windows.focused && !windows.focused.full ? [0,1,2,3] : []

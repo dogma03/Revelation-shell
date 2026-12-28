@@ -11,6 +11,7 @@ Timer {
     readonly property var screen: Quickshell.screens[0]
     property int step: 0
     property int changes: 0
+    property double galleryDeadline: 0
     property var retainedPanel
     property var retainedRam
     property var retainedIcon
@@ -21,7 +22,7 @@ Timer {
         target: WidgetPrefs
         function onValuesChanged() { ++check.changes }
     }
-    function verify(value, label) { if (!value) throw new Error(label) }
+    function verify(value, label) { if (!value) { Qt.quit(); throw new Error(label) } }
     interval: 200
     repeat: true
     running: true
@@ -125,11 +126,19 @@ Timer {
         case 14:
             verify(Wallpaper.lister.running && Wallpaper.ready, "reuse on quick reopen")
             Ui.closeAll()
-            interval = 510
+            // The release timer and the worker's exit are separate events.
+            // Allow the child to report its exit after the cache is dropped.
+            galleryDeadline = Date.now() + 1500
+            interval = 60
             break
         case 15:
+            if ((Wallpaper.releaseGallery.running || Wallpaper.lister.running) && Date.now() < galleryDeadline) {
+                step--
+                return
+            }
             verify(!Wallpaper.lister.running && !Wallpaper.ready && !Wallpaper.files.length, "release gallery")
             Wallpaper.random()
+            interval = 510
             break
         case 16:
             verify(Wallpaper.current === "/other.png" && !Wallpaper.lister.running, "one-shot random")

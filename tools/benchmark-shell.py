@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PANEL = """import QtQuick
 import Quickshell
 FloatingWindow {
+    id: layer
     property bool focusable
     property int exclusiveZone
     property int exclusionMode
@@ -35,6 +36,23 @@ FloatingWindow {
     property Sides anchors: Sides {}
     property Edges margins: Edges {}
 }
+"""
+# The default test keeps the original implicit sizes for comparability. With
+# --screen, emulate the compositor stretching opposite Wayland anchors so PSS
+# includes the transparent part of the software backing stores.
+STRETCH = """
+    Binding {
+        target: layer
+        property: "implicitWidth"
+        when: layer.anchors.left && layer.anchors.right
+        value: Math.max(1, (layer.screen?.width || 0) - layer.margins.left - layer.margins.right)
+    }
+    Binding {
+        target: layer
+        property: "implicitHeight"
+        when: layer.anchors.top && layer.anchors.bottom
+        value: Math.max(1, (layer.screen?.height || 0) - layer.margins.top - layer.margins.bottom)
+    }
 """
 MEASURE = r"""
     ProcessMemory { id: memory }
@@ -55,7 +73,7 @@ def stub(path, body="exit 0"):
     path.chmod(0o700)
 
 
-def stage(home, source=ROOT, control=False, settings=None, count=250):
+def stage(home, source=ROOT, control=False, settings=None, count=250, screen=None):
     """Copy QML and JS only. Do not expose the real PATH, bus or compositor."""
     cmd = home / "bin"
     cmd.mkdir()
@@ -90,7 +108,13 @@ def stage(home, source=ROOT, control=False, settings=None, count=250):
                 text = "\n".join(line for line in text.splitlines() if "WlrLayershell." not in line)
                 text = text.replace("PanelWindow {", "TestPanel {")
             (profile / path.name).write_text(text)
-    (profile / "TestPanel.qml").write_text(PANEL)
+    panel = PANEL
+    if screen:
+        display = home / "screen.json"
+        display.write_text(json.dumps({"screens": [{"name": "bench", "width": screen[0], "height": screen[1]}]}))
+        env["QT_QPA_PLATFORM"] = f"offscreen:configfile={display}"
+        panel = PANEL.rsplit("}", 1)[0] + STRETCH + "}\n"
+    (profile / "TestPanel.qml").write_text(panel)
     for key in ("tags", "layout", "telemetry", "audio", "wallpaper-list", "palette", "calc"):
         stub(profile / ("kiroshi-" + key))
     entry = profile / "shell.qml"
@@ -114,10 +138,10 @@ def run_scene(env, entry, timeout=12):
     return log
 
 
-def measure(source, profile, count):
+def measure(source, profile, count, screen=None):
     with tempfile.TemporaryDirectory(prefix="revelation-bench-") as tmp:
         control = profile == "Control"
-        env, entry = stage(Path(tmp), source, control, {"minimalBar": profile == "Minimal"}, count)
+        env, entry = stage(Path(tmp), source, control, {"minimalBar": profile == "Minimal"}, count, screen)
         (entry.parent / "ProcessMemory.qml").write_text(
             'import Quickshell.Io\nFileView { path: "/proc/self/smaps_rollup"; preload: false; blockAllReads: true }\n')
         text = entry.read_text()
@@ -126,13 +150,19 @@ def measure(source, profile, count):
             start = text.index("    Variants {")
             end = text.index("    Launcher {}", start)
             outputs = text[start:end]
-            if "delegate: Bar {" not in outputs or "delegate: DesktopWidgets {" not in outputs:
+            if "delegate: Bar {" not in outputs or not any(key in outputs for key in
+                    ('source: "DesktopWidgets.qml"', "delegate: DesktopWidgets {")):
                 raise RuntimeError("Не найдены модели бара и рабочего стола")
             text = text[:end] + outputs + text[end:]
-        entry.write_text(text.rsplit("}", 1)[0] + MEASURE + "}\n")
+        check = ""
+        if screen:
+            check = '    Component.onCompleted: console.log("Revelation-Screen", Quickshell.screens[0].width, Quickshell.screens[0].height)\n'
+        entry.write_text(text.rsplit("}", 1)[0] + check + MEASURE + "}\n")
         before = resource.getrusage(resource.RUSAGE_CHILDREN)
         log = run_scene(env, entry)
         after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        if screen and f"Revelation-Screen {screen[0]} {screen[1]}" not in log:
+            raise RuntimeError("Qt не применил размер виртуального экрана")
         pss = re.search(r"Revelation-PSS (\d+)", log)
         if not pss:
             raise RuntimeError(log[-1000:])
@@ -146,17 +176,25 @@ def main():
     parser.add_argument("--before", type=Path, help="Вторая локальная версия для сравнения")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--apps", type=int, default=250)
+    parser.add_argument("--screen", metavar="WIDTHxHEIGHT", help="Эмулировать растяжение слоёв, например 1920x1080")
     args = parser.parse_args()
     if args.runs < 1 or args.apps < 0:
         parser.error("Нужно хотя бы одно измерение и неотрицательное число приложений")
+    screen = None
+    if args.screen:
+        if not re.fullmatch(r"[1-9]\d{1,3}x[1-9]\d{1,3}", args.screen):
+            parser.error("Ожидается размер экрана в пикселях, например 1920x1080")
+        screen = tuple(map(int, args.screen.split("x")))
     roots = [("текущая", args.source)] if args.before is None else [("до", args.before), ("после", args.source)]
     print(f"Qt offscreen · приложений {args.apps} · запусков на профиль {args.runs}")
+    if screen:
+        print(f"Слои растянуты по границам экрана {args.screen}")
     print("PSS процесса через 1 с после старта таймера. Время ЦП включает запуск, работу и выход.")
     for profile in ("Shell", "Minimal", "Control"):
         samples = {key: [] for key, _ in roots}
         for iteration in range(args.runs):
             for key, source in (roots if iteration % 2 == 0 else reversed(roots)):
-                samples[key].append(measure(source, profile, args.apps))
+                samples[key].append(measure(source, profile, args.apps, screen))
         for key, rows in samples.items():
             pss, cpu = map(median, zip(*rows))
             print(f"{profile:8} {key:6} PSS {pss:6.1f} МиБ   ЦП {cpu:6.1f} мс", flush=True)

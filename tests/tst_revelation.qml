@@ -73,6 +73,15 @@ TestCase {
         const apps = Capture.list(graph,["Browser","Viewer"])
         compare(apps.map(x=>x.kind),["mic","camera","screen","video","camera"])
         compare(apps.map(x=>x.app),["Recorder","Browser","share","share","Viewer"])
+        verify(!Capture.merge(graph, [
+            {id:1, info:{params:{Props:[{volume:0.42}]}}},
+            {id:5, info:{state:"running"}}, edge(101,1,2),
+            {id:42, type:"PipeWire:Interface:Port", info:{props:{}}},
+            {id:42, info:null}
+        ]))
+        compare(Capture.list(graph,["Browser","Viewer"],true), [])
+        verify(Capture.merge(graph,[{id:101,info:{state:"paused"}}]))
+        verify(Capture.merge(graph,[{id:101,info:{state:"active"}}]))
         Capture.merge(graph,[{id:100,info:null},{id:101,info:{state:"paused"}},{id:5,info:{state:"suspended"}},{id:8,info:null}])
         compare(Capture.list(graph,[]),[])
         Capture.merge(graph,[{id:101,info:{state:"active"}}])
@@ -95,7 +104,9 @@ TestCase {
         }
         function sharing(...events) {
             Capture.merge(graph,events)
-            return Capture.list(graph,[]).some(row => row.sharing)
+            const sharing = Capture.list(graph,[]).some(row => row.sharing)
+            compare(Capture.list(graph,[],true).length, sharing ? 1 : 0)
+            return sharing
         }
         verify(!sharing(camera("Video/Source","xdpw-screen-cast"),target(2,"Video"),client("Discord")))
         verify(!sharing(link(3,2,"paused")))

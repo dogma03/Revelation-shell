@@ -18,9 +18,9 @@ Timer {
     onTriggered: {
         switch (step++) {
         case 0:
-            verify(host.page === 1 && !!find("draft"), "deep link")
+            verify(host.page === 1 && !!find("paletteInput"), "deep link")
             verify(view.contentItem.contentY > 0, "deep scroll")
-            find("draft").text = "unsubmitted"
+            find("paletteInput").text = "unsubmitted"
             host.goTo("forecast")
             break
         case 1:
@@ -62,7 +62,7 @@ Timer {
             host.goTo("motion")
             break
         case 9:
-            verify(find("draft").text === "unsubmitted", "preserve pending palette")
+            verify(find("paletteInput").text === "unsubmitted", "preserve pending palette")
             host.goTo("forecast")
             break
         case 10:

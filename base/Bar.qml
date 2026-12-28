@@ -330,6 +330,7 @@ PanelWindow {
                 id: trackLabel
                 width: Math.min(implicitWidth, Theme.mediaMaxWidth - 22)
                 text: {
+                    if (!visible) return ""
                     const t = Sys.media.title
                     const a = Sys.media.artist
                     return a !== "" ? a + " — " + t : t
@@ -407,8 +408,8 @@ PanelWindow {
             visible: modules.shown("cpu") && !WidgetPrefs.minimalBar && Theme.showCpu
             Layout.alignment: Qt.AlignVCenter
             tag: WidgetPrefs.label("ЦП", "cpu")
-            val: Sys.telemetry.cpu + "%"
-            valColor: Sys.telemetry.cpu > 80 ? Theme.warn : Theme.fg
+            val: visible ? Sys.telemetry.cpu + "%" : ""
+            valColor: visible && Sys.telemetry.cpu > 80 ? Theme.warn : Theme.fg
             onClicked: Ui.toggleSys(bar.screen)
         }
 
@@ -418,8 +419,8 @@ PanelWindow {
             visible: modules.shown("mem") && !WidgetPrefs.minimalBar && Theme.showMem
             Layout.alignment: Qt.AlignVCenter
             tag: WidgetPrefs.label("ОЗУ", "mem")
-            val: Sys.telemetry.mem + "%"
-            valColor: Sys.telemetry.mem > 85 ? Theme.warn : Theme.fg
+            val: visible ? Sys.telemetry.mem + "%" : ""
+            valColor: visible && Sys.telemetry.mem > 85 ? Theme.warn : Theme.fg
             onClicked: Ui.toggleSys(bar.screen)
         }
 
@@ -430,9 +431,9 @@ PanelWindow {
                 Sys.telemetry.bat <= 20 && Sys.telemetry.batteryState === "Discharging") && Theme.showBat && Sys.telemetry.bat >= 0
             Layout.alignment: Qt.AlignVCenter
             tag: WidgetPrefs.label("АКБ", "bat")
-            val: Sys.telemetry.bat + "%" + (Sys.telemetry.charging ? "⚡" : "")
+            val: visible ? Sys.telemetry.bat + "%" + (Sys.telemetry.charging ? "⚡" : "") : ""
             onClicked: Ui.toggleBattery(bar.screen)
-            valColor: Sys.telemetry.bat < 15 && !Sys.telemetry.charging ? Theme.alert
+            valColor: !visible ? Theme.fg : Sys.telemetry.bat < 15 && !Sys.telemetry.charging ? Theme.alert
                     : Sys.telemetry.bat < 35 && !Sys.telemetry.charging ? Theme.warn
                     : Theme.fg
         }
@@ -483,7 +484,7 @@ PanelWindow {
 
                 delegate: Item {
                     id: trayItem
-                    readonly property bool menuOpen: trayMenu.visible || trayContext.visible
+                    readonly property bool menuOpen: trayMenu.visible || contextMenu.item?.visible === true
                     onMenuOpenChanged: {
                         if (menuOpen) bar.openTrayItem = trayItem
                         else if (bar.openTrayItem === trayItem) bar.openTrayItem = null
@@ -518,41 +519,45 @@ PanelWindow {
                         }
                     }
 
-                    PopupWindow {
-                        id: trayContext
-                        anchor.item: trayItem
-                        anchor.edges: Theme.barPosition === "top" ? Edges.Bottom : Edges.Top
-                        anchor.gravity: anchor.edges
-                        visible: false
-                        grabFocus: true
-                        readonly property var muteKeys: Notif.muteKeys(trayItem.modelData.id, trayItem.modelData.title)
-                        readonly property bool muted: muteKeys.some(k => Notif.rules.modeFor(k) === "history")
-                        implicitWidth: Math.ceil(Math.max(closeProcessItem.implicitWidth, muteItem.implicitWidth)) + 2
-                        implicitHeight: 63
-                        color: Theme.line
+                    LazyLoader {
+                        id: contextMenu
+                        PopupWindow {
+                            id: trayContext
+                            anchor.item: trayItem
+                            anchor.edges: Theme.barPosition === "top" ? Edges.Bottom : Edges.Top
+                            anchor.gravity: anchor.edges
+                            visible: true
+                            onVisibleChanged: if (!visible) contextMenu.active = false
+                            grabFocus: true
+                            readonly property var muteKeys: Notif.muteKeys(trayItem.modelData.id, trayItem.modelData.title)
+                            readonly property bool muted: muteKeys.some(k => Notif.rules.modeFor(k) === "history")
+                            implicitWidth: Math.ceil(Math.max(closeProcessItem.implicitWidth, muteItem.implicitWidth)) + 2
+                            implicitHeight: 63
+                            color: Theme.line
 
-                        TrayAction {
-                            id: muteItem
-                            onDismissMenu: trayContext.visible = false
-                            y: 1
-                            focus: true
-                            text: trayContext.muted ? WidgetPrefs.label("Включить уведомления", "Enable notifications") : WidgetPrefs.label("Заглушить уведомления", "Mute notifications")
-                            enabled: trayContext.muteKeys.length > 0
-                            onClicked: {
-                                const mode = trayContext.muted ? "sound" : "history"
-                                for (const key of trayContext.muteKeys) Notif.rules.setMode(key, mode)
-                                trayContext.visible = false
+                            TrayAction {
+                                id: muteItem
+                                onDismissMenu: trayContext.visible = false
+                                y: 1
+                                focus: true
+                                text: trayContext.muted ? WidgetPrefs.label("Включить уведомления", "Enable notifications") : WidgetPrefs.label("Заглушить уведомления", "Mute notifications")
+                                enabled: trayContext.muteKeys.length > 0
+                                onClicked: {
+                                    const mode = trayContext.muted ? "sound" : "history"
+                                    for (const key of trayContext.muteKeys) Notif.rules.setMode(key, mode)
+                                    trayContext.visible = false
+                                }
                             }
-                        }
-                        TrayAction {
-                            id: closeProcessItem
-                            onDismissMenu: trayContext.visible = false
-                            y: 32
-                            text: closeTrayProcess.running ? WidgetPrefs.label("Закрывается…", "Closing…") : WidgetPrefs.label("Закрыть процесс", "Close process")
-                            enabled: !closeTrayProcess.running
-                            onClicked: {
-                                trayContext.visible = false
-                                closeTrayProcess.running = true
+                            TrayAction {
+                                id: closeProcessItem
+                                onDismissMenu: trayContext.visible = false
+                                y: 32
+                                text: closeTrayProcess.running ? WidgetPrefs.label("Закрывается…", "Closing…") : WidgetPrefs.label("Закрыть процесс", "Close process")
+                                enabled: !closeTrayProcess.running
+                                onClicked: {
+                                    closeTrayProcess.running = true
+                                    trayContext.visible = false
+                                }
                             }
                         }
                     }
@@ -566,7 +571,7 @@ PanelWindow {
                                 item.secondaryActivate()
                             } else if (button === Qt.RightButton || item.onlyMenu) {
                                 if (button === Qt.RightButton)
-                                    trayContext.visible = true
+                                    contextMenu.active = true
                                 else if (item.hasMenu)
                                     trayMenu.open()
                             } else {
@@ -605,7 +610,7 @@ PanelWindow {
             }
 
             Text {
-                visible: KbLayout.caps
+                visible: parent.visible && KbLayout.caps
                 text: "⇪"
                 color: Theme.warn
                 font.family: Theme.mono
@@ -623,7 +628,7 @@ PanelWindow {
             visible: modules.shown("wifi") && !WidgetPrefs.minimalBar && Theme.showWifi
             Layout.alignment: Qt.AlignVCenter
             text: WidgetPrefs.barSymbol("wifi", "\uf1eb")
-            color: wifiHover.hovered ? Theme.fg
+            color: !visible ? Theme.dim : wifiHover.hovered ? Theme.fg
                  : !Net.available ? Theme.dim
                  : !Net.enabled ? Theme.dim
                  : Net.connected ? (Net.signalPct < 30 ? Theme.warn : Theme.accent)
@@ -642,7 +647,7 @@ PanelWindow {
             visible: modules.shown("bluetooth") && !WidgetPrefs.minimalBar && Theme.showBluetooth
             Layout.alignment: Qt.AlignVCenter
             text: WidgetPrefs.barSymbol("bluetooth", "\uf293")
-            color: btHover.hovered ? Theme.fg
+            color: !visible ? Theme.dim : btHover.hovered ? Theme.fg
                  : !Bt.available ? Theme.dim
                  : !Bt.enabled ? Theme.dim
                  : Bt.connectedCount > 0 ? Theme.accent

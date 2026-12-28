@@ -16,7 +16,10 @@ ShellRoot {
 
     Variants {
         model: WidgetPrefs.settingsLoaded && WidgetPrefs.desktopWidgetsEnabled ? Quickshell.screens : []
-        delegate: DesktopWidgets {}
+        delegate: BoundComponent {
+            required property var modelData
+            source: "DesktopWidgets.qml"
+        }
     }
 
     Launcher {}

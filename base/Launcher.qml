@@ -42,14 +42,14 @@ PanelWindow {
     // The IPC handlers, clipboard watcher and command runner stay available
     // while closed. Release the model and list delegates after the last frame.
     readonly property bool browsing: Ui.launcherOpen || card.present
-    // Let Quickshell discover .desktop files at startup. It can emit one
-    // notification per file during a rescan, so sort one snapshot per burst.
-    readonly property var applicationModel: DesktopEntries.applications
+    // Connect to desktop entries while browsing. A rescan can emit one
+    // notification per file, so sort one snapshot per burst.
+    readonly property var applicationModel: browsing ? DesktopEntries.applications : null
     property var entries: []
     function syncEntries() {
-        entries = browsing ? Array.from(applicationModel.values) : []
+        entries = applicationModel ? Array.from(applicationModel.values) : []
     }
-    onBrowsingChanged: syncEntries()
+    onApplicationModelChanged: syncEntries()
     Connections {
         target: root.applicationModel
         function onValuesChanged() { if (root.browsing) Qt.callLater(root.syncEntries) }

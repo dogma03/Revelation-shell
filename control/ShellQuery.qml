@@ -7,6 +7,7 @@ QtObject {
     required property bool active
     required property string method
     required property int interval
+    property int initialDelay: 0
     property string argument: ""
     property var data: null
     property bool offline: false
@@ -14,14 +15,20 @@ QtObject {
     readonly property bool busy: job.running
     function send(action = argument) {
         if (!active || busy || !ready) return
+        retry.stop()
         job.reply = ""
         job.command = ["qs","-c","kiroshi","ipc","call","kiroshiTools",method].concat(action ? [action] : [])
         job.running = true
         timeout.restart()
     }
-    Component.onCompleted: { ready = true; send() }
+    function start() {
+        if (!active || !ready) return
+        if (!initialDelay) send()
+        else { retry.interval = initialDelay; retry.restart() }
+    }
+    Component.onCompleted: { ready = true; start() }
     onActiveChanged: {
-        if (active) send()
+        if (active) start()
         else retry.stop()
     }
     readonly property Process job: Process {
@@ -33,7 +40,10 @@ QtObject {
             try { if (!code) parsed = JSON.parse(reply) } catch(e) {}
             query.offline = !parsed || typeof parsed !== "object"
             query.data = query.offline ? null : parsed
-            if (parsed?.pending && query.active) query.retry.restart()
+            if (parsed?.pending && query.active) {
+                query.retry.interval = 400
+                query.retry.restart()
+            }
         }
     }
     readonly property Timer timeout: Timer {

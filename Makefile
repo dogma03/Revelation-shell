@@ -370,7 +370,7 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	    quickshell/ToolWindows.qml quickshell/WallpaperFrame.qml quickshell/WallpaperField.qml quickshell/WallpaperRhythm.qml quickshell/WallpaperClock.qml \
 	    quickshell/WindowOps.js quickshell/DevicePolicy.js quickshell/WindowProbe.qml "$(config_dir)/"
 	install -m644 quickshell/NotificationRules.qml quickshell/TrayAction.qml quickshell/DesktopWidgets.qml quickshell/DesktopCard.qml quickshell/WidgetFeeds.qml quickshell/WidgetArt.js quickshell/widget-spectrum.conf "$(config_dir)/"
-	@if ! grep -q 'delegate: DesktopWidgets {}' "$(config_dir)/shell.qml" || ! grep -q 'property var cpuHistory:' "$(config_dir)/Telemetry.qml"; then \
+	@if ! grep -Fq -e 'delegate: DesktopWidgets {}' -e 'source: "DesktopWidgets.qml"' "$(config_dir)/shell.qml" || ! grep -q 'property var cpuHistory:' "$(config_dir)/Telemetry.qml"; then \
 	  p=quickshell/desktop-widgets.patch; \
 	  patch --dry-run --forward --batch -p1 -d "$(config_dir)" < "$$p" && patch --forward --batch -p1 -d "$(config_dir)" < "$$p"; fi
 	@set -e; if ! grep -Fq -e 'WidgetFeeds.sampling' -e 'property string sampleRequest:' "$(config_dir)/Telemetry.qml"; then \
@@ -407,7 +407,7 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	    patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-popup.patch; fi; \
 	  patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-style.patch; fi
 
-	@grep -Fq 'trayContext.visible = true' "$(config_dir)/Bar.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-window.patch
+	@grep -Fq -e 'trayContext.visible = true' -e 'contextMenu.active = true' "$(config_dir)/Bar.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-window.patch
 
 	@grep -Fq 'id: muteItem' "$(config_dir)/Bar.qml" || patch --forward --batch -p1 -d "$(config_dir)" < quickshell/tray-mute.patch
 	@grep -Fq 'function openSender(n)' "$(config_dir)/Notif.qml" && grep -Fq 'Notif.openSender(toast.n)' "$(config_dir)/Toasts.qml" && exit 0; \
@@ -466,6 +466,11 @@ endif
 
 	@if grep -Fq 'MouseBatteryLabel {' "$(config_dir)/Bar.qml" && ! grep -Fq 'signal toastShown(' "$(config_dir)/Notif.qml"; then \
 	  p=quickshell/live-effects.patch; \
+	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
+
+	@if grep -Fq 'signal toastShown(' "$(config_dir)/Notif.qml" && ! grep -Fq 'property string backlightDevice:' "$(config_dir)/Telemetry.qml"; then \
+	  p=quickshell/lean-shell.patch; \
 	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
 	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
 

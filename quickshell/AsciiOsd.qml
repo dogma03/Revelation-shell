@@ -11,7 +11,7 @@ PanelWindow {
     property int previous: -1
     property bool previouslyMuted: false
     readonly property bool watchVolume: !WidgetPrefs.sessionLocked && WidgetPrefs.ascii("asciiVolume")
-    readonly property bool watchLight: !WidgetPrefs.sessionLocked && WidgetPrefs.ascii("asciiBrightness")
+    readonly property bool watchLight: Sys.telemetry.watchBacklight
     ActiveOutput { id: output; requested: lifetime.running }
     screen: output.target
     visible: lifetime.running && output.ready && (brightness ? watchLight : watchVolume)

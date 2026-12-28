@@ -1,15 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Qt.labs.folderlistmodel
 import Quickshell.Io
 
 // One watcher per session. Only follow the screen backlight, never keyboard LEDs.
 Item {
     id: light
     signal changed(int percent)
-    property string directory: "/sys/class/backlight"
-    readonly property string device: devices.status === FolderListModel.Ready && devices.count
-        ? directory + "/" + devices.get(0, "fileName") : ""
+    // The existing telemetry worker discovers the device. Brightness changes
+    // still arrive immediately via FileView, independently of the sample rate.
+    property string device: Sys.telemetry.backlightDevice
     property int maximum: 0
     property int current: -1
     property int last: -1
@@ -22,13 +21,6 @@ Item {
         const pct = Math.min(100,Math.round(100*current/maximum))
         if (last >= 0 && last !== pct) changed(pct)
         last = pct
-    }
-    FolderListModel {
-        id: devices
-        folder: "file://" + light.directory
-        showFiles: false
-        showDirs: true
-        showDotAndDotDot: false
     }
     FileView {
         path: light.device ? light.device + "/max_brightness" : ""

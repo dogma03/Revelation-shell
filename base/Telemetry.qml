@@ -8,6 +8,12 @@ QtObject {
     id: root
 
     readonly property MouseCharge mouse: MouseCharge { automatic: true }
+    readonly property bool watchBacklight: history.connected && !WidgetPrefs.sessionLocked && WidgetPrefs.ascii("asciiBrightness")
+    property string backlightDevice: ""
+    onWatchBacklightChanged: {
+        if (!watchBacklight) backlightDevice = ""
+        if (history.connected) worker.write(watchBacklight ? "backlight on\n" : "backlight off\n")
+    }
     readonly property bool chartCpu: WidgetPrefs.enabled("cpu")
     readonly property bool countPackets: WidgetPrefs.enabled("packets")
     property var cpuHistory: []
@@ -178,6 +184,12 @@ QtObject {
         onExited: root.history.connected = false
         stdout: SplitParser {
             onRead: line => {
+                if (line.startsWith("backlight ")) {
+                    const name = line.slice(10)
+                    root.backlightDevice = root.watchBacklight && /^[a-zA-Z0-9_:+-][a-zA-Z0-9_.:+-]*$/.test(name)
+                        ? "/sys/class/backlight/" + name : ""
+                    return
+                }
                 if (line.startsWith("growth ")) {
                     if (root.watchMemory) {
                         try { root.growth = JSON.parse(line.slice(7)) }
