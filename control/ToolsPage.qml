@@ -45,9 +45,11 @@ SettingsPage {
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.theme.line }
     Section { objectName: "jump-screenshot"; text: WidgetPrefs.label("Оптика", "Optics") }
     Flow {
+        objectName: "jump-scrollshot"
         Layout.fillWidth: true
         spacing: 6
         ToolAction { command: "edit"; text: WidgetPrefs.label("Редактор снимков", "Edit screenshot") }
+        ToolAction { command: "scroll"; text: WidgetPrefs.label("Длинный снимок", "Scrolling screenshot") }
         ToolAction { command: "scan"; text: WidgetPrefs.label("Сканер", "Scanner") }
         ToolAction { command: "color"; text: WidgetPrefs.label("Пипетка", "Pick color") }
         ToolAction { command: "lens"; text: WidgetPrefs.label("Линза", "Magnifier") }
@@ -62,6 +64,10 @@ SettingsPage {
         text: WidgetPrefs.label(
             "Выдели область для распознавания текста или QR-кода. Цвет копируется кликом. Закреплённый снимок можно двигать и масштабировать колёсиком. Линза увеличивает кадр на момент запуска. Esc закрывает инструмент.",
             "Select a region for OCR or QR. Click a pixel to copy its color. Drag a pinned image and use the wheel to zoom. The magnifier uses a snapshot. Esc closes the tool.")
+    }
+    Hint {
+        text: WidgetPrefs.label("Длинный снимок · выдели текст или страницу на одном экране без неподвижных панелей. Медленно прокручивай вниз с перекрытием. Enter откроет редактор, Esc отменит захват.",
+            "Scrolling screenshot · select content on one display, excluding fixed bars. Scroll down slowly with overlap. Enter opens the editor, Esc cancels.")
     }
     RowLayout {
         Layout.fillWidth: true
@@ -108,6 +114,7 @@ SettingsPage {
             if (["missing","error"].includes(keys.mode))
                 return WidgetPrefs.label("Конфигурация MangoWM недоступна","MangoWM configuration unavailable")
             const names = {S:WidgetPrefs.label("сканер","scanner"), E:WidgetPrefs.label("редактор снимков","edit screenshot"),
+                           G:WidgetPrefs.label("длинный снимок","scrolling screenshot"),
                            Z:WidgetPrefs.label("линза при удержании","hold for magnifier"),
                            D:WidgetPrefs.label("данные окна","inspect window"), W:WidgetPrefs.label("обзор","overview")}
             const labels = keys.letters.map(key => key+" · "+names[key])

@@ -85,6 +85,7 @@ const WIDGETS: &[&str] = &[
     "PanelShade.qml",
     "ScannerCard.qml",
     "ScreenTool.qml",
+    "ScrollStrip.qml",
     "ScreenshotEditor.qml",
     "SessionHistory.qml",
     "BarPointer.qml",

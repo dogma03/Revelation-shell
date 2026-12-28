@@ -21,7 +21,7 @@ SettingsPage {
     component Section: Label { font.pixelSize: 17; font.bold: true; color: page.theme.accent }
     component AsciiField: PageField { theme: page.theme }
 
-    retain: forecastTime.text !== WidgetPrefs.batteryTarget
+    retain: forecastTime.text !== WidgetPrefs.batteryTarget || external.writing
     SettingCheck {
         objectName: "jump-lid"
         text: WidgetPrefs.label("Блокировать и усыплять при закрытии крышки","Lock and suspend when the lid closes")
@@ -225,6 +225,8 @@ SettingsPage {
             : rates.panel.name+"   "+rates.panel.width+" × "+rates.panel.height+"   ·   "
               + WidgetPrefs.label("Внешние мониторы сохраняют свои режимы.","External displays keep their modes.")
     }
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.theme.line }
+    ExternalMonitor { id: external; theme: page.theme; Layout.fillWidth: true }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.theme.line }
     Section { objectName: "jump-performance"; text: WidgetPrefs.label("Производительность","Performance") }
     Repeater {

@@ -49,7 +49,7 @@ class Upgrade(unittest.TestCase):
                     for name in ("WidgetFeeds.qml", "MangoTags.qml", "MangoTagRow.qml", "DesktopWidgets.qml",
                                  "WallpaperRhythm.qml", "WallpaperClock.qml", "LidSleep.qml", "SessionHistory.qml", "MonitorCard.qml",
                                  "MouseCharge.qml", "MouseBatteryLabel.qml", "AsciiPower.qml", "MachineMark.qml", "PanelStack.qml", "PanelCatalog.js",
-                                 "BarPointer.qml", "DeviceHeat.qml", "PowerTrial.qml", "ScreenLighting.qml"):
+                                 "BarPointer.qml", "DeviceHeat.qml", "PowerTrial.qml", "ScreenLighting.qml", "ScrollStrip.qml"):
                         self.assertEqual((profile / name).read_bytes(), (ROOT / "quickshell" / name).read_bytes(), name)
                     self.assertEqual((profile / "scripts/keyboard-light.py").read_bytes(),
                                      (ROOT / "base/scripts/keyboard-light.py").read_bytes())

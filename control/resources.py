@@ -208,6 +208,74 @@ def disk_usage(root, limit=24, tree=False):
             "entries": entries, "bytes": total, "skipped": skipped}
 
 
+def memory_devices(procfs):
+    """Exclude RAM-backed mounts, including tmpfs mounted outside /dev/shm."""
+    devices = set()
+    try:
+        with (procfs / "self/mountinfo").open("rb") as mounts:
+            for raw in mounts:
+                left, _, right = raw.partition(b" - ")
+                if right.partition(b" ")[0] in (b"tmpfs", b"ramfs", b"hugetlbfs", b"devtmpfs"):
+                    devices.add(os.makedev(*map(int, left.split()[2].split(b":"))))
+    except (OSError, IndexError, ValueError):
+        pass
+    return devices
+
+
+def deleted_files(procfs=Path("/proc"), limit=64):
+    """Take one read-only snapshot of the user's unlinked open disk files."""
+    volatile = memory_devices(procfs)
+    records = {}
+    denied = 0
+    for proc in procfs.iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if proc.stat().st_uid != os.getuid():
+                continue
+            refs = list((proc / "fd").iterdir())
+            refs.append(proc / "exe")
+            name = (proc / "comm").read_text(errors="replace").strip() or "?"
+        except PermissionError:
+            denied += 1
+            continue
+        except OSError:
+            continue  # Exited during the scan.
+        blocked = False
+        for ref in refs:
+            try:
+                target = os.readlink(ref)
+                if not target.endswith(" (deleted)") or not target.startswith("/"):
+                    continue
+                path = target.removesuffix(" (deleted)")
+                if path.startswith(("/memfd:", "/dev/shm/", "/SYSV")):
+                    continue
+                info = ref.stat()
+                # The suffix alone can be part of a real filename, and one
+                # unlinked hard link does not imply that the inode is gone.
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink or not info.st_blocks
+                        or info.st_dev in volatile or os.readlink(ref) != target):
+                    continue
+            except PermissionError:
+                blocked = True
+                continue
+            except OSError:
+                continue  # Descriptor closed or process exited.
+            key = (info.st_dev, info.st_ino)
+            if key not in records:
+                records[key] = dict(path=os.fsencode(path).decode(errors="replace"),
+                                    bytes=info.st_blocks * 512, holders={})
+            records[key]["holders"][int(proc.name)] = name
+        denied += int(blocked)
+    rows = heapq.nlargest(limit, records.values(), key=lambda r: r["bytes"])
+    for row in rows:
+        holders = row["holders"]
+        row["count"] = len(holders)
+        row["holders"] = [dict(pid=p, name=holders[p]) for p in sorted(holders)[:32]]
+    return dict(rows=rows, count=len(records), bytes=sum(r["bytes"] for r in records.values()),
+                denied=denied)
+
+
 def main():
     if sys.argv[1:] == ["monitor"]:
         # Control owns stdin and stops the worker when its page is hidden.
@@ -215,6 +283,12 @@ def main():
         for line in sys.stdin:
             output, previous = snapshot(previous)
             print(json.dumps(output), flush=True)
+    elif sys.argv[1:] == ["deleted"]:
+        try:
+            os.nice(10)
+            print(json.dumps(deleted_files()))
+        except OSError:
+            print('{"error":"proc"}')
     elif len(sys.argv) == 3 and sys.argv[1] == "disk":
         try:
             os.nice(10)

@@ -41,10 +41,12 @@ class ToolKeys(unittest.TestCase):
         previous = keys.tool_binding("S") + keys.tool_binding("W")
         added, _ = keys.tool_edit(previous, "add")
         self.assertEqual(added.count("run edit"), 1)
+        self.assertEqual(added.count("run scroll"), 1)
         self.assertEqual(added.count("run scan"), 1)
-        busy = "bind=SUPER+SHIFT,E,spawn,editor\n"
+        busy = "bind=SUPER+SHIFT,E,spawn,editor\nbind=SHIFT+SUPER,g,spawn,custom\n"
         additions, _ = keys.tool_edit(busy, "add")
         self.assertNotIn("run edit", additions)
+        self.assertNotIn("run scroll", additions)
         self.assertEqual(keys.tool_edit(additions,"remove")[0],busy)
 
     def test_magnifier_is_a_pair(self):

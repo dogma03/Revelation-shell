@@ -109,7 +109,7 @@ Scope {
         if (action.startsWith("cleared:")) return Sys.telemetry.history.clearStatus(action.slice(8))
         if (privateMode) return "private"
         if (action === "correct") return typing.correct()
-        if (!["scan","edit","color","lens","hold","inspect","overview","activity"].includes(action)) return "invalid"
+        if (!["scan","edit","scroll","color","lens","hold","inspect","overview","activity"].includes(action)) return "invalid"
         if (["inspect","overview"].includes(action) && !windows.mango) return "no-mango"
         if (action === "activity" && !WidgetPrefs.activityTracking) return "no-history"
         if (mode === action) {
@@ -158,7 +158,7 @@ Scope {
         }
     }
     LazyLoader {
-        active: ["scan","edit","color","lens","hold"].includes(hub.mode)
+        active: ["scan","edit","scroll","color","lens","hold"].includes(hub.mode)
         component: ToolView {
             source: "ScreenTool.qml"
             property string mode: hub.mode

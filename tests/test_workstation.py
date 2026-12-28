@@ -435,7 +435,7 @@ QtObject {
     def test_screen_tool_and_actual_editor_worker(self):
         from PIL import Image
         shutil.copy(ROOT/"tests/check-screenshot.qml",self.home/"shell.qml")
-        for name in ("ScreenshotEditor.qml","ScannerCard.qml","Lens.qml"):
+        for name in ("ScreenshotEditor.qml","ScannerCard.qml","ScrollStrip.qml","Lens.qml"):
             shutil.copy(ROOT/"quickshell"/name,self.home)
         (self.home/"scripts").mkdir()
         shutil.copy(SCRIPTS/"screen-tools.py",self.home/"scripts")

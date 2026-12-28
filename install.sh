@@ -38,7 +38,7 @@ if "$system"; then
         pipewire-pulse pipewire-audio wireplumber wl-clipboard wtype wlr-randr grim slurp openrgb libnotify iputils
         tesseract tesseract-data-eng tesseract-data-rus zbar
         playerctl cava brightnessctl sound-theme-freedesktop xdg-utils xdg-desktop-portal-wlr xdg-desktop-portal-gtk
-        xorg-xrdb dbus glib2 mesa smartmontools)
+        xorg-xrdb dbus glib2 mesa smartmontools ddcutil)
     if ! (cargo --version && rustc --version) >/dev/null 2>&1; then packages+=(rust); fi
     sudo pacman -Syu --needed "${packages[@]}"
 fi

@@ -22,12 +22,17 @@ ColumnLayout {
         ["control","Life Vision Revelation Control"],
         ["overview",WidgetPrefs.label("Обзор окон","Window overview")],
         ["scan",WidgetPrefs.label("Сканер","Scanner")],
+        ["scroll",WidgetPrefs.label("Длинный снимок","Scrolling screenshot")],
         ["layout",WidgetPrefs.label("Смена раскладки","Next keyboard layout")],
         ["fullscreen",WidgetPrefs.label("Полный экран","Toggle fullscreen")],
         ["floating",WidgetPrefs.label("Плавающее окно","Toggle floating")]
     ]
+    function presetName(key) {
+        const option = presets.find(p => p[0] === key)
+        return option ? option[1] : ""
+    }
     readonly property var names: ({
-        switch_keyboard_layout:presets[5][1], togglefullscreen:presets[6][1], togglefloating:presets[7][1],
+        switch_keyboard_layout:presetName("layout"), togglefullscreen:presetName("fullscreen"), togglefloating:presetName("floating"),
         focusdir:WidgetPrefs.label("Фокус","Focus"), move_client:WidgetPrefs.label("Переместить окно","Move window"),
         quit:WidgetPrefs.label("Выход из сеанса","Log out"), killclient:WidgetPrefs.label("Закрыть окно","Close window"),
         view:WidgetPrefs.label("Открыть тег","View tag"), tag:WidgetPrefs.label("Окно на тег","Send to tag"),
@@ -40,8 +45,8 @@ ColumnLayout {
         incgaps:WidgetPrefs.label("Изменить отступы","Change gaps"), spawn:WidgetPrefs.label("Запустить","Launch")
     })
     function description(item) {
-        const preset = presets.find(p => p[0] === item.preset)
-        if (preset) return preset[1]
+        const preset = presetName(item.preset)
+        if (preset) return preset
         const detail = ({
             left: WidgetPrefs.label("влево","left"), right: WidgetPrefs.label("вправо","right"),
             up: WidgetPrefs.label("вверх","up"), down: WidgetPrefs.label("вниз","down"),

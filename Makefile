@@ -366,7 +366,7 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	install -m644 quickshell/BatteryGraph.qml quickshell/BorderController.qml quickshell/EdgeWave.qml \
 	    quickshell/FrameCorner.qml quickshell/FrameMark.qml quickshell/IdlePause.qml quickshell/Lens.qml \
 	    quickshell/MangoFeed.qml quickshell/LidSleep.qml quickshell/MangoTags.qml quickshell/MangoTagRow.qml quickshell/WindowRouter.qml quickshell/MonitorCard.qml quickshell/OverviewGrid.qml quickshell/PanelShade.qml \
-	    quickshell/ScannerCard.qml quickshell/ScreenTool.qml quickshell/ScreenshotEditor.qml quickshell/SessionHistory.qml quickshell/ToolBoard.qml \
+	    quickshell/ScannerCard.qml quickshell/ScreenTool.qml quickshell/ScrollStrip.qml quickshell/ScreenshotEditor.qml quickshell/SessionHistory.qml quickshell/ToolBoard.qml \
 	    quickshell/ToolWindows.qml quickshell/WallpaperFrame.qml quickshell/WallpaperField.qml quickshell/WallpaperRhythm.qml quickshell/WallpaperClock.qml \
 	    quickshell/WindowOps.js quickshell/DevicePolicy.js quickshell/WindowProbe.qml "$(config_dir)/"
 	install -m644 quickshell/NotificationRules.qml quickshell/TrayAction.qml quickshell/DesktopWidgets.qml quickshell/DesktopCard.qml quickshell/WidgetFeeds.qml quickshell/WidgetArt.js quickshell/widget-spectrum.conf "$(config_dir)/"

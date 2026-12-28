@@ -8,7 +8,10 @@ PanelWindow {
     id: tool
     required property string mode
     signal dismissed()
-    readonly property bool editing: mode === "edit"
+    readonly property bool scrolling: mode === "scroll" && frame?.scroll === true
+    readonly property bool editing: mode === "edit" || mode === "scroll" && !!frame?.image
+    readonly property bool halted: ["changed","failed","limit"].includes(frame?.status)
+    property bool finalizing: false
     readonly property bool magnify: mode === "lens" || mode === "hold"
     property var frame: null
     property string message: ""
@@ -34,9 +37,10 @@ PanelWindow {
     readonly property bool interactive: visible && !!frame && !pinned
     focusable: interactive
     WlrLayershell.keyboardFocus: interactive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    mask: interactive ? null : pinned ? pinRegion : empty
+    mask: scrolling ? scrollRegion : interactive ? null : pinned ? pinRegion : empty
     Region { id: empty }
     Region { id: pinRegion; item: scan.item as Item }
+    Region { id: scrollRegion; item: strip.item as Item }
 
     function finish() {
         if (closing) return
@@ -51,6 +55,26 @@ PanelWindow {
         waiting = true
         worker.write(action + "\n")
     }
+    // Only the small strip accepts mouse events. The page below still gets
+    // wheel and touchpad scrolling. At most one frame is ever in flight.
+    function stepScroll(done, lastFrame = true) {
+        if (closing || !scrolling || finalizing || !worker.running || !strip.item) return
+        if (!done && (waiting || halted)) return
+        if (done) finalizing = true
+        waiting = true
+        const command = halted || !lastFrame ? "done" : (done ? "finish " : "next ") + strip.item.covered
+        worker.write(command + "\n")
+    }
+    Timer {
+        interval: 180
+        running: tool.scrolling && tool.visible && !tool.waiting && !tool.finalizing && !tool.halted && !!strip.item
+        onTriggered: tool.stepScroll(false)
+    }
+    Timer {
+        id: idleLimit
+        interval: 90000
+        onTriggered: tool.stepScroll(true, false)
+    }
     function feedback(value) {
         if (closing) return
         waiting = false
@@ -61,6 +85,8 @@ PanelWindow {
             language: WidgetPrefs.label("Нужны языки Tesseract rus или eng", "Tesseract needs rus or eng"),
             pixel: WidgetPrefs.label("Не удалось получить цвет · python-pillow", "Cannot sample color · python-pillow"),
             selection: WidgetPrefs.label("Выдели область побольше", "Select a larger area"),
+            output: WidgetPrefs.label("Выдели область на одном экране", "Select a region on one display"),
+            grim: WidgetPrefs.label("Не удалось снять область · grim", "Could not capture region · grim"),
             limit: WidgetPrefs.label("Достигнут предел в 80 правок", "Limit of 80 edits reached"),
             edit: WidgetPrefs.label("Не удалось применить правку или записать PNG", "Could not edit or write PNG"),
             fit: WidgetPrefs.label("Подпись не помещается в кадр", "Caption is too long for this image"),
@@ -85,12 +111,31 @@ PanelWindow {
                 if (tool.closing) return
                 try {
                     const data = JSON.parse(line)
-                    if (data.image) {
+                    if (data.scroll) {
+                        if (!tool.scrolling) {
+                            const screen = Quickshell.screens.find(s => data.x >= s.x && data.y >= s.y
+                                && data.x+data.w <= s.x+s.width && data.y+data.h <= s.y+s.height)
+                            if (!screen) {
+                                tool.feedback({error:"output"})
+                                worker.running = false
+                                return
+                            }
+                        }
+                        if (data.count !== tool.frame?.count) idleLimit.restart()
+                        tool.frame = data
+                        tool.waiting = tool.finalizing
+                    } else if (data.image) {
+                        const incomplete = tool.scrolling && ["overlap","back","changed","failed","limit"].includes(data.lastStatus)
+                        idleLimit.stop()
                         tool.waiting = false
-                        tool.message = ""
+                        tool.failed = incomplete
+                        tool.message = incomplete ? WidgetPrefs.label("Показана последняя успешно склеенная часть.", "Showing the last successfully stitched portion.") : ""
                         tool.frame = data
                         if (!tool.output) tool.finish()
-                    } else tool.feedback(data)
+                    } else {
+                        if (tool.scrolling && data.error) tool.frame = null
+                        tool.feedback(data)
+                    }
                 } catch (err) { tool.feedback({error:"capture"}) }
             }
         }
@@ -110,6 +155,8 @@ PanelWindow {
         anchors.fill: parent
         focus: true
         Keys.onEscapePressed: tool.finish()
+        Keys.onReturnPressed: if (tool.scrolling) tool.stepScroll(true)
+        Keys.onEnterPressed: if (tool.scrolling) tool.stepScroll(true)
         Keys.onReleased: event => {
             if (tool.mode === "hold" && !event.isAutoRepeat
                 && [Qt.Key_Z, Qt.Key_Meta, Qt.Key_Shift, Qt.Key_Super_L, Qt.Key_Super_R].includes(event.key))
@@ -117,8 +164,13 @@ PanelWindow {
         }
         MouseArea {
             anchors.fill: parent
-            enabled: !tool.magnify && !tool.pinned && !tool.editing
+            enabled: !tool.magnify && !tool.pinned && !tool.editing && !tool.scrolling
             onClicked: tool.finish()
+        }
+        Loader {
+            id: strip
+            active: tool.scrolling
+            sourceComponent: ScrollStrip { controller: tool }
         }
         Loader {
             id: scan

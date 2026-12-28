@@ -42,8 +42,16 @@ ShellRoot {
                 check(!hub.probes.length && hub.testEditor.item.mode === "hold", "hold")
                 hub.open("release")
                 break
-            default:
+            case 6:
                 check(!hub.testEditor && !hub.mode, "released")
+                check(hub.open("scroll") === "ok", "scroll command")
+                break
+            case 7:
+                check(hub.testEditor.item.mode === "scroll", "scroll worker")
+                WidgetPrefs.publishShare("sharing")
+                break
+            default:
+                check(!hub.testEditor && !hub.mode && hub.open("scroll") === "private", "close on presentation")
                 console.log("Deferred views passed")
                 Qt.quit()
             }

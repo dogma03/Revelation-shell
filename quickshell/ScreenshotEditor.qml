@@ -7,6 +7,7 @@ Rectangle {
     required property var controller
     readonly property var frame: controller.frame
     readonly property bool ready: !!frame && !controller.waiting && picture.status === Image.Ready
+    property bool fitWidth: false
     property string selectedTool: "arrow"
     property color ink: Theme.accent
     readonly property var modes: [
@@ -100,6 +101,16 @@ Rectangle {
         Flow {
             Layout.fillWidth: true
             spacing: 6
+            Action {
+                visible: !!editor.frame?.longShot
+                objectName: "editZoom"
+                selected: editor.fitWidth
+                title: editor.fitWidth ? WidgetPrefs.label("Целиком","Fit all") : WidgetPrefs.label("По ширине","Fit width")
+                onClicked: {
+                    editor.fitWidth = !editor.fitWidth
+                    space.contentY = 0
+                }
+            }
             Repeater {
                 model: editor.modes
                 Action {
@@ -155,16 +166,24 @@ Rectangle {
                 selectedTextColor: Theme.bg
             }
         }
-        Item {
+        Flickable {
             id: space
+            objectName: "editViewport"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            clip: true
+            interactive: editor.fitWidth && contentHeight > height
+            contentWidth: width
+            contentHeight: Math.max(height, picture.height)
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
             Image {
                 id: picture
                 objectName: "editImage"
-                anchors.centerIn: parent
+                x: (space.width-width)/2
+                y: Math.max(0,(space.height-height)/2)
                 readonly property real ratio: !editor.frame ? 0 : Math.max(0,
-                    Math.min(3, space.width/editor.frame.pw, space.height/editor.frame.ph))
+                    Math.min(3, space.width/editor.frame.pw, editor.fitWidth ? 3 : space.height/editor.frame.ph))
                 width: editor.frame ? editor.frame.pw*ratio : 0
                 height: editor.frame ? editor.frame.ph*ratio : 0
                 cache: false
@@ -175,6 +194,7 @@ Rectangle {
                     id: draw
                     anchors.fill: parent
                     enabled: editor.ready
+                    preventStealing: true
                     cursorShape: Qt.CrossCursor
                     property point start
                     property point end

@@ -52,7 +52,7 @@ SettingsPage {
     Connections {
         target: WidgetPrefs
         function onPresentingChanged() {
-            if (WidgetPrefs.presenting) { folder.close(); page.stop(); page.disk = null }
+            if (WidgetPrefs.presenting) { folder.close(); page.stop(); page.disk = null; deleted.clear() }
         }
     }
     component Label: Text {
@@ -370,6 +370,104 @@ SettingsPage {
             }
             HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: page.scan(directory.modelData.url) }
+        }
+    }
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.theme.line }
+    ColumnLayout {
+        id: deleted
+        objectName: "jump-deleted"
+        Layout.fillWidth: true
+        spacing: 8
+        property var report: null
+        property bool cancelled: false
+        function clear() {
+            cancelled = true
+            report = null
+            if (probe.running) probe.running = false
+        }
+        Process {
+            id: probe
+            command: ["python3", "-I", page.script, "deleted"]
+            stdout: StdioCollector { id: snapshot }
+            onExited: code => {
+                if (deleted.cancelled || WidgetPrefs.presenting) return
+                let data = null
+                try { data = JSON.parse(snapshot.text) } catch (e) {}
+                deleted.report = !code && Array.isArray(data?.rows) ? data : {error:true}
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Label {
+                Layout.fillWidth: true
+                text: WidgetPrefs.label("Удалённые открытые файлы", "Deleted open files")
+                font.pixelSize: 17
+                font.bold: true
+                wrapMode: Text.Wrap
+                color: page.theme.accent
+            }
+            Action {
+                visible: !!deleted.report
+                text: WidgetPrefs.label("Очистить список", "Clear list")
+                onClicked: deleted.clear()
+            }
+            Action {
+                objectName: "scanDeleted"
+                enabled: !WidgetPrefs.presenting
+                text: probe.running ? WidgetPrefs.label("Остановить", "Stop")
+                    : deleted.report ? WidgetPrefs.label("Обновить", "Refresh") : WidgetPrefs.label("Проверить", "Scan")
+                onClicked: {
+                    if (probe.running) { deleted.clear(); return }
+                    deleted.report = null
+                    deleted.cancelled = false
+                    probe.running = true
+                }
+            }
+        }
+        Hint {
+            text: WidgetPrefs.presenting ? WidgetPrefs.label("Файлы скрыты на время демонстрации.", "Files are hidden while sharing.")
+                : WidgetPrefs.label("Программы твоего пользователя могут удерживать место после удаления файлов. Сохрани работу и закрой все программы в строке файла, чтобы освободить место. Раздел только для чтения.",
+                    "Your apps may still hold disk space after deletion. Save your work and close all listed holders of a file to release it. This report is read-only.")
+        }
+        Hint {
+            visible: !!deleted.report || probe.running
+            color: deleted.report?.error ? page.theme.ink : page.theme.accent
+            text: probe.running ? WidgetPrefs.label("Проверяю открытые файлы…", "Checking open files…")
+                : deleted.report?.error ? WidgetPrefs.label("Не удалось прочитать /proc.", "Cannot read /proc.")
+                : !deleted.report ? ""
+                : (deleted.report.count ? page.size(deleted.report.bytes)
+                    + WidgetPrefs.label(" занято  ·  файлов ", " held  ·  files ") + deleted.report.count
+                    + (deleted.report.count > deleted.report.rows.length ? WidgetPrefs.label("  ·  показаны 64 крупнейших", "  ·  64 largest shown") : "")
+                    : WidgetPrefs.label("Среди доступных файлов таких нет.", "No matching files found among accessible processes."))
+                + (deleted.report.denied ? WidgetPrefs.label("  ·  нет доступа к процессам ", "  ·  processes with restricted access ") + deleted.report.denied : "")
+        }
+        Repeater {
+            model: deleted.report?.rows || []
+            Rectangle {
+                id: record
+                required property var modelData
+                Layout.fillWidth: true
+                implicitHeight: details.implicitHeight + 16
+                color: page.theme.surface
+                ColumnLayout {
+                    id: details
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
+                    spacing: 4
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true
+                            text: record.modelData.path
+                            wrapMode: Text.WrapAnywhere
+                        }
+                        Label { color: page.theme.accent; text: page.size(record.modelData.bytes) }
+                    }
+                    Hint {
+                        text: record.modelData.holders.map(p => p.name + "  PID " + p.pid).join("   ·   ")
+                            + (record.modelData.count > record.modelData.holders.length ? "   +" + (record.modelData.count-record.modelData.holders.length) : "")
+                    }
+                }
+            }
         }
     }
 }

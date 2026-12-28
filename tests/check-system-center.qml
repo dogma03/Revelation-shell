@@ -34,6 +34,10 @@ Timer {
         case 0:
             if (waitFor(session?.dataSet?.revision,"keyboard data")) break
             check(host.page === 9 && session.assigned[0]?.detail === "demo", "shortcut deep link")
+            check(session.description({preset:"scroll"}) === WidgetPrefs.label("Длинный снимок","Scrolling screenshot")
+                && session.names.switch_keyboard_layout === WidgetPrefs.label("Смена раскладки","Next keyboard layout")
+                && session.names.togglefullscreen === WidgetPrefs.label("Полный экран","Toggle fullscreen")
+                && session.names.togglefloating === WidgetPrefs.label("Плавающее окно","Toggle floating"), "shortcut labels")
             click("editShortcut")
             click("key-T")
             check(!find("moveShortcut").enabled, "conflict not blocked")
