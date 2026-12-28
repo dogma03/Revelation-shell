@@ -42,7 +42,7 @@ class Upgrade(unittest.TestCase):
                     for path in (ROOT / "base").glob("*.qml"):
                         self.assertEqual((profile / path.name).read_bytes(), path.read_bytes(), path.name)
                     for name in ("WidgetFeeds.qml", "MangoTags.qml", "MangoTagRow.qml", "DesktopWidgets.qml",
-                                 "WallpaperRhythm.qml", "WallpaperClock.qml",
+                                 "WallpaperRhythm.qml", "WallpaperClock.qml", "LidSleep.qml", "SessionHistory.qml", "MonitorCard.qml",
                                  "MouseCharge.qml", "MouseBatteryLabel.qml", "AsciiPower.qml", "MachineMark.qml", "PanelStack.qml", "PanelCatalog.js",
                                  "BarPointer.qml", "DeviceHeat.qml", "PowerTrial.qml", "ScreenLighting.qml"):
                         self.assertEqual((profile / name).read_bytes(), (ROOT / "quickshell" / name).read_bytes(), name)

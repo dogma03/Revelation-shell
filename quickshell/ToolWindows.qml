@@ -8,6 +8,7 @@ import "WindowOps.js" as Ops
 
 Scope {
     id: hub
+    LidSleep {}
     // The bar's privacy indicator can be hidden independently of sharing.
     readonly property var shareFeed: CaptureFeed
     property string mode: ""

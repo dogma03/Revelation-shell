@@ -4,6 +4,7 @@
 const topics = [
     ["desktop",0,"Виджеты рабочего стола","Desktop widgets","виджет процессы монитор процессов рабочий стол процессы cpu ram process monitor processes widgets desktop мониторы раскладка перекрытие пауза displays layout pause"],
     ["ping",0,"Задержка сети","Network latency","ping пинг сеть потери network"],
+    ["lifetime",0,"ASCII · Жизнь системы","ASCII · System lifetime","срок установки возраст дата загрузок время работы виджет ascii system lifetime uptime boots history widget"],
     ["appearance",1,"Внешний вид","Appearance","оформление акцент цвет тема минимализм minimalism theme accent color"],
     ["openrgb",1,"Подсветка клавиатуры · OpenRGB","Keyboard lighting · OpenRGB","подсветка клавиатура клавиатуры клавиши цвет цвета экрана монитор яркость свет экран rgb openrgb asus tuf keyboard screen lighting backlight ambient калибровка каналы раскладка уведомления палитра насыщенность оттенок обоев обои calibration saturation layout notifications palette wallpaper hue"],
     ["motion",1,"Анимация панелей","Panel animations","анимации скорость затемнение панели animations speed dim effects"],
@@ -16,6 +17,7 @@ const topics = [
     ["archive",2,"Архив рабочего стола","Desktop archive","перенос архив резервная копия экспорт импорт обои шрифты mango tar.gz backup wallpaper export import fonts"],
     ["backup",2,"Резервная копия","Backup","копия восстановление экспорт импорт backups restore export import"],
     ["power",3,"Питание и заставка","Power and screensaver","блокировка заставка скринсейвер пауза idle lock screensaver pause"],
+    ["lid",3,"Сон и блокировка при закрытии крышки","Lock and suspend on lid close","крышка крышку крышки ноутбука закрытие блокировать экран сон lid close lock laptop sleep"],
     ["forecast",3,"Прогноз заряда","Battery forecast","батарея автономность время хватит forecast remaining runtime time"],
     ["energy",3,"Расход и состояние батареи","Battery usage and health","батарея батареи аккумулятор аккумулятора износ график энергия ватты battery health energy watts chart wear"],
     ["performance",3,"Производительность","Performance","энергосбережение максимальная экономия сильная процессор яркость boost eco power maximum saving cpu quiet epp"],
@@ -47,6 +49,7 @@ const topics = [
     ["shortcuts",9,"Карта горячих клавиш","Shortcut map","горячие клавиши сочетания привязки клавиатура клавиш keyboard hotkeys bindings shortcuts mangowm"],
     ["autostart",9,"Автозагрузка","Autostart","автозапуск программы вход запуск приложений login startup apps exec_once xdg"],
     ["boot",9,"Время загрузки системы","Boot time","загрузка загрузки система задержки запуск службы systemd boot time slow services"],
+    ["wakeups",9,"Пробуждения процессора","CPU wakeups","пробуждения пробуждений цп процессор разряд расход батареи простой пробуждает потоки cpu idle wakeups battery drain threads"],
     ["growth",9,"Поиск утечек памяти","Memory growth","утечки рост память ОЗУ память процессов rss leaks ram memory growth"],
     ["orphans",9,"Осиротевшие пакеты","Orphaned packages","зависимости pacman arch пакеты очистка orphan dependencies cleanup"],
     ["smart",9,"Состояние SSD","SSD health","износ смарт ресурс накопителя ошибки nvme smart drive health disk"],

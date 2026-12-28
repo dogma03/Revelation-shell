@@ -18,7 +18,7 @@ SWITCHES = ("thermalAlerts healthHistory rememberLayout privacyIndicator autoPre
 GROUPS = {
     "widgets": ("cpu packets ram radar heat disk tags moon music events battery wifi updates dayClock week "
                 "storage swatches nowPlaying uptime inbox yearDots widgetOrder artSpectrum artWeather "
-                "artPlanet artAquarium artTree artCover artSigil activity processes ioMap latency topology monitorWidgets pauseCovered").split(),
+                "artPlanet artAquarium artTree artCover artSigil activity processes ioMap latency topology lifetime monitorWidgets pauseCovered").split(),
     "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity", "systemScan", "edgeWave"],
     "appearance": ["lightBrightness", "lightBrighten", "lightStyle", "lightTempo", "lightSlot", "lightCalibration", "lightNotifications", "lightLayout",
                    "panelContents", "panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",

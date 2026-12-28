@@ -34,7 +34,8 @@ QtObject {
         ["artTree", label("ASCII · Дерево", "ASCII · Tree"), 0],
         ["artCover", label("ASCII · Обложка", "ASCII · Cover art"), 0],
         ["artSigil", label("ASCII · Знак системы", "ASCII · System emblem"), 0],
-        ["topology", label("ASCII · Сеть", "ASCII · Network"), 0]
+        ["topology", label("ASCII · Сеть", "ASCII · Network"), 0],
+        ["lifetime", label("ASCII · Жизнь системы", "ASCII · System lifetime"), 0]
     ]
     readonly property var asciiKeys: new Set(asciiWidgets.map(item => item[0]))
     readonly property var widgetByKey: new Map(catalog.map(item => [item[0], item]))
@@ -247,6 +248,7 @@ QtObject {
     readonly property var locale: Qt.locale(language === "en" ? "en_US" : "ru_RU")
     function label(ru, en) { return language === "en" ? en : ru }
     readonly property bool preventIdle: values.preventIdle === true
+    readonly property bool sleepOnLid: settingsLoaded && values.sleepOnLid !== false
     // Presentation is a live session signal, never a saved switch. Only the
     // shell publishes this short state. Control and the lock profile follow it.
     readonly property bool autoPresentation: settingsLoaded && values.autoPresentation !== false
@@ -476,7 +478,7 @@ QtObject {
     }
     function widgetAllowed(key) {
         if (presenting && ["activity","processes","events","inbox","nowPlaying","music","wifi","tags",
-                           "artCover","artWeather","topology"].includes(key)) return false
+                           "artCover","artWeather","topology","lifetime"].includes(key)) return false
         return settingsLoaded && desktopWidgetsEnabled && (asciiEnabled || !isAsciiWidget(key))
     }
     // A shared index for telemetry, audio and the other data sources.

@@ -15,6 +15,7 @@ TestCase {
                 ["настройки курсор","interaction"],["микрофон","privacy"],["session","workspace"],
                 ["архив","archive"],["настройки прогноз","forecast"],["правила","rules"],
                 ["оттенок обоев","openrgb"],["wallpaper hue","openrgb"],
+                ["закрытии крышки","lid"],["пробуждения","wakeups"],["system lifetime","lifetime"],
                 ["карта диска","disk"],["нагрузка","resources"],["терминал","terminal"],
                 ["скриншот","screenshot"],["автозапуск","autostart"],["ssd","temperatures"],["сравнение","compare"],["горячие","shortcuts"],
                 ["фоновые","background"],["boot","boot"],["колесо","mouse"],["откат","safety"],["наушники","headphones"]]) {

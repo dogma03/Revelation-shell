@@ -24,6 +24,16 @@ ShellRoot {
     IpcHandler {
         target: "sessionLock"
         function secure(): bool { return lock.secure }
+        // A lid close can interrupt an already open password prompt. Return
+        // every display to the saver without releasing the Wayland lock.
+        function showSaver(): bool {
+            if (!lock.secure) return false
+            app.awake = false
+            app.prompting = false
+            app.retry = false
+            if (pam.active) pam.abort()
+            return true
+        }
     }
     PamContext {
         id: pam
@@ -34,6 +44,7 @@ ShellRoot {
         }
         onCompleted: result => {
             app.prompting = false
+            if (!app.awake) return
             if (result === PamResult.Success && lock.secure) {
                 Quickshell.execDetached(["qs","-c","kiroshi","ipc","call","kiroshiTools","lockChanged","false"])
                 lock.locked = false

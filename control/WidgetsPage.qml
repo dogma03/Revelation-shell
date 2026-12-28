@@ -66,6 +66,7 @@ SettingsPage {
         }
     }
     Revelation.WidgetPreview {
+        objectName: "jump-lifetime"
         Layout.fillWidth: true
         theme: page.theme
         viewport: page.theme.viewport
@@ -99,6 +100,16 @@ SettingsPage {
             visible: WidgetPrefs.values.edgeWave === true
             text: WidgetPrefs.label("Появляется при воспроизведении звука. В минимализме и энергосбережении отключён.",
                 "Visible during audio playback. Disabled in minimal and power-saving modes.")
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: widgetList.checked || WidgetPrefs.values.lifetime > 0
+                || Object.values(WidgetPrefs.monitorWidgets).some(layout => layout?.lifetime > 0)
+            Hint {
+                text: WidgetPrefs.label("«Жизнь системы» ведёт учёт с первого показа, даже под окнами. Полоса показывает долю времени работы с учётом сна. Убери виджет со всех экранов, чтобы остановить запись.",
+                    "System lifetime tracks boots and uptime from first display, even under windows. The bar includes time asleep. Remove the widget from all displays to stop recording.")
+            }
+            Revelation.ClearLog { objectName: "clearLifetime"; theme: page.theme; journal: "lifetime" }
         }
         RowLayout {
             Layout.fillWidth: true

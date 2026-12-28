@@ -23,6 +23,16 @@ SettingsPage {
 
     retain: forecastTime.text !== WidgetPrefs.batteryTarget
     SettingCheck {
+        objectName: "jump-lid"
+        text: WidgetPrefs.label("Блокировать и усыплять при закрытии крышки","Lock and suspend when the lid closes")
+        checked: WidgetPrefs.sleepOnLid
+        onClicked: WidgetPrefs.save("sleepOnLid", checked)
+    }
+    Hint {
+        text: WidgetPrefs.label("Работает и с внешним монитором. После сна появится заставка. Нажми клавишу для ввода пароля. Если отключить, крышкой управляет система.",
+            "Works with an external monitor too. On resume, press a key on the screensaver to enter your password. Turn off to leave lid handling to the system.")
+    }
+    SettingCheck {
         text: WidgetPrefs.label("Отключить заставку при бездействии", "Disable the idle screensaver")
         checked: WidgetPrefs.preventIdle
         onClicked: WidgetPrefs.save("preventIdle", checked)

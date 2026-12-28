@@ -51,7 +51,7 @@ Rectangle {
             }
         }
         Loader {
-            sourceComponent: ["activity","latency","topology","ioMap","processes"].includes(card.kind) ? monitorCard
+            sourceComponent: ["activity","latency","topology","ioMap","processes","lifetime"].includes(card.kind) ? monitorCard
                 : card.kind === "artSigil" ? machineCard
                 : card.kind.startsWith("art") ? artworkCard
                 : ({nowPlaying:nowPlaying, uptime:uptime, inbox:inbox, yearDots:yearDots,

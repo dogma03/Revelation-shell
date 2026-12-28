@@ -1,8 +1,10 @@
+use kiroshi_calc::quote_json;
 use std::{
     env, fs,
-    io::{self, Read, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 const MAX_BYTES: usize = 128 * 1024;
@@ -24,6 +26,7 @@ fn journal(dir: &Path, name: &str, action: &str) -> io::Result<Option<String>> {
         "battery" => "battery-day.json",
         "wear" => "battery-health.json",
         "stalls" => "shell-stalls.json",
+        "lifetime" => "lifetime.json",
         _ => return Err(io::Error::other("unknown journal")),
     };
     let path = dir.join(filename);
@@ -74,11 +77,61 @@ fn journal(dir: &Path, name: &str, action: &str) -> io::Result<Option<String>> {
     Ok(None)
 }
 
+// Only use an actual installation record. The first line of a rotated
+// package log, or the modification time of a config file, can be much newer.
+fn install_date(log: impl Read) -> Option<String> {
+    BufReader::new(log.take(1024 * 1024))
+        .lines()
+        .map_while(Result::ok)
+        .find_map(|line| {
+            let (stamp, package) = line.strip_prefix('[')?.split_once("] [ALPM] installed ")?;
+            if !package.starts_with("filesystem (") {
+                return None;
+            }
+            let (date, _) = stamp.split_once('T')?;
+            (date.len() == 10
+                && date.bytes().enumerate().all(|(i, c)| match i {
+                    4 | 7 => c == b'-',
+                    _ => c.is_ascii_digit(),
+                }))
+            .then(|| date.to_owned())
+        })
+}
+
+// Load immutable metadata lazily, once per telemetry worker. No per-screen
+// readers, shell commands or extra clocks are needed for the lifetime card.
+fn lifetime_snapshot(record: &str) -> io::Result<String> {
+    static INSTALLED: OnceLock<String> = OnceLock::new();
+    let date = INSTALLED.get_or_init(|| {
+        fs::File::open("/var/log/pacman.log")
+            .ok()
+            .and_then(install_date)
+            .unwrap_or_default()
+    });
+    let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
+    let uptime = fs::read_to_string("/proc/uptime")?;
+    let seconds = uptime
+        .split('.')
+        .next()
+        .and_then(|n| n.parse::<u64>().ok())
+        .ok_or_else(|| io::Error::other("invalid uptime"))?;
+    Ok(format!(
+        r#"{{"boot":{},"installed":{},"seconds":{seconds},"record":{record}}}"#,
+        quote_json(boot.trim()),
+        quote_json(date)
+    ))
+}
+
 pub fn handle(line: &str, out: &mut impl Write) -> io::Result<()> {
     let Some((name, action)) = line.split_once(' ') else {
         return Ok(());
     };
-    let result = directory().and_then(|dir| journal(&dir, name, action));
+    let result = directory()
+        .and_then(|dir| journal(&dir, name, action))
+        .and_then(|value| match value {
+            Some(record) if name == "lifetime" => lifetime_snapshot(&record).map(Some),
+            other => Ok(other),
+        });
     if action == "clear" {
         let status = if result.is_ok() { "ok" } else { "failed" };
         writeln!(out, "history cleared {name} {status}")?;
@@ -97,6 +150,22 @@ pub fn handle(line: &str, out: &mut impl Write) -> io::Result<()> {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn use_first_filesystem_install_not_a_package_update() {
+        let log = b"[2025-03-17T00:00:00+0000] [ALPM] installed filesystem-utils (1)\n\
+                    [2025-04-18T00:00:00+0000] [ALPM] installed filesystem (2)\n\
+                    [2025-10-07T00:00:00+0000] [ALPM] installed filesystem (3)\n";
+        assert_eq!(install_date(&log[..]).as_deref(), Some("2025-04-18"));
+        assert_eq!(
+            install_date(&b"[2026-01-01T00:00:00] [ALPM] upgraded filesystem (4)"[..]),
+            None
+        );
+        assert_eq!(
+            install_date(&b"[] [ALPM] installed filesystem (4)"[..]),
+            None
+        );
+    }
 
     #[test]
     fn bounded_private_files() {

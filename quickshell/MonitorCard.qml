@@ -7,7 +7,7 @@ Loader {
     id: monitor
     required property string kind
     width: 228
-    sourceComponent: ({processes: processes, activity: activity, topology: topology, latency: latency, ioMap: ioMap})[kind]
+    sourceComponent: ({processes: processes, activity: activity, topology: topology, latency: latency, ioMap: ioMap, lifetime: lifetime})[kind]
 
     component Caption: Text {
         textFormat: Text.PlainText
@@ -17,6 +17,87 @@ Loader {
         elide: Text.ElideRight
     }
 
+    Component {
+        id: lifetime
+        Column {
+            id: life
+            objectName: "lifetimeCard"
+            width: 228
+            spacing: 3
+            readonly property var stats: Sys.telemetry.history.lifetime
+            readonly property bool failed: Sys.telemetry.history.lifetimeError || !Sys.telemetry.history.connected
+            readonly property double uptime: Math.max(stats?.seconds || 0, Sys.telemetry.uptime)
+            readonly property double minutes: Math.floor(uptime/60)
+            readonly property double total: stats ? Math.max(0,stats.base + uptime) : 0
+            // Use the existing telemetry tick and local calendar date. UTC
+            // arithmetic on dates avoids 23/25 hour days at DST boundaries.
+            property double now: Date.now()
+            onUptimeChanged: now = Date.now()
+            readonly property int age: {
+                if (!stats?.installed) return -1
+                const today = new Date(now)
+                const date = Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())
+                const installed = Date.parse(stats.installed)
+                return Number.isFinite(installed) ? Math.floor((date - installed)/86400000) : -1
+            }
+            readonly property int percent: stats && now > stats.since
+                ? Math.min(100,Math.round(100 * total / ((now - stats.since)/1000))) : 0
+            function duration(mins) {
+                return Math.floor(mins/60) + WidgetPrefs.label(" ч "," h ")
+                    + String(mins%60).padStart(2,"0") + WidgetPrefs.label(" мин"," min")
+            }
+            component Entry: Item {
+                required property string title
+                required property string value
+                width: 228; height: 16
+                Caption { width: 116; text: parent.title }
+                Caption {
+                    anchors.right: parent.right; width: 112
+                    text: parent.value
+                    horizontalAlignment: Text.AlignRight
+                    color: Theme.accent
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 10
+                }
+            }
+            Entry {
+                title: WidgetPrefs.label("С установки","Installed")
+                value: life.age < 0 ? "—" : life.age + WidgetPrefs.label(" д"," d")
+            }
+            Entry {
+                title: WidgetPrefs.label("Загрузок","Boots")
+                value: life.stats ? String(life.stats.boots) : "—"
+            }
+            Entry {
+                title: WidgetPrefs.label("Всего","Total uptime")
+                value: life.stats ? life.duration(Math.floor(life.total/60)) : "—"
+            }
+            Entry {
+                title: WidgetPrefs.label("Сейчас","Current boot")
+                value: life.minutes > 0 || life.stats ? life.duration(life.minutes) : "—"
+            }
+            Caption {
+                width: 228
+                color: Theme.muted
+                font.pixelSize: 11
+                text: life.failed ? WidgetPrefs.label("История недоступна","History unavailable")
+                    : !life.stats ? WidgetPrefs.label("Читаю историю…","Reading history…")
+                    : WidgetPrefs.label("Учёт с ","Tracking since ") + Qt.formatDate(new Date(life.stats.since),"dd.MM.yy")
+            }
+            Item {
+                width: 228; height: 15
+                visible: !!life.stats && !life.failed
+                Caption {
+                    width: 184
+                    font.family: WidgetPrefs.asciiFont
+                    color: WidgetPrefs.asciiColor || Theme.accent
+                    readonly property int filled: Math.round(24*life.percent/100)
+                    text: "█".repeat(filled) + "░".repeat(24-filled)
+                }
+                Caption { anchors.right: parent.right; text: life.percent + "%"; color: Theme.accent }
+            }
+        }
+    }
     Component {
         id: processes
         Column {

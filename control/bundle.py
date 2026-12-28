@@ -32,7 +32,7 @@ def main():
                          "control/SystemPage.qml", "control/PageLabel.qml", "control/PageChoice.qml", "control/ShellQuery.qml",
                          "control/SessionEditor.qml", "control/KeyboardMap.qml", "control/KeyboardLighting.qml", "control/TouchpadSettings.qml", "control/session.py",
                          "control/BootReport.qml", "control/boot.py", "control/BackgroundApps.qml", "control/background.py",
-                         "control/Temperatures.qml", "control/PowerTest.qml",
+                         "control/Temperatures.qml", "control/PowerTest.qml", "control/Wakeups.qml", "control/wakeups.py",
                          "control/OptionCheck.qml", "control/PanelCatalog.js", "control/PanelDesigner.qml",
                          "control/ArtSettings.qml", "control/MachineMark.qml", "control/PhotoScene.qml", "control/saver-photo.py",
                          "control/MouseCharge.qml", "control/MouseBatteryLabel.qml", "control/vxe.py", "control/MemoryGrowth.qml", "control/Orphans.qml",

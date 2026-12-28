@@ -12,6 +12,58 @@ QtObject {
     readonly property bool tracking: connected && WidgetPrefs.activityTracking
     readonly property bool charting: connected && WidgetPrefs.batteryHistory
     readonly property bool ageing: connected && WidgetPrefs.healthHistory
+    readonly property bool lifetimeVisible: connected && WidgetPrefs.enabled("lifetime")
+    // Once tracking has started, a full-screen game may cover the desktop
+    // until shutdown. Keep the five-minute checkpoint on existing telemetry
+    // ticks without retaining the hidden card or adding a timer.
+    readonly property bool lifetimeTracking: lifetimeVisible || (!!lifetime && connected
+        && !WidgetPrefs.sessionLocked && WidgetPrefs.widgetAllowed("lifetime")
+        && Quickshell.screens.some(screen =>
+            WidgetPrefs.position(WidgetPrefs.widgetByKey.get("lifetime"),screen.name) > 0))
+    property var lifetime: null
+    property bool lifetimeError: false
+    property bool lifetimePending: false
+    property double lifetimeCheckpoint: 0
+    onLifetimeVisibleChanged: if (lifetimeVisible && !lifetime && !lifetimePending) readLifetime()
+    function readLifetime() {
+        if (!lifetimeVisible || clearResults.lifetime === "pending") return
+        lifetimePending = true
+        lifetimeError = false
+        command("lifetime read")
+    }
+    // [boot id, tracking start (ms), boots, accumulated seconds, last uptime].
+    // The first boot starts at activation. Reloading or adding a screen does
+    // not count a boot twice. Wall-clock corrections cannot inflate uptime.
+    function resumeLifetime(data, now) {
+        lifetimePending = false
+        if (!lifetimeVisible) return
+        const saved = data?.record
+        const bootId = value => typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
+        const valid = n => Number.isSafeInteger(n) && n >= 0
+        if (!bootId(data?.boot) || !valid(data.seconds) ||
+                (saved !== null && (!Array.isArray(saved) || saved.length !== 5 || !bootId(saved[0])
+                || !saved.slice(1).every(valid) || !saved[1] || !saved[2] || saved[1] > 8640000000000000
+                || (saved[0] === data.boot && saved[4] > data.seconds)))) {
+            lifetimeError = true
+            return
+        }
+        const same = saved && saved[0] === data.boot
+        lifetime = {
+            boot: data.boot, installed: data.installed, since: saved ? saved[1] : now,
+            boots: saved ? saved[2] + (same ? 0 : 1) : 1,
+            base: saved ? saved[3] - (same ? saved[4] : 0) : -data.seconds,
+            seconds: data.seconds
+        }
+        lifetimeCheckpoint = same ? saved[4] : -300
+        saveLifetime(data.seconds)
+    }
+    function saveLifetime(seconds) {
+        const data = lifetime
+        if (!lifetimeTracking || !data || lifetimeError || clearResults.lifetime === "pending"
+                || seconds < lifetimeCheckpoint + 300 || seconds < data.seconds) return
+        lifetimeCheckpoint = seconds
+        command("lifetime " + JSON.stringify([data.boot,data.since,data.boots,data.base+seconds,seconds]))
+    }
     readonly property bool diagnosing: connected && WidgetPrefs.stallLogging
     signal requestSample()
     property bool wearReady: false
@@ -37,7 +89,11 @@ QtObject {
     property bool batteryReady: false
     property bool ioError: false
     property var clearResults: ({})
-    onConnectedChanged: if (!connected) clearResults = ({})
+    onConnectedChanged: if (!connected) {
+        clearResults = ({})
+        lifetime = null
+        lifetimePending = false
+    }
     property var apps: []
     property var battery: []
     property string today: ""
@@ -168,12 +224,14 @@ QtObject {
             if (clearResults[name] !== "pending") return
             clearResults[name] = result === "ok" ? "ok" : "failed"
             if (result === "ok") {
+                if (name === "lifetime") readLifetime()
                 if (name === "activity" && tracking && !appsReady) receive("activity null")
                 if (name === "battery" && charting && !batteryReady) receive("battery null")
                 if (name === "wear" && ageing && !wearReady) receive("wear null")
                 if (name === "stalls" && diagnosing && !stallsReady) receive("stalls null")
             } else {
                 ioError = true
+                if (name === "lifetime") readLifetime()
                 if ((name === "activity" && tracking) || (name === "battery" && charting)
                         || (name === "wear" && ageing) || (name === "stalls" && diagnosing))
                     command(name + " read")
@@ -185,6 +243,12 @@ QtObject {
         // A read requested before deletion may still be in the pipe.
         if (clearResults[name] === "pending") return
         let data
+        if (name === "lifetime") {
+            try { data = JSON.parse(line.slice(split+1)) }
+            catch (err) { lifetimeError = true; lifetimePending = false; return }
+            resumeLifetime(data, Date.now())
+            return
+        }
         try { data = JSON.parse(line.slice(split+1)) }
         catch (err) { ioError = true; return }
         const now = Date.now()
@@ -219,6 +283,7 @@ QtObject {
         }
     }
     function sample(now, percent, watts) {
+        if (lifetimeTracking && lifetime) saveLifetime(Sys.telemetry.uptime)
         if (tracking) account(now, current)
         if (!batteryReady || !charting || clearResults.battery === "pending"
             || !(percent >= 0 && percent <= 100)) return
@@ -229,13 +294,14 @@ QtObject {
         command("battery " + JSON.stringify(battery))
     }
     function clearStatus(name) {
-        return connected && ["activity","battery","wear","stalls"].includes(name) ? clearResults[name] || "failed" : "failed"
+        return connected && ["activity","battery","wear","stalls","lifetime"].includes(name) ? clearResults[name] || "failed" : "failed"
     }
     function clear(name) {
-        if (!connected || !["activity","battery","wear","stalls"].includes(name)) return false
+        if (!connected || !["activity","battery","wear","stalls","lifetime"].includes(name)) return false
         if (clearResults[name] === "pending") return true
         clearResults[name] = "pending"
-        if (name === "battery") battery = []
+        if (name === "lifetime") { lifetime = null; lifetimePending = false; lifetimeError = false }
+        else if (name === "battery") battery = []
         else if (name === "wear") wear = []
         else if (name === "stalls") { stalls = []; measuredDelay = 0 }
         else {

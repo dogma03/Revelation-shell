@@ -84,7 +84,7 @@ def stage(home, source=ROOT, control=False, settings=None, count=250, screen=Non
             f"[Desktop Entry]\nName=Application {i:04d}\nGenericName=Example App {i}\n"
             f"Type=Application\nExec=/bin/true\nComment=Example {i}\n")
     for name in ("qs", "mmsg", "bash", "sh", "python3", "hyprctl", "wl-paste", "df",
-                 "notify-send", "wlr-randr", "cava", "ping", "pw-dump"):
+                 "notify-send", "wlr-randr", "cava", "ping", "pw-dump", "gdbus"):
         stub(cmd / name)
     stub(cmd / "control", """echo '{"active":"","targets":{}}'""")
     env = dict(HOME=str(home), XDG_DATA_HOME=str(home / "data"), XDG_DATA_DIRS=str(home / "share"),

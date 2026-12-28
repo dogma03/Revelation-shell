@@ -39,7 +39,8 @@ ShellRoot {
             if (!colors.wal.scheme) return
             verify(colors.background.toString() === "#090910" && colors.accent.toString() === "#99bbcc", "palette")
             verify(prefs.panelEffect === "slide", "legacy ASCII preference")
-            verify(prefs.asciiWidgets.length === 8 && prefs.isAsciiWidget("topology") && prefs.isAsciiWidget("artSigil"), "widget catalog")
+            verify(prefs.asciiWidgets.length === 9 && prefs.isAsciiWidget("topology") && prefs.isAsciiWidget("artSigil")
+                    && prefs.isAsciiWidget("lifetime") && prefs.position(prefs.widgetByKey.get("lifetime")) === 0, "widget catalog")
             verify(prefs.asciiWallpaperMode === "plain", "wallpaper off by default")
             verify(JSON.stringify(prefs.wallpaperStyles) === Quickshell.env("WALLPAPER_STYLES"), "style catalog")
             verify(prefs.wallpaperStyleNames[prefs.wallpaperStyles.indexOf("matrix")] === "Матрица", "style in Russian")

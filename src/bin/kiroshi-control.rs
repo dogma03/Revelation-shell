@@ -76,6 +76,7 @@ const WIDGETS: &[&str] = &[
     "IdlePause.qml",
     "Lens.qml",
     "MangoFeed.qml",
+    "LidSleep.qml",
     "MangoTags.qml",
     "MangoTagRow.qml",
     "WindowRouter.qml",

@@ -159,10 +159,21 @@ Rectangle {
         focus: visible
         preview: face.previewControls !== null
         Keys.forwardTo: face.previewControls ? [face.previewControls] : []
-        Keys.onPressed: event => { event.accepted = true }
+        // A release inherited from the key that woke the laptop should not
+        // skip the saver. Require a fresh press on this surface.
+        property int pressedKey: -1
+        onActiveFocusChanged: if (!activeFocus) pressedKey = -1
+        Keys.onPressed: event => {
+            event.accepted = true
+            if (!event.isAutoRepeat && ![Qt.Key_WakeUp,Qt.Key_PowerOff,Qt.Key_Sleep,Qt.Key_Suspend].includes(event.key))
+                pressedKey = event.key
+        }
         Keys.onReleased: event => {
             event.accepted = true
-            if (!event.isAutoRepeat) face.wakeRequested()
+            if (!event.isAutoRepeat && event.key === pressedKey) {
+                pressedKey = -1
+                face.wakeRequested()
+            }
         }
     }
 }

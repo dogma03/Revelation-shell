@@ -11,6 +11,7 @@ ColumnLayout {
         ["autostart",WidgetPrefs.label("Автозагрузка","Autostart"),"SessionEditor.qml"],
         ["boot",WidgetPrefs.label("Загрузка","Boot"),"BootReport.qml"],
         ["background",WidgetPrefs.label("В фоне","Background"),"BackgroundApps.qml"],
+        ["wakeups",WidgetPrefs.label("Пробуждения","Wakeups"),"Wakeups.qml"],
         ["temperatures",WidgetPrefs.label("Температуры","Temperatures"),"Temperatures.qml"],
         ["compare",WidgetPrefs.label("Расход","Power test"),"PowerTest.qml"],
         ["growth",WidgetPrefs.label("Рост памяти","Memory growth"),"MemoryGrowth.qml"],
@@ -19,13 +20,17 @@ ColumnLayout {
     ]
     objectName: "jump-" + topic
     spacing: 12
-    Flow {
+    GridLayout {
         Layout.fillWidth: true
-        spacing: 4
+        columns: width >= 660 ? 5 : 2
+        columnSpacing: 4
+        rowSpacing: 4
         Repeater {
             model: system.tabs
             PageAction {
                 required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
                 theme: system.theme
                 objectName: "tab-" + modelData[0]
                 text: modelData[1]
