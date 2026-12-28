@@ -20,10 +20,9 @@ PanelStack {
         ? visibleRows * (cellH + cellGap) - cellGap
         : 0
 
-    property string selection: Wallpaper.current
+    readonly property string selection: Wallpaper.selection
     function chooseWallpaper(path) {
         if (!path) return
-        selection = path
         picker.applyWallpaper(path)
     }
     Runner { id: runner }
@@ -83,6 +82,19 @@ PanelStack {
         clip: true
 
         model: Wallpaper.files
+        readonly property int selectedIndex: Ui.wallpaperOpen && root.selection
+            ? Wallpaper.files.indexOf(root.selection) : -1
+        function revealSelection() {
+            if (selectedIndex < 0 || !visible || width <= 0 || height <= 0) return
+            const tile = itemAtIndex(selectedIndex)
+            if (!tile || tile.y < contentY || tile.y + tile.height > contentY + height)
+                positionViewAtIndex(selectedIndex, GridView.Contain)
+        }
+        onSelectedIndexChanged: Qt.callLater(revealSelection)
+        onModelChanged: Qt.callLater(revealSelection)
+        onVisibleChanged: if (visible) Qt.callLater(revealSelection)
+        onWidthChanged: Qt.callLater(revealSelection)
+        onHeightChanged: Qt.callLater(revealSelection)
 
         delegate: Item {
             id: tile
@@ -179,7 +191,7 @@ PanelStack {
         visible: root.shown("palette")
         id: picker
         Layout.fillWidth: true
-        imagePath: Wallpaper.files.includes(root.selection) ? root.selection : ""
+        imagePath: root.selection
     }
 
     // ---- подвал: действия -----------------------------------------

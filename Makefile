@@ -474,6 +474,11 @@ endif
 	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
 	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
 
+	@if grep -Fq 'property string backlightDevice:' "$(config_dir)/Telemetry.qml" && ! grep -Fq 'property string selectedPreset:' "$(config_dir)/Wallpaper.qml"; then \
+	  p=quickshell/wallpaper-selection.patch; \
+	  patch --dry-run --forward --batch -p2 -d "$(config_dir)" < "$$p" && \
+	    patch --forward --batch -p2 -d "$(config_dir)" < "$$p"; fi
+
 .PHONY: control-bundle
 control-bundle:
 	python3 -B control/bundle.py

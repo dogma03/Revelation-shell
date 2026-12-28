@@ -6,7 +6,7 @@ import Quickshell.Io
 ColumnLayout {
     id: picker
     required property string imagePath
-    property string preset: Wallpaper.savedPreset
+    property string preset: Wallpaper.selectedPreset || Wallpaper.savedPreset
     readonly property var cyberpunk: ({
         "Arasaka": WidgetPrefs.label("Графит, холодный белый и алый", "Graphite, cool white and scarlet"),
         "Afterlife": WidgetPrefs.label("Индиго, бирюзовые рамки и фиолетовый", "Indigo, turquoise borders and violet"),

@@ -20,8 +20,12 @@ class Upgrade(unittest.TestCase):
             profile = home / "profile"
             shutil.copytree(ROOT / "base", profile)
             (profile / "scripts/keyboard-light.py").unlink()
+            gallery = profile / "WallpaperContent.qml"
+            custom_gallery = gallery.read_bytes().replace(b"int maxRows: 4", b"int maxRows: 6")
+            gallery.write_bytes(custom_gallery)
             # Reconstruct the previous QML, without requiring git or a user profile.
-            for name in ("lean-shell.patch", "live-effects.patch", "mouse-icon.patch", "control-lab.patch", "system-center.patch", "efficiency.patch"):
+            for name in ("wallpaper-selection.patch", "lean-shell.patch", "live-effects.patch", "mouse-icon.patch",
+                         "control-lab.patch", "system-center.patch", "efficiency.patch"):
                 patch = ROOT / "quickshell" / name
                 result = subprocess.run(["patch", "--force", "-R", "-p2", "-i", patch], cwd=profile,
                                         env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
@@ -40,7 +44,8 @@ class Upgrade(unittest.TestCase):
                                             text=True, timeout=15)
                     self.assertEqual(result.returncode, 0, result.stdout)
                     for path in (ROOT / "base").glob("*.qml"):
-                        self.assertEqual((profile / path.name).read_bytes(), path.read_bytes(), path.name)
+                        expected = custom_gallery if path.name == gallery.name else path.read_bytes()
+                        self.assertEqual((profile / path.name).read_bytes(), expected, path.name)
                     for name in ("WidgetFeeds.qml", "MangoTags.qml", "MangoTagRow.qml", "DesktopWidgets.qml",
                                  "WallpaperRhythm.qml", "WallpaperClock.qml", "LidSleep.qml", "SessionHistory.qml", "MonitorCard.qml",
                                  "MouseCharge.qml", "MouseBatteryLabel.qml", "AsciiPower.qml", "MachineMark.qml", "PanelStack.qml", "PanelCatalog.js",

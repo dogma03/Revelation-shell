@@ -310,6 +310,9 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         if reverse { patch.arg("-R"); }
         run(&mut patch)
     };
+    if fs::read_to_string(stage.join("Wallpaper.qml"))?.contains("property string selectedPreset:") {
+        apply_patch("wallpaper-selection.patch", true)?;
+    }
     if fs::read_to_string(stage.join("Telemetry.qml"))?.contains("property string backlightDevice:") {
         apply_patch("lean-shell.patch", true)?;
     }
@@ -433,6 +436,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     apply_patch("mouse-icon.patch", false)?;
     apply_patch("live-effects.patch", false)?;
     apply_patch("lean-shell.patch", false)?;
+    apply_patch("wallpaper-selection.patch", false)?;
     let bin = helpers(root)?;
     copy(&bin.join("kiroshi-palette"), &stage.join("kiroshi-palette"))?;
     copy(&bin.join("kiroshi-audio"), &stage.join("kiroshi-audio"))?;
