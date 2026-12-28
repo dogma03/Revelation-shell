@@ -17,6 +17,7 @@ TestCase {
                 ["оттенок обоев","openrgb"],["wallpaper hue","openrgb"],
                 ["закрытии крышки","lid"],["пробуждения","wakeups"],["system lifetime","lifetime"],
                 ["внешний монитор","ddc"],["contrast","ddc"],["длинный снимок","scrollshot"],
+                ["субтитры","captions"],["распознавание речи","captions"],["live captions","captions"],
                 ["scrolling screenshot","scrollshot"],["удалённые открытые","deleted"],["unlinked","deleted"],
                 ["карта диска","disk"],["нагрузка","resources"],["терминал","terminal"],
                 ["скриншот","screenshot"],["автозапуск","autostart"],["ssd","temperatures"],["сравнение","compare"],["горячие","shortcuts"],

@@ -23,6 +23,7 @@ ColumnLayout {
         ["overview",WidgetPrefs.label("Обзор окон","Window overview")],
         ["scan",WidgetPrefs.label("Сканер","Scanner")],
         ["scroll",WidgetPrefs.label("Длинный снимок","Scrolling screenshot")],
+        ["captions",WidgetPrefs.label("Субтитры","Live captions")],
         ["layout",WidgetPrefs.label("Смена раскладки","Next keyboard layout")],
         ["fullscreen",WidgetPrefs.label("Полный экран","Toggle fullscreen")],
         ["floating",WidgetPrefs.label("Плавающее окно","Toggle floating")]

@@ -7,6 +7,7 @@ import "." as Revelation
 
 SettingsPage {
     id: page
+    retain: captions.installing
 
     component Label: PageLabel { theme: page.theme }
     component Action: PageAction { theme: page.theme }
@@ -42,6 +43,8 @@ SettingsPage {
             : WidgetPrefs.shareState === "idle" ? WidgetPrefs.label("Нет активной трансляции", "No active screen share")
             : WidgetPrefs.label("Ожидание ответа оболочки", "Waiting for the shell")
     }
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.theme.line }
+    CaptionSettings { id: captions; theme: page.theme; inViewport: page.inView(captions); Layout.fillWidth: true }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.theme.line }
     Section { objectName: "jump-screenshot"; text: WidgetPrefs.label("Оптика", "Optics") }
     Flow {
@@ -115,6 +118,7 @@ SettingsPage {
                 return WidgetPrefs.label("Конфигурация MangoWM недоступна","MangoWM configuration unavailable")
             const names = {S:WidgetPrefs.label("сканер","scanner"), E:WidgetPrefs.label("редактор снимков","edit screenshot"),
                            G:WidgetPrefs.label("длинный снимок","scrolling screenshot"),
+                           U:WidgetPrefs.label("субтитры","live captions"),
                            Z:WidgetPrefs.label("линза при удержании","hold for magnifier"),
                            D:WidgetPrefs.label("данные окна","inspect window"), W:WidgetPrefs.label("обзор","overview")}
             const labels = keys.letters.map(key => key+" · "+names[key])

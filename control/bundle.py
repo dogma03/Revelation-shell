@@ -30,6 +30,7 @@ def main():
                          "control/PowerPage.qml", "control/ExternalMonitor.qml", "control/ddc.py",
                          "control/DiagnosticsPage.qml", "control/BarPage.qml",
                          "control/AsciiPage.qml", "control/ToolsPage.qml",
+                         "control/CaptionSettings.qml", "control/captions.py", "control/caption-setup.py",
                          "control/SystemPage.qml", "control/PageLabel.qml", "control/PageChoice.qml", "control/ShellQuery.qml",
                          "control/SessionEditor.qml", "control/KeyboardMap.qml", "control/KeyboardLighting.qml", "control/TouchpadSettings.qml", "control/session.py",
                          "control/BootReport.qml", "control/boot.py", "control/BackgroundApps.qml", "control/background.py",

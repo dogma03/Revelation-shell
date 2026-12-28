@@ -33,6 +33,7 @@ const topics = [
     ["emblem",6,"Знак системы","System emblem","компьютер знак машины эмблема символ входа блокировка greeter machine emblem hardware signature"],
     ["interaction",6,"ASCII · Обои и заставка","ASCII · Wallpaper and screensaver","интерактивные обои музыка звук частоты ритм часы время символы курсор переход заставка interactive audio music clock time cursor wallpaper transition"],
     ["tools",7,"Инструменты","Tools","сканер линза обзор пипетка горячие клавиши обзор окон scanner lens overview shortcuts eyedropper"],
+    ["captions",7,"Субтитры в реальном времени","Live captions","субтитры перевод распознавание речи видео ютуб поверх игры звук subtitles captions speech translation audio youtube whisper"],
     ["screenshot",7,"Редактор снимков","Screenshot editor","скриншот снимок экрана обрезка размытие текст screen crop edit blur"],
     ["scrollshot",7,"Длинный снимок","Scrolling screenshot","скриншот прокрутка прокруткой склейка длинный снимок страницы панорама stitch long screenshot scroll"],
     ["touchpad",7,"Тачпад","Touchpad","тачпад трекпад мышь приёмник донгл отключать тачпад touchpad trackpad mouse receiver dongle libinput"],

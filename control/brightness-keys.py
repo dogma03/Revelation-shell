@@ -46,7 +46,7 @@ def edit(text, action):
     return text, "remove" if own else "add" if missing else "bound"
 
 
-TOOLS = {"S": "scan", "E": "edit", "G": "scroll", "Z": "hold", "D": "inspect", "W": "overview"}
+TOOLS = {"S": "scan", "E": "edit", "G": "scroll", "U": "captions", "Z": "hold", "D": "inspect", "W": "overview"}
 
 
 def tool_binding(key):

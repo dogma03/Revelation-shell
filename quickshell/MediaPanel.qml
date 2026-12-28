@@ -35,11 +35,12 @@ PanelWindow {
     component Action: Rectangle {
         required property string glyph
         property real glyphScale: 1
+        property bool marked: false
         signal activated()
         implicitWidth: 44
         implicitHeight: 30
         color: hover.hovered ? Theme.line : Theme.surface
-        border.color: Theme.line
+        border.color: marked ? Theme.accent : Theme.line
         Label { anchors.centerIn: parent; text: parent.glyph; scale: parent.glyphScale; color: parent.enabled ? Theme.accent : Theme.dim }
         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: parent.activated() }
@@ -148,6 +149,12 @@ PanelWindow {
                 Action { glyph: "⏮"; enabled: !!panel.player?.canGoPrevious; onActivated: panel.player.previous() }
                 Action { glyph: Sys.media.playing ? "❚❚" : "▶"; glyphScale: Sys.media.playing ? 0.75 : 1; enabled: !!panel.player?.canTogglePlaying; onActivated: panel.player.togglePlaying() }
                 Action { glyph: "⏭"; enabled: !!panel.player?.canGoNext; onActivated: panel.player.next() }
+                Action {
+                    glyph: "CC"
+                    marked: Captions.active
+                    Accessible.name: WidgetPrefs.label("Субтитры", "Live captions")
+                    onActivated: Captions.toggle()
+                }
             }
         }
     }

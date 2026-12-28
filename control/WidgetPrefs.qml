@@ -280,6 +280,29 @@ QtObject {
     readonly property bool privacyIndicator: settingsLoaded && values.privacyIndicator === true
     readonly property bool restoreWorkspace: settingsLoaded && values.restoreWorkspace === true
     readonly property bool rememberLayout: settingsLoaded && values.rememberLayout === true
+    // The capture permission and selected stream belong to the running shell only.
+    readonly property var captionLanguages: "auto en ru de es fr it pt uk pl tr ja ko zh ar hi nl cs sv fi".split(" ")
+    readonly property string captionLanguage: captionLanguages.includes(values.captionLanguage) ? values.captionLanguage : "auto"
+    readonly property string captionTarget: ["ru","en","original"].includes(values.captionTarget) ? values.captionTarget : "ru"
+    readonly property string captionPosition: ["top","bottom","hud"].includes(values.captionPosition) ? values.captionPosition : "hud"
+    readonly property int captionSize: [16,20,24,28,34].includes(values.captionSize) ? values.captionSize : 24
+    readonly property string captionOutput: typeof values.captionOutput === "string" ? values.captionOutput : ""
+    function captionMessage(code) {
+        switch (code) {
+        case "loading": return label("Загружаю модели субтитров…","Loading caption models…")
+        case "listening": return label("Субтитры включены · жду речь","Captions on · waiting for speech")
+        case "stopping": return label("Останавливаю…","Stopping…")
+        case "private": return label("Субтитры выключены в режиме демонстрации и при блокировке.","Captions are off during sharing and while locked.")
+        case "missing": return label("Сначала установи модели в Control.","Install the models in Control first.")
+        case "pipewire": return label("Проверь PipeWire, pw-dump и pw-record.","Check PipeWire, pw-dump and pw-record.")
+        case "gone": return label("Звуковой поток закрыт. Обнови список и выбери приложение заново.","Audio stream closed. Refresh and select the app again.")
+        case "route": return label("Не удалось подключиться к выбранному потоку. Проверь WirePlumber.","Unable to connect to the selected stream. Check WirePlumber.")
+        case "models": return label("Не удалось загрузить модели. Переустанови их в Control.","Could not load the models. Reinstall them in Control.")
+        case "decode": return label("Ошибка распознавания или перевода. Запусти субтитры заново.","Speech recognition or translation failed. Restart captions.")
+        case "invalid": return label("Выбери приложение и языки заново.","Select the app and languages again.")
+        default: return ""
+        }
+    }
     readonly property bool keyboardLight: settingsLoaded && values.keyboardLight === true
     readonly property bool lightServer: values.lightServer !== false
     readonly property bool lightBrighten: values.lightBrighten !== false

@@ -93,6 +93,9 @@ const WIDGETS: &[&str] = &[
     "MouseCharge.qml",
     "MouseBatteryLabel.qml",
     "vxe.py",
+    "Captions.qml",
+    "CaptionOverlay.qml",
+    "captions.py",
     "PanelStack.qml",
     "PanelCatalog.js",
     "DeviceHeat.qml",
@@ -264,6 +267,7 @@ fn fresh(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
     for name in [
         "WidgetPrefs.qml",
         "vxe.py",
+        "captions.py",
         "AsciiArt.js",
         "AsciiCanvas.qml",
         "WallpaperPreview.qml",

@@ -363,6 +363,7 @@ install-desktop-widgets: install-telemetry install-tray-close install-clipboard
 	    quickshell/CaptureModel.js quickshell/CaptureContent.qml quickshell/CaptureFeed.qml "$(config_dir)/"
 	install -m644 quickshell/BarPointer.qml quickshell/DeviceHeat.qml quickshell/PowerTrial.qml "$(config_dir)/"
 	install -m644 quickshell/MouseCharge.qml quickshell/MouseBatteryLabel.qml quickshell/PanelStack.qml quickshell/PanelCatalog.js quickshell/MachineMark.qml control/vxe.py "$(config_dir)/"
+	install -m644 quickshell/Captions.qml quickshell/CaptionOverlay.qml control/captions.py "$(config_dir)/"
 	install -m644 quickshell/BatteryGraph.qml quickshell/BorderController.qml quickshell/EdgeWave.qml \
 	    quickshell/FrameCorner.qml quickshell/FrameMark.qml quickshell/IdlePause.qml quickshell/Lens.qml \
 	    quickshell/MangoFeed.qml quickshell/LidSleep.qml quickshell/MangoTags.qml quickshell/MangoTagRow.qml quickshell/WindowRouter.qml quickshell/MonitorCard.qml quickshell/OverviewGrid.qml quickshell/PanelShade.qml \

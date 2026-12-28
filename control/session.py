@@ -32,6 +32,7 @@ PRESETS = {
     "overview": "spawn,qs -c kiroshi ipc call kiroshiTools run overview",
     "scan": "spawn,qs -c kiroshi ipc call kiroshiTools run scan",
     "scroll": "spawn,qs -c kiroshi ipc call kiroshiTools run scroll",
+    "captions": "spawn,qs -c kiroshi ipc call kiroshiTools run captions",
     "layout": "switch_keyboard_layout",
     "fullscreen": "togglefullscreen",
     "floating": "togglefloating",

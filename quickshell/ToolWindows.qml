@@ -54,8 +54,9 @@ Scope {
             ? Ops.observeApps(null,clients,Date.now()) : null
         onClientsChanged: if (hub.trackingApps && active && ready && !failed)
             hub.recent = Ops.observeApps(hub.recent,clients,Date.now())
-        requested: lighting.followFocus || hub.trackingApps || hub.mode === "overview" || hub.mode === "inspect" || hub.corners || router.watching
+        requested: lighting.followFocus || Captions.needsFocus || hub.trackingApps || hub.mode === "overview" || hub.mode === "inspect" || hub.corners || router.watching
     }
+    Binding { target: Captions; property: "focusedOutput"; value: windows.focused?.output || ""; when: Captions.needsFocus }
     Binding { target: MangoTags; property: "overview"; value: hub.mode === "overview" }
     WindowRouter { id: router; feed: windows; restoring: resume.running }
     BorderController { id: borders }
@@ -108,6 +109,7 @@ Scope {
         if (action.startsWith("clear:")) return Sys.telemetry.history.clear(action.slice(6)) ? "pending" : "failed"
         if (action.startsWith("cleared:")) return Sys.telemetry.history.clearStatus(action.slice(8))
         if (privateMode) return "private"
+        if (action === "captions") { Captions.toggle(); return "ok" }
         if (action === "correct") return typing.correct()
         if (!["scan","edit","scroll","color","lens","hold","inspect","overview","activity"].includes(action)) return "invalid"
         if (["inspect","overview"].includes(action) && !windows.mango) return "no-mango"
@@ -131,6 +133,7 @@ Scope {
             return t.trial.command(action,t.batteryWatts,t.measurable)
         }
         function keyboardLight(action: string): string { return lighting.status(action) }
+        function captions(action: string): string { return Captions.request(action) }
         function memoryGrowth(): string {
             const t = Sys.telemetry
             return JSON.stringify({enabled:t.watchMemory,stats:t.watchMemory && !hub.privateMode ? t.growth : null})

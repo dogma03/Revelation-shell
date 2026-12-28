@@ -21,6 +21,7 @@ GROUPS = {
                 "artPlanet artAquarium artTree artCover artSigil activity processes ioMap latency topology lifetime monitorWidgets pauseCovered").split(),
     "ascii": ASCII_SWITCHES + ["asciiSymbols", "asciiDensity", "asciiSpeed", "asciiColor", "weatherCity", "systemScan", "edgeWave"],
     "appearance": ["lightBrightness", "lightBrighten", "lightStyle", "lightTempo", "lightSlot", "lightCalibration", "lightNotifications", "lightLayout",
+                   "captionLanguage", "captionTarget", "captionPosition", "captionSize",
                    "panelContents", "panelAnimations", "panelStyle", "panelSpeed", "interfaceFont", "accent", "opacity", "language", "minimalBar", "barGroups", "barMouse", "barEdge", "barStyle", "barFrame", "conditionalModules", "autoHideBar", "rotateWallpaper",
                    "asciiWallpaper", "asciiWallpaperStyle", "asciiWallpaperSize", "panelShade", "adaptivePalette",
                    "customBorders", "borderWidth", "borderOpacity", "borderActive", "borderInactive",
@@ -164,6 +165,14 @@ def validate(sections):
                 ok = type(value) is int and 0 <= value <= 4
             elif key == "conditionalModules":
                 ok = isinstance(value, list) and all(item in ("battery", "mic", "updates") for item in value)
+            elif key == "captionLanguage":
+                ok = value in "auto en ru de es fr it pt uk pl tr ja ko zh ar hi nl cs sv fi".split()
+            elif key == "captionTarget":
+                ok = value in ("ru", "en", "original")
+            elif key == "captionPosition":
+                ok = value in ("top", "bottom", "hud")
+            elif key == "captionSize":
+                ok = type(value) is int and value in (16, 20, 24, 28, 34)
             elif key == "lightStyle":
                 ok = value in ("dominant", "average", "palette", "wallpaper")
             elif key == "lightSlot":
