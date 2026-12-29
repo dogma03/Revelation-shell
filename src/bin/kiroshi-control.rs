@@ -467,6 +467,7 @@ fn update(root: &Path, stage: &Path, dest: &Path) -> io::Result<()> {
         "display-rate.py",
         "screen-tools.py",
         "keyboard-light.py",
+        "tuf_lamp.py",
         "terminal.zsh",
         "terminal-notify.py",
         "window-stats.py",

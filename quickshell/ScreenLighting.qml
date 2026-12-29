@@ -37,6 +37,7 @@ QtObject {
     }
     readonly property string output: WidgetPrefs.lightFromScreen ? display?.name || "" : WidgetPrefs.lightStyle
     readonly property string config: !allowed || !output || (wallpaper && !image) ? "" : JSON.stringify({
+        openrgb: WidgetPrefs.lightUseOpenRGB || undefined,
         output, width:WidgetPrefs.lightFromScreen ? Math.round(display?.width || 1920) : undefined,
         color:WidgetPrefs.lightStyle === "palette" ? WidgetPrefs.lightColors(Theme.accent, Theme.wal.scheme)[WidgetPrefs.lightSlot] : undefined,
         wallpaper:wallpaper ? image : undefined,
@@ -156,7 +157,7 @@ QtObject {
         onTriggered: if (light.stopping && light.job.running) light.job.running = false
     }
     readonly property Process job: Process {
-        command: ["python3","-I",Quickshell.shellPath("scripts/keyboard-light.py")]
+        command: ["python3","-IB",Quickshell.shellPath("scripts/keyboard-light.py")]
         stdinEnabled: true
         onStarted: { light.started = true; light.sync() }
         stdout: SplitParser {

@@ -230,6 +230,12 @@ def outgoing(peer):
 
 
 class Protocol(unittest.TestCase):
+    def setUp(self):
+        # A test machine can have a real LampArray with an active login ACL.
+        self.discovery = patch.object(light.tuf_lamp, "find_device", return_value=None)
+        self.find_lamp = self.discovery.start()
+        self.addCleanup(self.discovery.stop)
+
     def peer(self, *devices):
         peer = SDKFixture()
         self.addCleanup(peer.close)
@@ -314,6 +320,36 @@ class Protocol(unittest.TestCase):
             service.close()
             self.assertEqual(outgoing(conn)[-2][2][-4:],SAVED)
 
+    def test_retry_resends_direct_and_unchanged_palette_once_without_losing_restore(self):
+        conn = self.peer(controller(kind=light.LAPTOP, active=0))
+        fd, writer = os.pipe()
+        self.addCleanup(os.close, fd)
+        self.addCleanup(os.close, writer)
+        service = light.Light()
+        color = (177, 141, 117)
+        with patch.object(service.server, "connection", return_value=conn) as connection, \
+                patch.object(light, "capture", side_effect=AssertionError("palette read the screen")), \
+                contextlib.redirect_stdout(io.StringIO()):
+            service.configure(b'{"style":"palette","color":"#b18d75","brightness":100}')
+            for _ in range(12):
+                service.previous -= .45
+                service.step(fd)
+            self.assertEqual(service.status["color"], "#b18d75")
+            self.assertEqual(service.next_step, float("inf"))
+            count = len(outgoing(conn))
+            service.configure(b'{"event":"layout","color":"#ff00ff"}')
+            service.configure(b"retry")
+            service.step(fd)
+            self.assertIsNone(service.cue)
+            self.assertEqual(service.next_step, float("inf"))
+            service.rgb.update(color)
+            self.assertEqual(outgoing(conn)[count:], [
+                (0, 1101, word(8+len(DIRECT)) + word(0) + DIRECT),
+                (0, 1050, word(10) + b"\x01\0\xb1\x8d\x75\0")])
+            connection.assert_called_once()
+            service.close()
+            self.assertEqual(outgoing(conn)[-1][2][-4:], SAVED)
+
     def test_calibration_drags_reuse_the_last_screen_frame(self):
         conn = self.peer(controller())
         fd, writer = os.pipe()
@@ -390,6 +426,7 @@ class Protocol(unittest.TestCase):
         client = light.OpenRGB(conn)
         client.detect()
         client.update((1, 2, 3))
+        client.reapply = True
         conn.reply(frame(0, 100))
         with self.assertRaisesRegex(light.Issue, "detecting"):
             client.update((4, 5, 6))
@@ -748,6 +785,54 @@ esac''')
         self.assertIn(55, [d["calibration"]["green"] for d in configs])
         self.assertEqual(configs[-1]["calibration"]["green"],70)
 
+    def test_control_lamparray_status_and_manual_openrgb(self):
+        env, entry = BENCH["stage"](self.home, control=True, count=0, settings={
+            "language":"ru", "keyboardLight":True, "lightStyle":"palette"})
+        env["KIROSHI_SECTION"] = "openrgb"
+        BENCH["stub"](self.home/"bin/qs", r'''
+if [ "$6" = keyboardLight ]; then
+    if /usr/bin/grep -q '"lightUseOpenRGB": true' "$HOME/kiroshi-control.json"; then
+        echo '{"state":"sync","lamp":"disabled","device":"ASUS TUF Laptop Keyboard","output":"palette","color":"#b18d75"}'
+    else
+        echo '{"state":"sync","lamp":"active","device":"ASUS TUF · LampArray","output":"palette","color":"#b18d75"}'
+    fi
+fi''')
+        entry.write_text(entry.read_text().replace("id: win\n", """id: win
+        Timer {
+            property int step: 0
+            property int ticks: 0
+            interval: 125
+            running: true
+            repeat: true
+            function find(name) {
+                navigate.destination = name
+                return navigate.findItem(contentColumn)
+            }
+            function check(value, message) { if (!value) { Qt.quit(); throw new Error(message) } }
+            onTriggered: {
+                check(++ticks < 50, "waiting for LampArray controls")
+                const page = find("jump-openrgb")
+                if (!page?.connected || !find("keyboardLightOpenRGB")) return
+                const toggle = find("keyboardLightOpenRGB")
+                if (step === 0) {
+                    check(page.directLamp && !toggle.checked && !find("keyboardLightServer"), "native by default")
+                    check(find("keyboardLightStatus").text.includes("LampArray"), "driver displayed")
+                    toggle.click()
+                    ++step
+                } else if (step === 1 && !page.directLamp) {
+                    check(toggle.checked && !!find("keyboardLightServer"), "SDK controls")
+                    toggle.click()
+                    ++step
+                } else if (step === 2 && page.directLamp) {
+                    check(!toggle.checked && page.hex === "#b18d75", "palette restored")
+                    console.log("LampArray controls passed")
+                    Qt.quit()
+                }
+            }
+        }
+""", 1))
+        self.assertIn("LampArray controls passed", BENCH["run_scene"](env, entry))
+
     def test_control_navigation_language_choices_status_and_retry(self):
         env, entry = BENCH["stage"](self.home, control=True, count=0, settings={"language":"en"})
         env["KIROSHI_SECTION"] = "openrgb"
@@ -800,9 +885,12 @@ esac''')
                     break
                 case 2:
                     check(page.hex === "#7755ed" && status.text.includes("DP-1"), "preview " + status.text)
+                    check(find("retryKeyboardLight")?.text === "Reapply", "reapply even when the SDK reports sync")
+                    find("retryKeyboardLight").click()
                     WidgetPrefs.save("language","ru")
                     break
                 case 3:
+                    check(find("retryKeyboardLight")?.text === "Применить снова", "localized reapply")
                     check(tempo.currentText === "Быстро", "translate tempo " + tempo.currentText)
                     check(find("keyboardLightStyle").currentText === "Средний цвет", "style")
                     check(find("keyboardLightScreen").currentText === "DP-1", "output")
@@ -812,6 +900,7 @@ esac''')
                     break
                 case 4:
                     check(!page.hex && status.text.includes("энергосбережение"), "paused")
+                    check(!find("retryKeyboardLight"), "no retry while power saving")
                     find("keyboardLightToggle").click()
                     check(!page.active && status.text.startsWith("Выключено"), "turn off")
                     console.log("Keyboard controls passed")
@@ -825,7 +914,7 @@ esac''')
         self.assertEqual((prefs["lightTempo"], prefs["lightOutput"], prefs["lightStyle"]), ("fast", "DP-1", "average"))
         self.assertEqual((prefs["keyboardLight"], prefs["lightServer"], prefs["lightBrightness"]), (False, False, 45))
         self.assertIs(prefs["lightBrighten"], False)
-        self.assertEqual((self.home / "query.log").read_text().splitlines(), ["status", "retry"])
+        self.assertEqual((self.home / "query.log").read_text().splitlines(), ["status", "retry", "retry"])
 
 
 if __name__ == "__main__":

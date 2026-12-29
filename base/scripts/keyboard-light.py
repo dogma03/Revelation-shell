@@ -15,6 +15,11 @@ import subprocess
 import sys
 import time
 
+# Quickshell launches this script with Python's isolated mode.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tuf_lamp
+sys.path.pop(0)
+
 # OpenRGB SDK v3 keeps brightness and supports older and newer SDK servers.
 # https://openrgb.org/sdk.html
 ADDRESS = ("127.0.0.1", 6742)
@@ -129,6 +134,7 @@ class OpenRGB:
         self.changed = False
         self.stale = False
         self.last = None
+        self.reapply = False
 
     def send(self, index, kind, body=b""):
         self.sock.sendall(HEADER.pack(b"ORGB", index, kind, len(body)) + body)
@@ -191,13 +197,16 @@ class OpenRGB:
         if self.stale or self.readable():
             self.stale = True
             raise Issue("detecting")
-        if self.last == color:
+        if self.last == color and not self.reapply:
             return
-        if not self.changed and self.device.direct != self.device.active:
+        # The SDK stores the last command, not the physical state. The
+        # controller can reset without a hotplug or a change of palette.
+        if self.reapply or (not self.changed and self.device.direct != self.device.active):
             self.mode(self.device.direct)
         self.changed = True
         self.leds(self.device.solid(color))
         self.last = color
+        self.reapply = False
 
     def close(self, managed=False):
         try:
@@ -409,6 +418,7 @@ def settings(data):
         value = raw.get(key) if isinstance(raw, dict) else None
         return value if type(value) is int and 0 <= value <= maximum else default
     return dict(output=output,
+                openrgb=data.get("openrgb") is True,
                 palette=hex_color(data.get("color")) if style == "palette" else None,
                 wallpaper=wallpaper,
                 calibration=dict(minimum=setting("minimum", 0, 100), saturation=setting("saturation", 100, 200),
@@ -489,6 +499,8 @@ class Light:
         self.config = None
         self.server = Server()
         self.rgb = None
+        self.lamp = None
+        self.lamp_status = ""
         self.interrupted = None
         self.current = self.target = None
         self.sampled = None
@@ -498,9 +510,43 @@ class Light:
         self.still = 0
         self.status = None
 
+    @property
+    def driver(self):
+        return self.lamp or self.rgb
+
+    def connect(self):
+        # Some TUF laptops expose a working LampArray AND a legacy WMI
+        # controller which acknowledges RGB writes with no visible result.
+        node = tuf_lamp.find_device()
+        self.lamp_status = ""
+        if node and self.config["openrgb"]:
+            self.lamp_status = "disabled"
+        elif node:
+            try:
+                self.lamp = tuf_lamp.TufLamp(node)
+                self.lamp_status = "active"
+            except PermissionError:
+                self.lamp_status = "access"
+            except OSError:
+                self.lamp_status = "unavailable"
+        if self.lamp:
+            self.server.close()
+            self.current = None
+        else:
+            self.rgb = OpenRGB(self.server.connection(self.config["start"]))
+            self.rgb.detect(self.interrupted)
+            self.current = tuple(self.rgb.device.colors[:3])
+        self.interrupted = None
+        self.next_sample = 0
+        self.previous = time.monotonic()-0.1
+
     def report(self, state, color=None):
         data = {"state": state, "output": self.config["output"], "managed": self.server.child is not None}
-        if self.rgb and self.rgb.device:
+        if self.lamp_status:
+            data["lamp"] = self.lamp_status
+        if self.lamp:
+            data["device"] = self.lamp.name
+        elif self.rgb and self.rgb.device:
             data["device"] = self.rgb.device.name
         if color is not None:
             data["color"] = "#" + bytes(color).hex()
@@ -509,6 +555,10 @@ class Light:
             self.status = data
 
     def disconnect(self):
+        if self.lamp:
+            self.lamp.close()
+            self.lamp = None
+            self.lamp_status = ""
         if self.rgb:
             interrupted = self.rgb.close(managed=self.server.child is not None)
             if self.rgb.device:
@@ -526,6 +576,11 @@ class Light:
         if line == b"retry":
             if not self.config:
                 return
+            self.cue = None
+            if self.lamp_status in ("access", "unavailable"):
+                self.disconnect()  # The user may have just installed the udev rule.
+            elif self.driver:
+                self.driver.reapply = True
             if self.config["style"] == "wallpaper":
                 wallpaper_colors.cache_clear()
             if self.server.child and self.server.child.poll() is not None:
@@ -536,9 +591,10 @@ class Light:
                 self.flash(data["event"], data.get("color"))
                 return
             config = settings(data)
-            if self.config and self.config["start"] and not config["start"] and self.server.child:
+            if self.config and (config["openrgb"] != self.config["openrgb"]
+                                or (self.config["start"] and not config["start"] and self.server.child)):
                 self.close()
-            if (self.rgb and self.sampled is not None and self.config and
+            if (self.driver and self.sampled is not None and self.config and
                     self.config["calibration"] != config["calibration"] and
                     all(config[k] == self.config[k] for k in config if k != "calibration")):
                 # Reuse the current sample during a slider drag. No extra captures.
@@ -556,7 +612,7 @@ class Light:
         self.next_sample = self.next_step = 0
 
     def flash(self, kind, value):
-        if not self.rgb or self.target is None or kind not in ("notice", "layout"):
+        if not self.driver or self.target is None or kind not in ("notice", "layout"):
             return
         now = time.monotonic()
         if kind == "notice":
@@ -569,13 +625,8 @@ class Light:
 
     def step(self, input_fd):
         config = self.config
-        if not self.rgb:
-            self.rgb = OpenRGB(self.server.connection(config["start"]))
-            self.rgb.detect(self.interrupted)
-            self.interrupted = None
-            self.next_sample = 0  # A reconnected device never inherits a previous sampling deadline.
-            self.previous = time.monotonic()-0.1
-            self.current = tuple(self.rgb.device.colors[:3])
+        if not self.driver:
+            self.connect()
         interval, fade = TEMPO[config["tempo"]]
         if config["eco"]:
             interval, fade = 1.5, 0.7
@@ -611,11 +662,11 @@ class Light:
             kind, color, started = self.cue
             frame = overlay(actual, color, kind, now-started)
             if frame is not None:
-                self.rgb.update(frame)
+                self.driver.update(frame)
                 self.next_step = now + (0.10 if config["eco"] else 0.05)
                 return
             self.cue = None
-        self.rgb.update(actual)
+        self.driver.update(actual)
         if sample or actual == self.target:
             self.report("sync", actual)
         self.next_step = self.next_sample if actual == self.target else min(
@@ -652,7 +703,7 @@ class Light:
             try:
                 self.step(fd)
             except (Issue, OSError) as exc:
-                code = str(exc) if isinstance(exc, Issue) else "server"
+                code = str(exc) if isinstance(exc, Issue) else ("lamp" if self.lamp else "server")
                 if code in ("wallpaper", "pillow"):
                     # Keep the current light steady and the SDK connected.
                     # Wait for a new frame or Retry, never sample the screen.

@@ -34,6 +34,7 @@ ColumnLayout {
 
     readonly property bool palette: WidgetPrefs.lightStyle === "palette"
     readonly property bool connected: status?.state === "sync"
+    readonly property bool directLamp: status?.lamp === "active"
     readonly property var paletteColors: page.theme.lightColors
     property var pending: null
     property bool expanded: false
@@ -136,7 +137,7 @@ ColumnLayout {
             font.pixelSize: 16
             color: page.theme.accent
             wrapMode: Text.Wrap
-            text: WidgetPrefs.label("Подсветка клавиатуры · OpenRGB","Keyboard lighting · OpenRGB")
+            text: WidgetPrefs.label("Подсветка клавиатуры","Keyboard lighting") + (page.directLamp ? " · LampArray" : " · OpenRGB")
         }
         OptionCheck {
             objectName: "keyboardLightToggle"
@@ -259,7 +260,27 @@ ColumnLayout {
         key: "lightLayout"; previewAction: "test-layout"
     }
     OptionCheck {
+        objectName: "keyboardLightOpenRGB"
+        theme: page.theme
+        visible: !!page.status?.lamp || WidgetPrefs.lightUseOpenRGB
+        checked: WidgetPrefs.lightUseOpenRGB
+        text: WidgetPrefs.label("Использовать OpenRGB вместо LampArray","Use OpenRGB instead of LampArray")
+        onClicked: {
+            WidgetPrefs.save("lightUseOpenRGB",checked)
+            reread.restart()
+        }
+    }
+    Hint {
+        visible: page.status?.lamp === "access" || page.status?.lamp === "unavailable"
+        text: page.status?.lamp === "access"
+            ? WidgetPrefs.label("Нет доступа к ASUS LampArray. Выполни ./install.sh --tuf-light в папке проекта и нажми кнопку повтора ниже.",
+                                "No access to ASUS LampArray. Run ./install.sh --tuf-light in the project folder and retry below.")
+            : WidgetPrefs.label("ASUS LampArray не ответил. Используется OpenRGB.",
+                                "ASUS LampArray did not respond. Using OpenRGB.")
+    }
+    OptionCheck {
         objectName: "keyboardLightServer"
+        visible: !page.directLamp
         theme: page.theme
         checked: WidgetPrefs.lightServer
         text: WidgetPrefs.label("Запускать локальный сервер OpenRGB при необходимости","Start a local OpenRGB server when needed")
@@ -291,10 +312,10 @@ ColumnLayout {
             }
             PageAction {
                 objectName: "retryKeyboardLight"
-                visible: page.active && !page.privateMode && page.status?.state !== "sync"
-                enabled: !probe.busy
+                visible: page.active && !page.privateMode && !["private","power"].includes(page.status?.state)
+                enabled: !probe.busy && !probe.offline
                 theme: page.theme
-                text: WidgetPrefs.label("Повторить","Retry")
+                text: page.connected ? WidgetPrefs.label("Применить снова","Reapply") : WidgetPrefs.label("Повторить","Retry")
                 onClicked: probe.send("retry")
             }
         }
@@ -362,9 +383,10 @@ ColumnLayout {
         case "capture": return WidgetPrefs.label("Не удалось получить кадр. Проверь выбранный монитор и grim.",
                                                   "Could not capture a frame. Check the selected display and grim.")
         case "protocol": return WidgetPrefs.label("Не удалось прочитать данные OpenRGB SDK.","Could not read OpenRGB SDK data.")
+        case "lamp": return WidgetPrefs.label("Не удалось передать цвет в ASUS LampArray. Повтори попытку.","Could not set ASUS LampArray color. Try again.")
         case "error": return WidgetPrefs.label("Не удалось запустить подсветку.","Could not start keyboard lighting.")
         case "detecting": return WidgetPrefs.label("Обновляю список устройств…","Refreshing devices…")
-        default: return WidgetPrefs.label("Подключаюсь к OpenRGB…","Connecting to OpenRGB…")
+        default: return WidgetPrefs.label("Подключаюсь к клавиатуре…","Connecting to keyboard…")
         }
     }
 }

@@ -304,6 +304,7 @@ QtObject {
         }
     }
     readonly property bool keyboardLight: settingsLoaded && values.keyboardLight === true
+    readonly property bool lightUseOpenRGB: values.lightUseOpenRGB === true
     readonly property bool lightServer: values.lightServer !== false
     readonly property bool lightBrighten: values.lightBrighten !== false
     readonly property string lightOutput: typeof values.lightOutput === "string" ? values.lightOutput : ""

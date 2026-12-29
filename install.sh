@@ -6,9 +6,24 @@ case ${1:-} in
     "") system=true ;;
     --user-only) system=false ;;
     --boot-only) system=boot ;;
-    *) echo "Использование: ./install.sh [--user-only | --boot-only]" >&2; exit 2 ;;
+    --tuf-light) system=tuf ;;
+    *) echo "Использование: ./install.sh [--user-only | --boot-only | --tuf-light]" >&2; exit 2 ;;
 esac
 if (( EUID == 0 )); then echo "Запусти установку от обычного пользователя с sudo." >&2; exit 1; fi
+
+install_tuf_rule() {
+    sudo install -Dm644 arch/70-revelation-tuf.rules /etc/udev/rules.d/70-revelation-tuf.rules
+    sudo udevadm control --reload-rules
+}
+
+# Existing installations need neither a system upgrade nor a new login.
+if [[ $system == tuf ]]; then
+    lamp=$(python3 -IB base/scripts/tuf_lamp.py path)
+    install_tuf_rule
+    sudo udevadm trigger --action=change --settle "/sys/class/hidraw/${lamp##*/}"
+    python3 -IB base/scripts/tuf_lamp.py info
+    exit 0
+fi
 
 # Opt in separately. Never take over the active VT, restart the greeter, or
 # make the display manager depend on the success of the splash.
@@ -59,7 +74,7 @@ ln -sfn "$runtime/kiroshi-control.run" "$runtime/bin/kiroshi-control"
 
 if "$system"; then
     sudo install -Dm644 arch/70-revelation-vxe.rules /etc/udev/rules.d/70-revelation-vxe.rules
-    sudo udevadm control --reload-rules
+    install_tuf_rule
     sudo install -Dm755 arch/kiroshi-session /usr/local/bin/kiroshi-session
     sudo install -Dm755 arch/kiroshi-mode /usr/local/bin/kiroshi-mode
     sudo install -Dm644 arch/kiroshi.desktop /usr/share/wayland-sessions/kiroshi.desktop

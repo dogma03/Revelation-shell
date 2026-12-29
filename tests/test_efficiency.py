@@ -20,6 +20,7 @@ class Upgrade(unittest.TestCase):
             profile = home / "profile"
             shutil.copytree(ROOT / "base", profile)
             (profile / "scripts/keyboard-light.py").unlink()
+            (profile / "scripts/tuf_lamp.py").unlink()
             gallery = profile / "WallpaperContent.qml"
             custom_gallery = gallery.read_bytes().replace(b"int maxRows: 4", b"int maxRows: 6")
             gallery.write_bytes(custom_gallery)
@@ -54,6 +55,8 @@ class Upgrade(unittest.TestCase):
                         self.assertEqual((profile / name).read_bytes(), (ROOT / "quickshell" / name).read_bytes(), name)
                     self.assertEqual((profile / "scripts/keyboard-light.py").read_bytes(),
                                      (ROOT / "base/scripts/keyboard-light.py").read_bytes())
+                    self.assertEqual((profile / "scripts/tuf_lamp.py").read_bytes(),
+                                     (ROOT / "base/scripts/tuf_lamp.py").read_bytes())
                     self.assertEqual((profile / "vxe.py").read_bytes(), (ROOT / "control/vxe.py").read_bytes())
                     self.assertEqual((profile / "captions.py").read_bytes(), (ROOT / "control/captions.py").read_bytes())
 
