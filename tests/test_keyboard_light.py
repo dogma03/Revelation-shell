@@ -793,6 +793,8 @@ esac''')
 if [ "$6" = keyboardLight ]; then
     if /usr/bin/grep -q '"lightUseOpenRGB": true' "$HOME/kiroshi-control.json"; then
         echo '{"state":"sync","lamp":"disabled","device":"ASUS TUF Laptop Keyboard","output":"palette","color":"#b18d75"}'
+    elif /usr/bin/grep -q '"lightHi75": true' "$HOME/kiroshi-control.json"; then
+        echo '{"state":"sync","lamp":"active","hi75":"active","device":"ASUS TUF · LampArray","output":"palette","color":"#b18d75"}'
     else
         echo '{"state":"sync","lamp":"active","device":"ASUS TUF · LampArray","output":"palette","color":"#b18d75"}'
     fi
@@ -814,16 +816,27 @@ fi''')
                 const page = find("jump-openrgb")
                 if (!page?.connected || !find("keyboardLightOpenRGB")) return
                 const toggle = find("keyboardLightOpenRGB")
+                const hi75 = find("keyboardLightHi75")
                 if (step === 0) {
                     check(page.directLamp && !toggle.checked && !find("keyboardLightServer"), "native by default")
                     check(find("keyboardLightStatus").text.includes("LampArray"), "driver displayed")
+                    check(!hi75.checked && !find("keyboardLightHi75Status"), "mirror opt-in")
+                    hi75.click()
+                    ++step
+                } else if (step === 1 && page.status?.hi75 === "active") {
+                    check(hi75.checked && page.directLamp && !toggle.checked, "independent USB mirror")
+                    check(find("keyboardLightHi75Status").text.includes("Повторяет цвет"), "mirror status")
+                    hi75.click()
+                    ++step
+                } else if (step === 2 && !page.status?.hi75) {
+                    check(!find("keyboardLightHi75Status") && page.directLamp, "keep ASUS active")
                     toggle.click()
                     ++step
-                } else if (step === 1 && !page.directLamp) {
+                } else if (step === 3 && !page.directLamp) {
                     check(toggle.checked && !!find("keyboardLightServer"), "SDK controls")
                     toggle.click()
                     ++step
-                } else if (step === 2 && page.directLamp) {
+                } else if (step === 4 && page.directLamp) {
                     check(!toggle.checked && page.hex === "#b18d75", "palette restored")
                     console.log("LampArray controls passed")
                     Qt.quit()

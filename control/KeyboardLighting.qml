@@ -260,6 +260,22 @@ ColumnLayout {
         key: "lightLayout"; previewAction: "test-layout"
     }
     OptionCheck {
+        objectName: "keyboardLightHi75"
+        theme: page.theme
+        checked: WidgetPrefs.lightHi75
+        text: WidgetPrefs.label("Синхронизировать LEOBOG HI75 по USB","Sync LEOBOG HI75 over USB")
+        onClicked: {
+            WidgetPrefs.save("lightHi75", checked)
+            if (page.active) reread.restart()
+        }
+    }
+    Hint {
+        objectName: "keyboardLightHi75Status"
+        visible: WidgetPrefs.lightHi75 && page.connected
+        color: page.status?.hi75 === "active" ? page.theme.accent : page.theme.muted
+        text: page.hi75Message()
+    }
+    OptionCheck {
         objectName: "keyboardLightOpenRGB"
         theme: page.theme
         visible: !!page.status?.lamp || WidgetPrefs.lightUseOpenRGB
@@ -353,6 +369,25 @@ ColumnLayout {
         Range { title: WidgetPrefs.label("Красный","Red"); setting: "red"; upper: 150; tint: "#ff696d" }
         Range { title: WidgetPrefs.label("Зелёный","Green"); setting: "green"; upper: 150; tint: "#66d9a0" }
         Range { title: WidgetPrefs.label("Синий","Blue"); setting: "blue"; upper: 150; tint: "#68a8ff" }
+    }
+    function hi75Message() {
+        switch (status?.hi75) {
+        case "active": return WidgetPrefs.label("HI75 · Повторяет цвет и световые сигналы ноутбука.",
+                                               "HI75 · Mirrors the laptop color and lighting cues.")
+        case "missing": return WidgetPrefs.label("HI75 · Подключи клавиатуру по USB. Синхронизация включится автоматически.",
+                                                "HI75 · Connect the keyboard over USB. Sync will resume automatically.")
+        case "access": return WidgetPrefs.label("HI75 · Нет доступа. Проверь правила udev из пакета openrgb и переподключи клавиатуру.",
+                                               "HI75 · Access denied. Check the openrgb udev rules and reconnect the keyboard.")
+        case "busy": return WidgetPrefs.label("HI75 · Клавиатура занята. Повторю подключение автоматически.",
+                                             "HI75 · Keyboard busy. Retrying automatically.")
+        case "ambiguous": return WidgetPrefs.label("HI75 · Подключено несколько похожих клавиатур. Оставь одну и нажми «Применить снова».",
+                                                  "HI75 · Multiple keyboards match. Connect only one and click Reapply.")
+        case "unsupported": return WidgetPrefs.label("HI75 · Эта версия контроллера не поддерживается.",
+                                                    "HI75 · This controller revision is unsupported.")
+        case "error": return WidgetPrefs.label("HI75 · Ошибка USB. Переподключи клавиатуру и нажми «Применить снова».",
+                                              "HI75 · USB error. Reconnect the keyboard and click Reapply.")
+        default: return WidgetPrefs.label("HI75 · Проверяю подключение…","HI75 · Checking connection…")
+        }
     }
     function message() {
         if (!active) return WidgetPrefs.label("Выключено · захват экрана не выполняется","Off · no screen capture")

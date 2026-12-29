@@ -1,4 +1,4 @@
-"""Screen, wallpaper or palette lighting and short local cues for the ASUS TUF keyboard."""
+"""Screen, wallpaper or palette lighting for ASUS TUF and an optional USB Hi75."""
 from dataclasses import dataclass, field
 from functools import lru_cache
 import json
@@ -17,6 +17,7 @@ import time
 
 # Quickshell launches this script with Python's isolated mode.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hi75
 import tuf_lamp
 sys.path.pop(0)
 
@@ -419,6 +420,7 @@ def settings(data):
         return value if type(value) is int and 0 <= value <= maximum else default
     return dict(output=output,
                 openrgb=data.get("openrgb") is True,
+                hi75=data.get("hi75") is True,
                 palette=hex_color(data.get("color")) if style == "palette" else None,
                 wallpaper=wallpaper,
                 calibration=dict(minimum=setting("minimum", 0, 100), saturation=setting("saturation", 100, 200),
@@ -501,6 +503,8 @@ class Light:
         self.rgb = None
         self.lamp = None
         self.lamp_status = ""
+        self.mirror = None
+        self.mirror_failed = False
         self.interrupted = None
         self.current = self.target = None
         self.sampled = None
@@ -550,11 +554,35 @@ class Light:
             data["device"] = self.rgb.device.name
         if color is not None:
             data["color"] = "#" + bytes(color).hex()
+        self.publish(data)
+
+    def publish(self, data):
+        if self.mirror:
+            data = dict(data, hi75=self.mirror.state)
+        elif self.mirror_failed:
+            data = dict(data, hi75="error")
         if data != self.status:
             print(json.dumps(data, separators=(",", ":")), flush=True)
             self.status = data
 
+    def update(self, color):
+        self.driver.update(color)
+        if self.mirror:
+            self.mirror.update(color)
+        elif self.config["hi75"] and not self.mirror_failed:
+            try:
+                self.mirror = hi75.Mirror(color)
+            except (OSError, RuntimeError):
+                self.mirror_failed = True
+
+    def stop_mirror(self):
+        if self.mirror:
+            self.mirror.close()
+            self.mirror = None
+        self.mirror_failed = False
+
     def disconnect(self):
+        self.stop_mirror()
         if self.lamp:
             self.lamp.close()
             self.lamp = None
@@ -577,6 +605,8 @@ class Light:
             if not self.config:
                 return
             self.cue = None
+            if self.mirror_failed or (self.mirror and self.mirror.state != "active"):
+                self.stop_mirror()
             if self.lamp_status in ("access", "unavailable"):
                 self.disconnect()  # The user may have just installed the udev rule.
             elif self.driver:
@@ -591,6 +621,16 @@ class Light:
                 self.flash(data["event"], data.get("color"))
                 return
             config = settings(data)
+            if not config["hi75"]:
+                self.stop_mirror()
+            if (self.driver and self.sampled is not None and self.target is not None and self.config
+                    and config["hi75"] != self.config["hi75"]
+                    and config == dict(self.config, hi75=config["hi75"])):
+                # Attaching a second keyboard only needs the current colour.
+                self.config = config
+                self.status = None
+                self.next_step = 0
+                return
             if self.config and (config["openrgb"] != self.config["openrgb"]
                                 or (self.config["start"] and not config["start"] and self.server.child)):
                 self.close()
@@ -662,11 +702,11 @@ class Light:
             kind, color, started = self.cue
             frame = overlay(actual, color, kind, now-started)
             if frame is not None:
-                self.driver.update(frame)
+                self.update(frame)
                 self.next_step = now + (0.10 if config["eco"] else 0.05)
                 return
             self.cue = None
-        self.driver.update(actual)
+        self.update(actual)
         if sample or actual == self.target:
             self.report("sync", actual)
         self.next_step = self.next_sample if actual == self.target else min(
@@ -678,6 +718,8 @@ class Light:
             sockets = [fd]
             if self.rgb:
                 sockets.append(self.rgb.sock)
+            if self.mirror:
+                sockets.append(self.mirror.reader)
             wait = (max(0, self.next_step - time.monotonic())
                     if self.config and math.isfinite(self.next_step) else None)
             ready = select.select(sockets, [], [], wait)[0]
@@ -694,6 +736,15 @@ class Light:
                 if len(buf) > 4096:
                     return
                 continue
+            if self.mirror and self.mirror.reader in ready:
+                # Only connection changes arrive here. No extra captures,
+                # ASUS writes or periodic IPC for static colours.
+                if not os.read(self.mirror.reader, 4096):
+                    self.stop_mirror()
+                    self.mirror_failed = True
+                if self.status:
+                    self.publish(self.status)
+                continue
             if ready:
                 self.rgb.stale = True
                 self.disconnect()
@@ -705,6 +756,7 @@ class Light:
             except (Issue, OSError) as exc:
                 code = str(exc) if isinstance(exc, Issue) else ("lamp" if self.lamp else "server")
                 if code in ("wallpaper", "pillow"):
+                    self.stop_mirror()
                     # Keep the current light steady and the SDK connected.
                     # Wait for a new frame or Retry, never sample the screen.
                     self.report(code)
