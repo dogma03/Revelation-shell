@@ -304,7 +304,8 @@ QtObject {
         }
     }
     readonly property bool keyboardLight: settingsLoaded && values.keyboardLight === true
-    readonly property bool lightHi75: values.lightHi75 === true
+    // Preserve an explicit opt-out from the older single-keyboard control.
+    readonly property bool lightAllKeyboards: (values.lightAllKeyboards ?? values.lightHi75 ?? true) === true
     readonly property bool lightUseOpenRGB: values.lightUseOpenRGB === true
     readonly property bool lightServer: values.lightServer !== false
     readonly property bool lightBrighten: values.lightBrighten !== false

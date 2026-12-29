@@ -38,12 +38,12 @@ Timer {
         case 3:
             synced("eDP-1")
             check(!lamp.followFocus, "fixed display")
-            WidgetPrefs.saveValues({powerMode:"eco", lightHi75:true})
+            WidgetPrefs.saveValues({powerMode:"eco", lightAllKeyboards:true})
             break
         case 4:
             synced("eDP-1")
             check(JSON.parse(lamp.submitted).eco, "eco")
-            check(JSON.parse(lamp.submitted).hi75 === true, "USB mirror")
+            check(JSON.parse(lamp.submitted).allKeyboards === true, "all keyboards")
             WidgetPrefs.save("lightOutput", "unplugged")
             break
         case 5:
@@ -68,8 +68,8 @@ Timer {
             break
         case 10:
             synced("DP-1")
-            check(JSON.parse(lamp.submitted).hi75 === true, "restore USB after unlock")
-            WidgetPrefs.saveValues({powerMode:"ultra", lightHi75:false})
+            check(JSON.parse(lamp.submitted).allKeyboards === true, "restore all keyboards after unlock")
+            WidgetPrefs.saveValues({powerMode:"ultra", lightAllKeyboards:false})
             break
         case 11:
             paused("power")

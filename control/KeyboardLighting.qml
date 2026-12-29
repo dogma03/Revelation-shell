@@ -35,6 +35,9 @@ ColumnLayout {
     readonly property bool palette: WidgetPrefs.lightStyle === "palette"
     readonly property bool connected: status?.state === "sync"
     readonly property bool directLamp: status?.lamp === "active"
+    // Keep the delegates alive when only the sampled colour changes.
+    readonly property string inventory: JSON.stringify(status?.keyboards || [])
+    readonly property var devices: JSON.parse(inventory)
     readonly property var paletteColors: page.theme.lightColors
     property var pending: null
     property bool expanded: false
@@ -137,7 +140,7 @@ ColumnLayout {
             font.pixelSize: 16
             color: page.theme.accent
             wrapMode: Text.Wrap
-            text: WidgetPrefs.label("Подсветка клавиатуры","Keyboard lighting") + (page.directLamp ? " · LampArray" : " · OpenRGB")
+            text: WidgetPrefs.label("Подсветка клавиатуры","Keyboard lighting")
         }
         OptionCheck {
             objectName: "keyboardLightToggle"
@@ -155,8 +158,22 @@ ColumnLayout {
             : page.palette
             ? WidgetPrefs.label("Статический цвет из текущей палитры. Экран не считывается. Первый образец повторяет акцент оболочки.",
                                 "A fixed color from the current palette with no screen capture. The first swatch follows the shell accent.")
-            : WidgetPrefs.label("ASUS TUF · Кадры обрабатываются в памяти. При блокировке и трансляции подсветка ставится на паузу.",
-                                "ASUS TUF · Frames are processed in memory. Lighting pauses on lock or when sharing the screen.")
+            : WidgetPrefs.label("Кадры обрабатываются в памяти. При блокировке и трансляции подсветка ставится на паузу.",
+                                "Frames are processed in memory. Lighting pauses on lock or when sharing the screen.")
+    }
+    OptionCheck {
+        objectName: "keyboardLightAll"
+        theme: page.theme
+        checked: WidgetPrefs.lightAllKeyboards
+        text: WidgetPrefs.label("Синхронизировать все подключённые клавиатуры","Sync all connected keyboards")
+        onClicked: {
+            WidgetPrefs.save("lightAllKeyboards", checked)
+            if (page.active) reread.restart()
+        }
+    }
+    Hint {
+        visible: !WidgetPrefs.lightAllKeyboards
+        text: WidgetPrefs.label("Только встроенная клавиатура ASUS TUF.","Built-in ASUS TUF keyboard only.")
     }
     GridLayout {
         Layout.fillWidth: true
@@ -260,27 +277,11 @@ ColumnLayout {
         key: "lightLayout"; previewAction: "test-layout"
     }
     OptionCheck {
-        objectName: "keyboardLightHi75"
-        theme: page.theme
-        checked: WidgetPrefs.lightHi75
-        text: WidgetPrefs.label("Синхронизировать LEOBOG HI75 по USB","Sync LEOBOG HI75 over USB")
-        onClicked: {
-            WidgetPrefs.save("lightHi75", checked)
-            if (page.active) reread.restart()
-        }
-    }
-    Hint {
-        objectName: "keyboardLightHi75Status"
-        visible: WidgetPrefs.lightHi75 && page.connected
-        color: page.status?.hi75 === "active" ? page.theme.accent : page.theme.muted
-        text: page.hi75Message()
-    }
-    OptionCheck {
         objectName: "keyboardLightOpenRGB"
         theme: page.theme
         visible: !!page.status?.lamp || WidgetPrefs.lightUseOpenRGB
         checked: WidgetPrefs.lightUseOpenRGB
-        text: WidgetPrefs.label("Использовать OpenRGB вместо LampArray","Use OpenRGB instead of LampArray")
+        text: WidgetPrefs.label("Использовать OpenRGB для встроенной ASUS TUF","Use OpenRGB for the built-in ASUS TUF")
         onClicked: {
             WidgetPrefs.save("lightUseOpenRGB",checked)
             reread.restart()
@@ -296,7 +297,7 @@ ColumnLayout {
     }
     OptionCheck {
         objectName: "keyboardLightServer"
-        visible: !page.directLamp
+        visible: WidgetPrefs.lightAllKeyboards || !page.directLamp
         theme: page.theme
         checked: WidgetPrefs.lightServer
         text: WidgetPrefs.label("Запускать локальный сервер OpenRGB при необходимости","Start a local OpenRGB server when needed")
@@ -336,6 +337,45 @@ ColumnLayout {
             }
         }
     }
+    ColumnLayout {
+        objectName: "keyboardLightDevices"
+        Layout.fillWidth: true
+        visible: WidgetPrefs.lightAllKeyboards && page.devices.length > 0
+        spacing: 4
+        Repeater {
+            model: page.devices
+            delegate: RowLayout {
+                id: row
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: 9
+                Rectangle {
+                    implicitWidth: 7
+                    implicitHeight: 7
+                    radius: 4
+                    color: row.modelData.state === "active" ? page.theme.accent : page.theme.muted
+                }
+                Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 40
+                    wrapMode: Text.Wrap
+                    text: row.modelData.via === "lamp" ? row.modelData.name.replace(/ · LampArray$/, "") : row.modelData.name
+                }
+                Label {
+                    color: row.modelData.state === "active" ? page.theme.accent : page.theme.muted
+                    Layout.maximumWidth: Math.max(96, page.width * .46)
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignRight
+                    text: page.deviceState(row.modelData)
+                }
+            }
+        }
+    }
+    Hint {
+        objectName: "keyboardLightSupport"
+        text: page.supportMessage()
+        visible: !!text
+    }
     RowLayout {
         Layout.fillWidth: true
         PageAction {
@@ -370,24 +410,39 @@ ColumnLayout {
         Range { title: WidgetPrefs.label("Зелёный","Green"); setting: "green"; upper: 150; tint: "#66d9a0" }
         Range { title: WidgetPrefs.label("Синий","Blue"); setting: "blue"; upper: 150; tint: "#68a8ff" }
     }
-    function hi75Message() {
-        switch (status?.hi75) {
-        case "active": return WidgetPrefs.label("HI75 · Повторяет цвет и световые сигналы ноутбука.",
-                                               "HI75 · Mirrors the laptop color and lighting cues.")
-        case "missing": return WidgetPrefs.label("HI75 · Подключи клавиатуру по USB. Синхронизация включится автоматически.",
-                                                "HI75 · Connect the keyboard over USB. Sync will resume automatically.")
-        case "access": return WidgetPrefs.label("HI75 · Нет доступа. Проверь правила udev из пакета openrgb и переподключи клавиатуру.",
-                                               "HI75 · Access denied. Check the openrgb udev rules and reconnect the keyboard.")
-        case "busy": return WidgetPrefs.label("HI75 · Клавиатура занята. Повторю подключение автоматически.",
-                                             "HI75 · Keyboard busy. Retrying automatically.")
-        case "ambiguous": return WidgetPrefs.label("HI75 · Подключено несколько похожих клавиатур. Оставь одну и нажми «Применить снова».",
-                                                  "HI75 · Multiple keyboards match. Connect only one and click Reapply.")
-        case "unsupported": return WidgetPrefs.label("HI75 · Эта версия контроллера не поддерживается.",
-                                                    "HI75 · This controller revision is unsupported.")
-        case "error": return WidgetPrefs.label("HI75 · Ошибка USB. Переподключи клавиатуру и нажми «Применить снова».",
-                                              "HI75 · USB error. Reconnect the keyboard and click Reapply.")
-        default: return WidgetPrefs.label("HI75 · Проверяю подключение…","HI75 · Checking connection…")
+    function deviceState(device) {
+        switch (device.state) {
+        case "active":
+            return ({usb:"USB", lamp:"LampArray", linux:"Linux RGB", openrgb:"OpenRGB"})[device.via] || "RGB"
+        case "access": return WidgetPrefs.label("Нет доступа","Access denied")
+        case "busy": return WidgetPrefs.label("Занята","Busy")
+        case "missing": return WidgetPrefs.label("Отключена","Disconnected")
+        case "unsupported": return WidgetPrefs.label("Нет поддержки","Unsupported")
+        case "error": return WidgetPrefs.label("Ошибка подключения","Connection failed")
+        default: return WidgetPrefs.label("Подключение…","Connecting…")
         }
+    }
+    function supportMessage() {
+        if (!WidgetPrefs.lightAllKeyboards || privateMode) return ""
+        if (devices.some(d => d.state === "access"))
+            return WidgetPrefs.label("Проверь правила udev для этой модели и переподключи клавиатуру.",
+                                     "Check the udev rules for this model and reconnect the keyboard.")
+        if (status?.skipped)
+            return WidgetPrefs.label("Некоторые клавиатуры OpenRGB не поддерживают смену цвета без сохранения.",
+                                     "Some OpenRGB keyboards have no compatible temporary color mode.")
+        if (connected && status?.sdk === "install")
+            return WidgetPrefs.label("Для остальных клавиатур установи пакет openrgb и нажми «Применить снова».",
+                                     "Install openrgb and click Reapply for the other keyboards.")
+        if (connected && ["server","gui"].includes(status?.sdk))
+            return WidgetPrefs.label("Для остальных клавиатур запусти сервер SDK в OpenRGB.",
+                                     "Start the OpenRGB SDK server for the other keyboards.")
+        if (connected && status?.sdk === "keyboard")
+            return WidgetPrefs.label("OpenRGB не нашёл других совместимых клавиатур.",
+                                     "OpenRGB found no other compatible keyboards.")
+        if (connected && status?.sdk === "protocol")
+            return WidgetPrefs.label("Не удалось прочитать список устройств OpenRGB.",
+                                     "Could not read the OpenRGB device list.")
+        return ""
     }
     function message() {
         if (!active) return WidgetPrefs.label("Выключено · захват экрана не выполняется","Off · no screen capture")
@@ -399,7 +454,10 @@ ColumnLayout {
         case "sync": {
             const source = status.output === "wallpaper" ? WidgetPrefs.label("Обои","Wallpaper")
                          : status.output === "palette" ? WidgetPrefs.label("Палитра","Palette") : status.output
-            return status.device+"  ·  "+source+"  "+hex.toUpperCase()
+            const label = WidgetPrefs.lightAllKeyboards && devices.length
+                ? WidgetPrefs.label("Подключено ","Connected ")+devices.filter(d => d.state === "active").length
+                : status.device
+            return label+"  ·  "+source+"  "+hex.toUpperCase()
                 +(WidgetPrefs.savingPower ? WidgetPrefs.label("  ·  экономия","  ·  power saving") : "")
         }
         case "gui": case "server":
@@ -407,8 +465,11 @@ ColumnLayout {
                                      "In OpenRGB, open SDK Server and start the server at 127.0.0.1:6742.")
         case "install": return WidgetPrefs.label("Установи пакет openrgb и нажми «Повторить».","Install openrgb and click Retry.")
         case "grim": return WidgetPrefs.label("Для чтения экрана установи пакет grim.","Install grim to sample the screen.")
-        case "mode": return WidgetPrefs.label("Для клавиатуры недоступен режим Direct.","Direct mode is unavailable on this keyboard.")
+        case "mode": return WidgetPrefs.label("Нет совместимого режима подсветки в OpenRGB.","No compatible lighting mode in OpenRGB.")
         case "keyboard":
+            if (WidgetPrefs.lightAllKeyboards)
+                return WidgetPrefs.label("Подключи совместимую RGB-клавиатуру. Если её нет в списке, обнови устройства в OpenRGB.",
+                                         "Connect a compatible RGB keyboard. If it is missing, rescan devices in OpenRGB.")
             return WidgetPrefs.label("OpenRGB не видит клавиатуру ASUS TUF. Проверь список устройств в OpenRGB.",
                                      "ASUS TUF keyboard not found. Check the OpenRGB device list.")
         case "display": return WidgetPrefs.label("Пауза · выбранный монитор отключён","Paused · selected display disconnected")

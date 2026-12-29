@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -177,12 +177,14 @@ DIRECT = mode("Direct", 22)
 ORIGINAL = mode("Static", 0, SAVED)
 
 
-def controller(name="ASUS TUF Laptop Keyboard", kind=5, direct=DIRECT, active=1, color=SAVED, location="usb"):
+def controller(name="ASUS TUF Laptop Keyboard", kind=5, direct=DIRECT, active=1, color=SAVED, location="usb",
+               modes=None, count=1):
     meta = b"".join(map(string, ("ASUS", "Asus TUF Device", "1.0", "private-serial", location)))
-    zones = struct.pack("<H", 1) + string("Keyboard Backlight zone") + struct.pack("<IIIIH", 0, 1, 1, 1, 0)
-    led = struct.pack("<H", 1) + string("Keyboard Backlight LED") + word(0)
-    body = (word(kind) + string(name) + meta + struct.pack("<Hi", 2, active) + direct + ORIGINAL
-            + zones + led + struct.pack("<H", 1) + color)
+    modes = [direct, ORIGINAL] if modes is None else modes
+    zones = struct.pack("<H", 1) + string("Keyboard Backlight zone") + struct.pack("<IIIIH", 0, count, count, count, 0)
+    led = struct.pack("<H", count) + b"".join(string("Key") + word(i) for i in range(count))
+    body = (word(kind) + string(name) + meta + struct.pack("<Hi", len(modes), active) + b"".join(modes)
+            + zones + led + struct.pack("<H", count) + color*count)
     return word(len(body) + 4) + body
 
 
@@ -235,6 +237,12 @@ class Protocol(unittest.TestCase):
         self.discovery = patch.object(light.tuf_lamp, "find_device", return_value=None)
         self.find_lamp = self.discovery.start()
         self.addCleanup(self.discovery.stop)
+        devices = light.keyboard_devices
+        self.enterContext(patch.object(devices, "signature", return_value=((), ())))
+        self.enterContext(patch.object(devices, "lamp_candidates", return_value=[]))
+        self.enterContext(patch.object(devices, "led_candidates", return_value=[]))
+        self.enterContext(patch.object(devices.hi75, "candidates", return_value=[]))
+        self.enterContext(patch.object(devices, "other_keyboard", return_value=False))
 
     def peer(self, *devices):
         peer = SDKFixture()
@@ -243,6 +251,217 @@ class Protocol(unittest.TestCase):
             peer.reply(frame(0, 40, word(5)) + frame(0, 0, word(len(devices))) +
                        b"".join(frame(i, 1, data) for i, data in enumerate(devices)))
         return peer
+
+    def test_all_brands_independent_baselines_and_nonkeyboards(self):
+        # A mirror of one controller, two keyboards with the same name, a
+        # malformed keyboard and three non-keyboard devices on the same server.
+        first = controller("Model One", location="/dev/hidraw30", count=3)
+        blue = b"\x0a\x1b\xee\0"
+        conn = self.peer(controller("Mouse", kind=6), first, controller("Laptop lid", kind=19),
+                         controller("Model One", location="/dev/hidraw31", active=0, color=blue, count=2),
+                         controller("Mousepad", kind=7), controller("Not available")[:-1], first,
+                         controller("Brand B Keyboard", kind=19, location="kbd", active=0))
+        client = light.OpenRGB(conn)
+        client.detect()
+        self.assertEqual([d.index for d in client.devices], [1, 3, 7])
+        self.assertEqual(client.skipped, 1)
+        for _ in range(3):
+            client.update((18, 35, 52))
+        client.close()
+        packets = [r for r in outgoing(conn) if r[1] > 1000]
+        self.assertEqual([(i, code) for i, code, _ in packets],
+                         [(1, 1101), (1, 1050), (3, 1050), (7, 1050), (1, 1050),
+                          (1, 1101), (3, 1050), (7, 1050)])
+        pixel = b"\x12\x23\x34\0"
+        self.assertEqual(packets[1][2][6:], pixel*3)
+        self.assertEqual(packets[2][2][6:], pixel*2)
+        self.assertEqual(packets[4][2][6:], SAVED*3)
+        self.assertEqual(packets[-2][2][6:], blue*2)
+
+    def test_sdk_ignores_native_paths_but_allows_two_identical_usb_devices(self):
+        same = controller("Compact", location="USB", active=0)
+        conn = self.peer(same, controller("Native", location="HID: /dev/hidraw14"),
+                         controller("Linux", location="/sys/class/leds/acme:rgb:kbd_backlight"), same)
+        client = light.OpenRGB(conn)
+        client.detect(native_nodes={"hidraw14", "acme:rgb:kbd_backlight"})
+        self.assertEqual([d.index for d in client.devices], [0, 3])
+        client.update((15, 90, 200))
+        conn.reply(frame(0, 100))
+        # No stable identifier to tell these two apart across a hotplug.
+        self.assertEqual(client.close(), {})
+        self.assertEqual([r[0] for r in outgoing(conn) if r[1] == 1050], [0, 3])
+
+    def test_fallback_mode_specific_color_and_ignore_flash_and_dynamic_effects(self):
+        def solid(flags):
+            body = struct.pack("<12I", 82, flags, 0, 0, 0, 0, 1, 1, 0, 0, 0, 2)
+            return string("Solid") + body + b"\x01\x00" + SAVED
+        fixed = solid(1 << 6)
+        automatic = solid((1 << 6) | (1 << 9))
+        conn = self.peer(controller("Persistent", modes=[automatic], active=0),
+                         controller("Rainbow", modes=[mode("Rainbow", 4)], active=0),
+                         controller("Single LED", modes=[fixed], active=0, count=0),
+                         controller("Matrix", modes=[ORIGINAL], active=0, count=3))
+        client = light.OpenRGB(conn)
+        client.detect()
+        self.assertEqual(client.skipped, 2)
+        client.update((40, 90, 120))
+        client.close()
+        packets = [r for r in outgoing(conn) if r[1] > 1000]
+        self.assertEqual([(r[0],r[1]) for r in packets], [(2,1101),(3,1050),(2,1101),(3,1050)])
+        self.assertEqual(packets[0][2][8:], fixed[:-4] + bytes([40,90,120,0]))
+        self.assertEqual(packets[2][2][8:], fixed)
+
+    def test_hotplug_reorders_all_controllers_and_keeps_separate_saved_colors(self):
+        a, b = b"\x01\x02\x03\0", b"\xa0\xb0\xc0\0"
+        last = (20, 45, 70)
+        previous = self.peer(controller("A", location="a", color=a), controller("B", location="b", color=b))
+        client = light.OpenRGB(previous)
+        client.detect()
+        client.update(last)
+        previous.reply(frame(0, 100))
+        snapshot = client.close()
+        self.assertEqual(len(snapshot), 2)
+        self.assertEqual(len([p for p in outgoing(previous) if p[1] > 1000]), 4)
+        color = bytes(last)+b"\0"
+        current = self.peer(controller("B", active=0, location="b", color=color),
+                            controller("Mouse", kind=6),
+                            controller("A", active=0, location="a", color=color))
+        client = light.OpenRGB(current)
+        client.detect(snapshot)
+        client.update(last)
+        client.close()
+        packets = [r for r in outgoing(current) if r[1] > 1000]
+        self.assertEqual([(r[0],r[1]) for r in packets], [(0,1050),(0,1101),(2,1050),(2,1101)])
+        self.assertEqual(packets[0][2][-4:], b)
+        self.assertEqual(packets[2][2][-4:], a)
+
+    def test_change_between_two_writes_invalidates_the_entire_inventory(self):
+        peer = self.peer(controller("A", active=0), controller("B", active=0))
+        client = light.OpenRGB(peer)
+        client.detect()
+        send = peer.sendall
+        def interrupt(data):
+            send(data)
+            peer.reply(frame(0, 100))
+        with patch.object(peer, "sendall", side_effect=interrupt):
+            with self.assertRaisesRegex(light.Issue, "detecting"):
+                client.update((17, 55, 22))
+        client.close()
+        writes = [r for r in outgoing(peer) if r[1] > 1000]
+        self.assertEqual([(r[0],r[1]) for r in writes], [(0,1050)])
+
+    def test_openrgb_coexists_with_native_tuf_without_duplicate_or_extra_capture(self):
+        self.find_lamp.return_value = Path("hidraw21")
+        lamp = Mock()
+        lamp.name = "ASUS TUF · LampArray"
+        self.enterContext(patch.object(light.tuf_lamp, "TufLamp", return_value=lamp))
+        conn = self.peer(controller(kind=light.LAPTOP), controller("External", count=2), controller("Second"))
+        fd, writer = os.pipe()
+        self.addCleanup(os.close, fd)
+        self.addCleanup(os.close, writer)
+        service = light.Light()
+        with patch.object(service.server, "connection", return_value=conn), \
+                patch.object(light, "capture", return_value=(50, 80, 100)) as capture, \
+                contextlib.redirect_stdout(io.StringIO()) as log:
+            service.configure(CONFIG)
+            service.step(fd)
+            service.next_sample = float("inf")
+            service.configure(json.dumps(dict(json.loads(CONFIG),allKeyboards=True)).encode())
+            service.step(fd)
+            self.assertEqual([d["name"] for d in service.status["keyboards"]],
+                             [lamp.name, "External", "Second"])
+            self.assertNotIn("private-serial", log.getvalue())
+            self.assertEqual([p[0] for p in outgoing(conn) if p[1] == 1050], [1,2])
+            self.assertEqual(lamp.update.call_args.args[0], service.rgb.last)
+            service.configure(CONFIG)
+            service.step(fd)
+            self.assertEqual([p[0] for p in outgoing(conn) if p[1] == 1050], [1,2,1,2])
+            self.assertIs(service.lamp, lamp)
+            self.assertIsNone(service.rgb)
+            capture.assert_called_once()
+            lamp.close.assert_not_called()
+            service.close()
+
+    def test_sdk_disconnect_and_reconnect_leave_native_lighting_steady(self):
+        self.find_lamp.return_value = Path("hidraw9")
+        lamp = Mock()
+        lamp.name = "ASUS TUF"
+        self.enterContext(patch.object(light.tuf_lamp, "TufLamp", return_value=lamp))
+        light.keyboard_devices.other_keyboard.return_value = True
+        first = self.peer(controller("Compact", active=0))
+        second = self.peer(controller("Compact", active=0, color=b"\x11\x33\xee\0"))
+        service = light.Light()
+        self.addCleanup(service.close)
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        with patch.object(service.server, "connection", side_effect=[first, light.Issue("server"), second]), \
+                patch.object(light, "capture") as capture, contextlib.redirect_stdout(io.StringIO()):
+            service.configure(b'{"allKeyboards":true,"style":"palette","color":"#1133ee","brightness":100}')
+            service.step(reader)
+            self.assertEqual(len(service.status["keyboards"]), 2)
+            first.reply(frame(0, 100))
+            service.sdk_lost()
+            service.sdk_due = 0
+            service.step(reader)
+            self.assertEqual((service.status["state"],service.status["sdk"]), ("sync","server"))
+            self.assertEqual(len(service.status["keyboards"]), 1)
+            lamp.close.assert_not_called()
+            service.sdk_due = 0
+            service.step(reader)
+            self.assertEqual(len(service.status["keyboards"]), 2)
+            self.assertEqual(service.status["color"], "#1133ee")
+            lamp.close.assert_not_called()
+            capture.assert_not_called()
+            service.close()
+            self.assertEqual(outgoing(second)[-1][2][-4:], SAVED)
+
+    def test_repeat_detection_until_owned_server_finishes_starting(self):
+        empty = self.peer()
+        empty.reply(frame(0, 40, word(3)) + frame(0, 0, word(0)))
+        keyboard = self.peer(controller("USB RGB", active=0))
+        service = light.Light()
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        service.server.child = Mock()
+        service.server.started = time.monotonic()
+        with patch.object(service.server, "connection", side_effect=[empty, keyboard]), \
+                patch.object(light, "capture", return_value=(75,85,105)) as capture, \
+                contextlib.redirect_stdout(io.StringIO()):
+            service.configure(b'{"output":"DP-1","allKeyboards":true,"start":true}')
+            service.step(reader)
+            self.assertEqual(service.status["state"], "detecting")
+            self.assertLess(service.sdk_due - time.monotonic(), 1)
+            capture.assert_not_called()
+            service.sdk_due = 0
+            service.step(reader)
+            self.assertEqual(service.status["device"], "USB RGB")
+            capture.assert_called_once()
+            service.server.child = None
+            service.close()
+
+    def test_disconnected_desktop_never_captures_until_an_external_keyboard_arrives(self):
+        no_keyboard = self.peer(controller("Sound card", kind=8))
+        keyboard = self.peer(controller("Keychron", active=0))
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        service = light.Light()
+        with patch.object(service.server, "connection", side_effect=[no_keyboard, keyboard]), \
+                patch.object(light,"capture",return_value=(22,30,80)) as capture, \
+                contextlib.redirect_stdout(io.StringIO()):
+            service.configure(b'{"output":"DP-1","allKeyboards":true}')
+            service.step(reader)
+            self.assertEqual(service.status["state"],"keyboard")
+            capture.assert_not_called()
+            light.keyboard_devices.signature.return_value = (("0003:0001:0002.0004",), ())
+            service.next_scan = 0
+            service.step(reader)
+            self.assertEqual(service.status["state"], "sync")
+            self.assertEqual(service.status["device"], "Keychron")
+            capture.assert_called_once()
+            service.close()
 
     def test_wallpaper_samples_once_per_revision_with_no_screen_access(self):
         conn = self.peer(controller(kind=light.LAPTOP))
@@ -368,10 +587,10 @@ class Protocol(unittest.TestCase):
             sample.assert_called_once()
             service.close()
 
-    def test_select_by_type_and_name_update_once_and_restore_original_mode(self):
+    def test_builtin_only_select_by_type_and_name_update_once_and_restore_original_mode(self):
         conn = self.peer(controller(kind=6), controller("Other keyboard"), controller())
         client = light.OpenRGB(conn)
-        client.detect()
+        client.detect(all_keyboards=False)
         client.update((15, 32, 255))
         client.update((15, 32, 255))
         client.close()
@@ -391,7 +610,8 @@ class Protocol(unittest.TestCase):
         for copies in (1, 2):
             with self.subTest(copies=copies):
                 conn = self.peer()
-                conn.reply(frame(0, 40, word(6)) + frame(0, 0, word(copies)) + frame(0, 1, laptop))
+                conn.reply(frame(0, 40, word(6)) + frame(0, 0, word(copies)) +
+                           b"".join(frame(i, 1, laptop) for i in range(copies)))
                 client = light.OpenRGB(conn)
                 client.detect()
                 self.assertEqual(client.device.name, "ASUS TUF Laptop Keyboard")
@@ -399,10 +619,10 @@ class Protocol(unittest.TestCase):
                 client.update((8, 99, 151))
                 client.close()
                 packets = outgoing(conn)
-                self.assertTrue(all(index == 0 for index, _, _ in packets))
-                self.assertEqual([code for _, code, _ in packets], [40, 50, 0, 1, 1101, 1050, 1050, 1101])
-                self.assertEqual(packets[5][2][-4:], b"\x08\x63\x97\0")
-                self.assertEqual(packets[6][2][-4:], SAVED)
+                self.assertTrue(all(index == 0 for index, code, _ in packets if code > 1000))
+                self.assertEqual([code for _, code, _ in packets], [40, 50, 0] + [1]*copies + [1101, 1050, 1050, 1101])
+                self.assertEqual(packets[-3][2][-4:], b"\x08\x63\x97\0")
+                self.assertEqual(packets[-2][2][-4:], SAVED)
 
     def test_owned_server_gets_a_read_barrier_after_restore(self):
         conn = self.peer(controller())
@@ -471,7 +691,7 @@ class Protocol(unittest.TestCase):
             conn = self.peer(dev)
             client = light.OpenRGB(conn)
             with self.assertRaisesRegex(light.Issue, code):
-                client.detect()
+                client.detect(all_keyboards=False)
             client.close()
             self.assertEqual([p[1] for p in outgoing(conn)], [40, 50, 0, 1])
         for packet in (frame(0, 40, word(2)), frame(3, 40), frame(0, 40)[:12] + word(2**30), frame(0, 1)):
@@ -703,9 +923,9 @@ esac''')
         configs = [json.loads(line) for line in log if line.startswith("{")]
         for cfg in configs:
             self.assertEqual(cfg.pop("calibration"), dict(saturation=100, minimum=0, red=100, green=100, blue=100))
-        self.assertEqual(configs[0], {"output":"eDP-1", "width":1920, "style":"dominant",
+        self.assertEqual(configs[0], {"output":"eDP-1", "width":1920, "style":"dominant","allKeyboards":True,
                                       "tempo":"normal", "brightness":80, "brighten":True, "start":True, "eco":False})
-        self.assertEqual(configs[-1], {"output":"DP-1", "width":2560, "style":"average",
+        self.assertEqual(configs[-1], {"output":"DP-1", "width":2560, "style":"average","allKeyboards":False,
                                        "tempo":"soft", "brightness":55, "brighten":False, "start":False, "eco":False})
         self.assertNotIn("unplugged", str(configs))
 
@@ -787,16 +1007,16 @@ esac''')
 
     def test_control_lamparray_status_and_manual_openrgb(self):
         env, entry = BENCH["stage"](self.home, control=True, count=0, settings={
-            "language":"ru", "keyboardLight":True, "lightStyle":"palette"})
+            "language":"ru", "keyboardLight":True, "lightHi75":True, "lightStyle":"palette"})
         env["KIROSHI_SECTION"] = "openrgb"
         BENCH["stub"](self.home/"bin/qs", r'''
 if [ "$6" = keyboardLight ]; then
     if /usr/bin/grep -q '"lightUseOpenRGB": true' "$HOME/kiroshi-control.json"; then
         echo '{"state":"sync","lamp":"disabled","device":"ASUS TUF Laptop Keyboard","output":"palette","color":"#b18d75"}'
-    elif /usr/bin/grep -q '"lightHi75": true' "$HOME/kiroshi-control.json"; then
-        echo '{"state":"sync","lamp":"active","hi75":"active","device":"ASUS TUF · LampArray","output":"palette","color":"#b18d75"}'
-    else
+    elif /usr/bin/grep -q '"lightAllKeyboards": false' "$HOME/kiroshi-control.json"; then
         echo '{"state":"sync","lamp":"active","device":"ASUS TUF · LampArray","output":"palette","color":"#b18d75"}'
+    else
+        echo '{"state":"sync","lamp":"active","device":"ASUS TUF · LampArray","output":"palette","color":"#b18d75","keyboards":[{"via":"lamp","name":"ASUS TUF · LampArray","state":"active"},{"via":"openrgb","name":"Keyboard RGB","state":"active"},{"via":"usb","name":"LEOBOG HI75","state":"active"}]}'
     fi
 fi''')
         entry.write_text(entry.read_text().replace("id: win\n", """id: win
@@ -816,20 +1036,21 @@ fi''')
                 const page = find("jump-openrgb")
                 if (!page?.connected || !find("keyboardLightOpenRGB")) return
                 const toggle = find("keyboardLightOpenRGB")
-                const hi75 = find("keyboardLightHi75")
+                const syncAll = find("keyboardLightAll")
                 if (step === 0) {
-                    check(page.directLamp && !toggle.checked && !find("keyboardLightServer"), "native by default")
+                    check(page.directLamp && !toggle.checked && !!find("keyboardLightServer"), "independent SDK")
+                    check(syncAll.checked && page.devices.length === 3, "legacy HI75 preference")
+                    check(find("keyboardLightStatus").text.includes("Подключено 3"), "active count")
+                    check(page.deviceState(page.devices[1]) === "OpenRGB" && !!find("keyboardLightDevices"), "list")
+                    syncAll.click()
+                    ++step
+                } else if (step === 1 && page.devices.length === 0) {
+                    check(!syncAll.checked && page.directLamp && !find("keyboardLightServer"), "built-in only")
                     check(find("keyboardLightStatus").text.includes("LampArray"), "driver displayed")
-                    check(!hi75.checked && !find("keyboardLightHi75Status"), "mirror opt-in")
-                    hi75.click()
+                    syncAll.click()
                     ++step
-                } else if (step === 1 && page.status?.hi75 === "active") {
-                    check(hi75.checked && page.directLamp && !toggle.checked, "independent USB mirror")
-                    check(find("keyboardLightHi75Status").text.includes("Повторяет цвет"), "mirror status")
-                    hi75.click()
-                    ++step
-                } else if (step === 2 && !page.status?.hi75) {
-                    check(!find("keyboardLightHi75Status") && page.directLamp, "keep ASUS active")
+                } else if (step === 2 && page.devices.length === 3) {
+                    check(syncAll.checked && page.directLamp, "keep ASUS active")
                     toggle.click()
                     ++step
                 } else if (step === 3 && !page.directLamp) {

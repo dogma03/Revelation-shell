@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Share the colour source across both keyboards and every bar.
+// Share the colour source across all keyboards and every bar.
 QtObject {
     id: light
     required property bool blocked
@@ -38,7 +38,7 @@ QtObject {
     readonly property string output: WidgetPrefs.lightFromScreen ? display?.name || "" : WidgetPrefs.lightStyle
     readonly property string config: !allowed || !output || (wallpaper && !image) ? "" : JSON.stringify({
         openrgb: WidgetPrefs.lightUseOpenRGB || undefined,
-        hi75: WidgetPrefs.lightHi75 || undefined,
+        allKeyboards: WidgetPrefs.lightAllKeyboards,
         output, width:WidgetPrefs.lightFromScreen ? Math.round(display?.width || 1920) : undefined,
         color:WidgetPrefs.lightStyle === "palette" ? WidgetPrefs.lightColors(Theme.accent, Theme.wal.scheme)[WidgetPrefs.lightSlot] : undefined,
         wallpaper:wallpaper ? image : undefined,

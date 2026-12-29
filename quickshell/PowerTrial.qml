@@ -48,7 +48,7 @@ QtObject {
                      "asciiArtwork","asciiLowBattery","asciiRepel","asciiClock","asciiMusic","asciiTransition"].filter(key => WidgetPrefs.ascii(key)),
             lighting: WidgetPrefs.keyboardLight && !WidgetPrefs.ultraSaving ? [WidgetPrefs.lightStyle,WidgetPrefs.lightSlot,WidgetPrefs.lightTempo,
                 WidgetPrefs.lightBrightness,WidgetPrefs.lightBrighten,WidgetPrefs.lightCalibration,
-                WidgetPrefs.lightNotifications,WidgetPrefs.lightLayout,WidgetPrefs.lightUseOpenRGB,WidgetPrefs.lightHi75] : [],
+                WidgetPrefs.lightNotifications,WidgetPrefs.lightLayout,WidgetPrefs.lightUseOpenRGB,WidgetPrefs.lightAllKeyboards] : [],
             motion:[WidgetPrefs.asciiSpeed,WidgetPrefs.asciiDensity,WidgetPrefs.systemScan],
             shade:WidgetPrefs.panelShade, rotate:WidgetPrefs.rotateWallpaper,
             bar:WidgetPrefs.barGroups.map(group => group.join(",")).join("/"),

@@ -204,7 +204,7 @@ class DesktopArchive(Sandbox):
 
     def test_screen_capture_requires_local_opt_in_for_both_archive_formats(self):
         arch = ROOT / "arch/personal.py"
-        self.pref.write_text('{"keyboardLight":true,"lightHi75":true,"lightBrightness":55}')
+        self.pref.write_text('{"keyboardLight":true,"lightHi75":true,"lightAllKeyboards":true,"lightBrightness":55}')
         for legacy in (False, True):
             with self.subTest(legacy=legacy):
                 member = "preferences.json" if legacy else "settings/kiroshi-control.json"

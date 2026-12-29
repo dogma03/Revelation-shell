@@ -1,4 +1,5 @@
-"""Screen, wallpaper or palette lighting for ASUS TUF and an optional USB Hi75."""
+"""Shared screen, wallpaper and palette lighting for connected RGB keyboards."""
+from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
 import json
@@ -17,7 +18,7 @@ import time
 
 # Quickshell launches this script with Python's isolated mode.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import hi75
+import keyboard_devices
 import tuf_lamp
 sys.path.pop(0)
 
@@ -71,6 +72,9 @@ class Keyboard:
     modes: list
     colors: bytes
     identity: bytes = field(repr=False)
+    location: str = field(repr=False)
+    mode_colors: int = 0
+    last: tuple | None = None
 
     @property
     def count(self):
@@ -79,42 +83,74 @@ class Keyboard:
     def solid(self, color):
         return (bytes(color) + b"\0") * self.count
 
+    def solid_mode(self, color):
+        # These keyboards take a colour palette in UpdateMode instead of
+        # UpdateLEDs. Preserve every other (including vendor-specific) field.
+        record = self.modes[self.direct]
+        return record[:-4*self.mode_colors] + (bytes(color) + b"\0") * self.mode_colors
 
-def keyboard(data, index):
-    """Read only the target keyboard. Never report serial, location or other devices."""
+    def matches(self, previous):
+        if (previous.last is None or self.active != self.direct or self.direct != previous.direct
+                or self.count != previous.count or self.mode_colors != previous.mode_colors):
+            return False
+        modes = previous.modes.copy()
+        if self.mode_colors:
+            modes[self.direct] = previous.solid_mode(previous.last)
+        elif self.colors != previous.solid(previous.last):
+            return False
+        return self.modes == modes
+
+
+def keyboard(data, index, *, all_keyboards=True, native_tuf=False):
+    """Select by SDK type. Laptop controllers may also drive unrelated case lighting."""
     cur = Packet(data)
     if cur.u32() != len(data):
         raise Issue("protocol")
-    if cur.u32() not in (KEYBOARD, LAPTOP):
+    kind = cur.u32()
+    if kind not in (KEYBOARD, LAPTOP):
         return None
-    name = cur.text()
-    if name.strip().casefold() not in NAMES:
+    name = cur.text().strip()
+    builtin = name.casefold() in NAMES
+    if (builtin and native_tuf) or (not builtin and not all_keyboards):
         return None
-    for _ in range(5):  # vendor, description, version, serial, location
+    if kind == LAPTOP and not builtin and not re.search(r"\bkeyboard\b", name, re.I):
+        return None
+    for _ in range(4):  # vendor, description, version, serial
         cur.take(cur.u16())
-    identity = data[8:cur.pos]  # Only used in memory to recognise a re-enumerated keyboard.
+    location = cur.text().strip()
+    identity = data[8:cur.pos]  # Used in memory only, never passed to IPC.
     total, active = cur.u16(), cur.u32()
     if total > 256 or active >= total:
         raise Issue("mode")
-    modes, direct = [], None
+    modes, choices = [], []
     for i in range(total):
         start = cur.pos
-        label = cur.text()
-        # Preserve the exact mode's value, flags, ranges, speed, brightness,
-        # direction, colour mode and palette for a non-persistent restore.
-        cur.take(12 * 4)
-        cur.take(4 * cur.u16())
+        label = cur.text().strip().casefold()
+        fields = struct.unpack("<12I", cur.take(12*4))
+        flags, color_mode = fields[1], fields[11]
+        colors = cur.u16()
+        cur.take(4*colors)
         modes.append(data[start:cur.pos])
-        if label.strip().casefold() == "direct":
-            direct = i
-    if direct is None:
+        # MODE_FLAG_AUTOMATIC_SAVE. Never stream into persistent storage.
+        if flags & (1 << 9):
+            continue
+        if label == "direct":
+            choices.append((0, i, 0))
+        elif all_keyboards and label in ("static", "solid", "fixed", "custom", "per-key",
+                                         "per led", "per-led", "single color", "software"):
+            if flags & (1 << 5) and color_mode == 1:
+                choices.append((1, i, 0))
+            elif flags & (1 << 6) and color_mode == 2 and 1 <= colors <= 2048:
+                choices.append((2, i, colors))
+    if not choices:
         raise Issue("mode")
+    _, direct, mode_colors = min(choices)
     for _ in range(cur.u16()):
         cur.take(cur.u16())  # name
         cur.take(16)  # type, min, max, count
         cur.take(cur.u16())  # optional matrix
     count = cur.u16()
-    if not 1 <= count <= 2048:
+    if count > 2048 or (not count and not mode_colors):
         raise Issue("mode")
     for _ in range(count):
         cur.take(cur.u16())
@@ -124,18 +160,23 @@ def keyboard(data, index):
     colors = cur.take(4 * count)
     if cur.pos != len(data):
         raise Issue("protocol")
-    return Keyboard(index, name, active, direct, modes, colors, identity)
+    # Some SDKs expose control characters in model strings.
+    title = " ".join(name.split())[:96] or "OpenRGB"
+    return Keyboard(index, title, active, direct, modes, colors, identity, location, mode_colors)
 
 
 class OpenRGB:
     def __init__(self, connection):
         self.sock = connection
-        self.device = None
-        self.original = None
-        self.changed = False
+        self.devices = []
+        self.skipped = 0
         self.stale = False
         self.last = None
         self.reapply = False
+
+    @property
+    def device(self):
+        return self.devices[0] if self.devices else None
 
     def send(self, index, kind, body=b""):
         self.sock.sendall(HEADER.pack(b"ORGB", index, kind, len(body)) + body)
@@ -159,7 +200,7 @@ class OpenRGB:
             raise Issue("protocol")
         return self.read(size)
 
-    def detect(self, previous=None):
+    def detect(self, previous=None, *, all_keyboards=True, native_tuf=False, native_nodes=(), allow_empty=False):
         version = self.request(0, VERSION, INT.pack(3))
         if len(version) != 4 or INT.unpack(version)[0] < 3:
             raise Issue("protocol")
@@ -167,63 +208,90 @@ class OpenRGB:
         result = self.request(0, COUNT)
         if len(result) != 4 or INT.unpack(result)[0] > 256:
             raise Issue("protocol")
+        seen = set()
+        reason = "keyboard"
         for index in range(INT.unpack(result)[0]):
-            candidate = keyboard(self.request(index, DATA, INT.pack(3)), index)
-            if candidate:
-                self.device = self.original = candidate
-                if previous:
-                    original, last = previous
-                    # A USB hotplug can move the same keyboard to a new index.
-                    # Keep its original state only while our last colour is intact.
-                    if (candidate.identity == original.identity and candidate.modes == original.modes
-                            and candidate.active == candidate.direct and candidate.colors == original.solid(last)):
-                        self.original, self.last = previous
-                        self.changed = True
-                return
-        raise Issue("keyboard")
+            record = self.request(index, DATA, INT.pack(3))
+            try:
+                candidate = keyboard(record, index, all_keyboards=all_keyboards, native_tuf=native_tuf)
+            except Issue as exc:
+                # An incompatible profile on one keyboard must not block the others.
+                self.skipped += 1
+                reason = str(exc)
+                continue
+            if not candidate:
+                continue
+            location = candidate.location
+            if native_nodes and any(part in native_nodes for part in location.split("/")):
+                continue
+            # Duplicate ASUS WMI entries refer to the same built-in controller.
+            # A generic "USB" location isn't a physical port. Keep both
+            # keyboards even if they report identical names and no serial.
+            key = "tuf" if candidate.name.casefold() in NAMES else candidate.identity
+            if key in seen and (key == "tuf" or "/" in location):
+                continue
+            seen.add(key)
+            self.devices.append(candidate)
+            if not all_keyboards:
+                break
+        if previous:
+            counts = Counter(d.identity for d in self.devices)
+            for i, candidate in enumerate(self.devices):
+                original = previous.get(candidate.identity)
+                if original and counts[candidate.identity] == 1 and candidate.matches(original):
+                    # Retain the baseline only if the colour still belongs to us.
+                    original.index = candidate.index
+                    self.devices[i] = original
+        if not self.devices and not allow_empty:
+            raise Issue(reason)
+        return "active" if self.devices else reason
 
-    def mode(self, index):
-        record = self.device.modes[index]
-        self.send(self.device.index, MODE, struct.pack("<II", 8+len(record), index) + record)
-
-    def leds(self, colors):
-        self.send(self.device.index, LEDS, struct.pack("<IH", 6+len(colors), self.device.count) + colors)
-
-    def readable(self):
-        # No replies are expected while streaming. A hotplug notification
-        # invalidates every numeric device index, including the old keyboard.
-        return bool(select.select([self.sock], [], [], 0)[0])
-
-    def update(self, color):
-        if self.stale or self.readable():
+    def live(self):
+        # SDK v3 indexes are invalid from the first pending hotplug notice.
+        if self.stale or select.select([self.sock], [], [], 0)[0]:
             self.stale = True
             raise Issue("detecting")
-        if self.last == color and not self.reapply:
-            return
-        # The SDK stores the last command, not the physical state. The
-        # controller can reset without a hotplug or a change of palette.
-        if self.reapply or (not self.changed and self.device.direct != self.device.active):
-            self.mode(self.device.direct)
-        self.changed = True
-        self.leds(self.device.solid(color))
+
+    def mode(self, device, index, record=None):
+        self.live()
+        record = record or device.modes[index]
+        self.send(device.index, MODE, struct.pack("<II", 8+len(record), index) + record)
+
+    def leds(self, device, colors):
+        self.live()
+        self.send(device.index, LEDS, struct.pack("<IH", 6+len(colors), device.count) + colors)
+
+    def update(self, color):
+        self.live()
+        for device in self.devices:
+            if device.last == color and not self.reapply:
+                continue
+            if device.mode_colors:
+                self.mode(device, device.direct, device.solid_mode(color))
+            else:
+                if self.reapply or (device.last is None and device.direct != device.active):
+                    self.mode(device, device.direct)
+                self.leds(device, device.solid(color))
+            device.last = color
         self.last = color
         self.reapply = False
 
     def close(self, managed=False):
+        changed = [device for device in self.devices if device.last is not None]
         try:
-            if self.changed:
-                if self.stale or self.readable():
-                    return (self.original, self.last) if self.last is not None else None
-                self.leds(self.original.colors)
-                if self.original.active != self.original.direct:
-                    self.mode(self.original.active)
-                if managed:
-                    # Updates have no acknowledgement. Let our server process
-                    # both packets before terminating it on shutdown.
-                    self.sock.settimeout(0.4)
-                    self.request(0, COUNT)
+            for device in changed:
+                if not device.mode_colors:
+                    self.leds(device, device.colors)
+                if device.mode_colors or device.active != device.direct:
+                    self.mode(device, device.active)
+            if changed and managed:
+                # Give our server time to process all restores before stopping it.
+                self.sock.settimeout(0.4)
+                self.request(0, COUNT)
         except (Issue, OSError):
-            pass
+            # Don't write to stale indexes. New detection will verify each identity.
+            counts = Counter(d.identity for d in self.devices)
+            return {d.identity: d for d in changed if counts[d.identity] == 1}
         finally:
             self.sock.close()
 
@@ -420,7 +488,7 @@ def settings(data):
         return value if type(value) is int and 0 <= value <= maximum else default
     return dict(output=output,
                 openrgb=data.get("openrgb") is True,
-                hi75=data.get("hi75") is True,
+                all_keyboards=data.get("allKeyboards", data.get("hi75")) is True,
                 palette=hex_color(data.get("color")) if style == "palette" else None,
                 wallpaper=wallpaper,
                 calibration=dict(minimum=setting("minimum", 0, 100), saturation=setting("saturation", 100, 200),
@@ -503,8 +571,12 @@ class Light:
         self.rgb = None
         self.lamp = None
         self.lamp_status = ""
-        self.mirror = None
-        self.mirror_failed = False
+        self.native = keyboard_devices.Native()
+        self.hardware = None
+        self.initialized = False
+        self.next_scan = self.sdk_due = self.deferred = math.inf
+        self.sdk_state = ""
+        self.force_sdk = False
         self.interrupted = None
         self.current = self.target = None
         self.sampled = None
@@ -515,12 +587,11 @@ class Light:
         self.status = None
 
     @property
-    def driver(self):
-        return self.lamp or self.rgb
+    def available(self):
+        return bool(self.lamp or (self.rgb and self.rgb.device) or self.native.ready)
 
     def connect(self):
-        # Some TUF laptops expose a working LampArray AND a legacy WMI
-        # controller which acknowledges RGB writes with no visible result.
+        # The built-in WMI adapter may acknowledge writes without lighting up.
         node = tuf_lamp.find_device()
         self.lamp_status = ""
         if node and self.config["openrgb"]:
@@ -533,65 +604,143 @@ class Light:
                 self.lamp_status = "access"
             except OSError:
                 self.lamp_status = "unavailable"
-        if self.lamp:
+        if self.config["all_keyboards"]:
+            self.scan()
+        elif self.lamp:
             self.server.close()
-            self.current = None
         else:
-            self.rgb = OpenRGB(self.server.connection(self.config["start"]))
-            self.rgb.detect(self.interrupted)
+            self.connect_sdk()
+        if not self.lamp and self.rgb and self.rgb.device and self.rgb.device.count:
             self.current = tuple(self.rgb.device.colors[:3])
-        self.interrupted = None
+        self.initialized = True
         self.next_sample = 0
         self.previous = time.monotonic()-0.1
 
+    def drop_sdk(self, *, stale=False):
+        if self.rgb:
+            self.rgb.stale |= stale
+            saved = self.rgb.close(managed=self.server.child is not None)
+            if self.rgb.device:
+                self.interrupted = saved
+            self.rgb = None
+
+    def connect_sdk(self):
+        multi = self.config["all_keyboards"]
+        # Check for an existing local server even when native drivers suffice.
+        # Only spin up OpenRGB when a keyboard might actually need it.
+        needed = (self.force_sdk or self.native.extra_keyboard
+                  or (not self.lamp and (bool(self.lamp_status) or not self.native.outputs))
+                  or bool(self.native.errors) or any(m.state in ("unsupported", "access", "error")
+                                                    for m in self.native.mirrors))
+        self.force_sdk = False
+        self.sdk_due = math.inf
+        try:
+            self.rgb = OpenRGB(self.server.connection(self.config["start"] and needed))
+            self.sdk_state = self.rgb.detect(self.interrupted, all_keyboards=multi,
+                                             native_tuf=bool(self.lamp), native_nodes=self.native.owned,
+                                             allow_empty=multi)
+            if (not self.rgb.device and needed and self.server.child
+                    and time.monotonic() - self.server.started < 12):
+                # Some servers start listening before enumerating USB devices.
+                self.drop_sdk()
+                self.sdk_state = "detecting"
+                self.sdk_due = time.monotonic() + .6
+                return
+            self.interrupted = None
+            if self.sdk_state == "keyboard" and not needed:
+                self.sdk_state = ""
+        except (Issue, OSError) as exc:
+            self.drop_sdk()
+            if not multi:
+                raise
+            code = str(exc) if isinstance(exc, Issue) else "server"
+            self.sdk_state = code if needed else ""
+            if needed or self.server.child:
+                delay = .6 if code in ("starting", "detecting") else 10
+                self.sdk_due = time.monotonic() + delay
+
+    def scan(self, *, retry=False):
+        self.next_scan = time.monotonic() + 4
+        signature = keyboard_devices.signature()
+        changed = signature != self.hardware
+        if not (retry or changed or self.native.errors):
+            return False
+        self.hardware = signature
+        before = self.native.owned
+        self.native.scan(retry=retry)
+        if changed or retry or before != self.native.owned:
+            # Preserve each matching baseline, but never address an old index.
+            self.drop_sdk(stale=True)
+            self.connect_sdk()
+            if retry and self.rgb:
+                self.rgb.reapply = True
+        return True
+
     def report(self, state, color=None):
         data = {"state": state, "output": self.config["output"], "managed": self.server.child is not None}
+        devices = []
         if self.lamp_status:
             data["lamp"] = self.lamp_status
         if self.lamp:
-            data["device"] = self.lamp.name
-        elif self.rgb and self.rgb.device:
-            data["device"] = self.rgb.device.name
+            devices.append(dict(name=self.lamp.name, via="lamp", state="active"))
+        if self.config["all_keyboards"]:
+            devices.extend(self.native.list())
+            if self.native.mirrors:
+                data["hi75"] = self.native.mirrors[0].state
+            if self.sdk_state:
+                data["sdk"] = self.sdk_state
+        if self.rgb:
+            devices.extend(dict(name=d.name, via="openrgb", state="active") for d in self.rgb.devices)
+            if self.rgb.skipped:
+                data["skipped"] = self.rgb.skipped
+        if devices:
+            data["keyboards"] = devices
+            data["device"] = next((d["name"] for d in devices if d["state"] == "active"), devices[0]["name"])
         if color is not None:
             data["color"] = "#" + bytes(color).hex()
-        self.publish(data)
-
-    def publish(self, data):
-        if self.mirror:
-            data = dict(data, hi75=self.mirror.state)
-        elif self.mirror_failed:
-            data = dict(data, hi75="error")
         if data != self.status:
             print(json.dumps(data, separators=(",", ":")), flush=True)
             self.status = data
 
     def update(self, color):
-        self.driver.update(color)
-        if self.mirror:
-            self.mirror.update(color)
-        elif self.config["hi75"] and not self.mirror_failed:
+        if self.lamp:
             try:
-                self.mirror = hi75.Mirror(color)
-            except (OSError, RuntimeError):
-                self.mirror_failed = True
+                self.lamp.update(color)
+            except OSError:
+                if not self.config["all_keyboards"]:
+                    raise
+                self.lamp.close()
+                self.lamp = None
+                self.lamp_status = "unavailable"
+                self.hardware = None
+                self.next_scan = 0
+        if self.rgb and self.rgb.device:
+            try:
+                self.rgb.update(color)
+            except (Issue, OSError):
+                if not self.config["all_keyboards"]:
+                    raise
+                self.sdk_lost()
+        self.deferred = self.native.update(color)
 
-    def stop_mirror(self):
-        if self.mirror:
-            self.mirror.close()
-            self.mirror = None
-        self.mirror_failed = False
+    def sdk_lost(self):
+        self.drop_sdk(stale=True)
+        self.sdk_state = "detecting"
+        self.sdk_due = time.monotonic() + .5
+        self.next_step = 0
 
     def disconnect(self):
-        self.stop_mirror()
+        self.native.close()
+        self.hardware = None
+        self.force_sdk = False
+        self.initialized = False
+        self.next_scan = self.sdk_due = self.deferred = math.inf
+        self.sdk_state = ""
         if self.lamp:
             self.lamp.close()
             self.lamp = None
             self.lamp_status = ""
-        if self.rgb:
-            interrupted = self.rgb.close(managed=self.server.child is not None)
-            if self.rgb.device:
-                self.interrupted = interrupted
-            self.rgb = None
+        self.drop_sdk()
         self.current = self.target = None
         self.sampled = self.cue = None
         self.still = 0
@@ -605,36 +754,49 @@ class Light:
             if not self.config:
                 return
             self.cue = None
-            if self.mirror_failed or (self.mirror and self.mirror.state != "active"):
-                self.stop_mirror()
-            if self.lamp_status in ("access", "unavailable"):
-                self.disconnect()  # The user may have just installed the udev rule.
-            elif self.driver:
-                self.driver.reapply = True
-            if self.config["style"] == "wallpaper":
-                wallpaper_colors.cache_clear()
             if self.server.child and self.server.child.poll() is not None:
                 self.server.close()
+            if self.lamp_status in ("access", "unavailable"):
+                self.disconnect()  # The user may have just installed the udev rule.
+            if self.lamp:
+                self.lamp.reapply = True
+            if self.rgb:
+                self.rgb.reapply = True
+            if self.config["all_keyboards"]:
+                self.force_sdk = True
+                self.next_scan = 0
+                for device in self.native.outputs.values():
+                    device.reapply = True
+            if self.config["style"] == "wallpaper":
+                wallpaper_colors.cache_clear()
         else:
             data = json.loads(line)
             if isinstance(data, dict) and "event" in data:
                 self.flash(data["event"], data.get("color"))
                 return
             config = settings(data)
-            if not config["hi75"]:
-                self.stop_mirror()
-            if (self.driver and self.sampled is not None and self.target is not None and self.config
-                    and config["hi75"] != self.config["hi75"]
-                    and config == dict(self.config, hi75=config["hi75"])):
-                # Attaching a second keyboard only needs the current colour.
-                self.config = config
-                self.status = None
-                self.next_step = 0
-                return
-            if self.config and (config["openrgb"] != self.config["openrgb"]
-                                or (self.config["start"] and not config["start"] and self.server.child)):
+            if self.config and config["openrgb"] != self.config["openrgb"]:
                 self.close()
-            if (self.driver and self.sampled is not None and self.config and
+            if self.config and (config["all_keyboards"] != self.config["all_keyboards"]
+                                or config["start"] != self.config["start"]):
+                self.drop_sdk()
+                if not config["start"] or (not config["all_keyboards"] and self.lamp):
+                    self.server.close()
+                self.sdk_state = ""
+                self.sdk_due = math.inf
+                self.hardware = None
+                self.next_scan = 0 if config["all_keyboards"] else math.inf
+                if not config["all_keyboards"]:
+                    self.native.close()
+                    self.initialized = bool(self.lamp)
+                if (self.initialized and self.sampled is not None and self.target is not None
+                        and config == dict(self.config, all_keyboards=config["all_keyboards"], start=config["start"])):
+                    # Changing outputs does not invalidate a captured frame.
+                    self.config = config
+                    self.status = None
+                    self.next_step = 0
+                    return
+            if (self.available and self.sampled is not None and self.config and
                     self.config["calibration"] != config["calibration"] and
                     all(config[k] == self.config[k] for k in config if k != "calibration")):
                 # Reuse the current sample during a slider drag. No extra captures.
@@ -647,12 +809,14 @@ class Light:
             self.config = config
             self.sampled = None
             self.cue = None
+        if self.config["all_keyboards"] and self.hardware is None:
+            self.next_scan = 0
         self.status = None  # Control also requests a fresh report for an unchanged colour.
         self.still = 0
         self.next_sample = self.next_step = 0
 
     def flash(self, kind, value):
-        if not self.driver or self.target is None or kind not in ("notice", "layout"):
+        if not self.available or self.target is None or kind not in ("notice", "layout"):
             return
         now = time.monotonic()
         if kind == "notice":
@@ -665,8 +829,22 @@ class Light:
 
     def step(self, input_fd):
         config = self.config
-        if not self.driver:
+        if not self.initialized:
             self.connect()
+        now = time.monotonic()
+        if now >= self.next_scan:
+            changed = self.scan(retry=self.force_sdk)
+            if not changed and now < min(self.next_step, self.sdk_due):
+                return
+        if now >= self.sdk_due:
+            self.connect_sdk()
+        if not self.available:
+            # Don't capture a desktop if no keyboard can receive a colour.
+            waiting = any(m.state == "connecting" for m in self.native.mirrors)
+            self.report("detecting" if waiting else self.sdk_state or "keyboard")
+            self.next_step = math.inf
+            self.cue = None
+            return
         interval, fade = TEMPO[config["tempo"]]
         if config["eco"]:
             interval, fade = 1.5, 0.7
@@ -703,25 +881,31 @@ class Light:
             frame = overlay(actual, color, kind, now-started)
             if frame is not None:
                 self.update(frame)
-                self.next_step = now + (0.10 if config["eco"] else 0.05)
+                self.next_step = min(self.deferred, now + (0.10 if config["eco"] else 0.05))
                 return
             self.cue = None
         self.update(actual)
-        if sample or actual == self.target:
+        if not self.available:
+            self.report(self.sdk_state or "keyboard")
+            self.next_step = math.inf
+            return
+        if sample or actual == self.target or not self.status:
             self.report("sync", actual)
         self.next_step = self.next_sample if actual == self.target else min(
             self.next_sample, now + (0.25 if config["eco"] else 0.1))
+        self.next_step = min(self.next_step, self.deferred)
 
     def run(self, fd):
         buf = b""
         while True:
             sockets = [fd]
-            if self.rgb:
+            if self.rgb and (not self.status or self.status["state"] not in ("wallpaper", "pillow")):
                 sockets.append(self.rgb.sock)
-            if self.mirror:
-                sockets.append(self.mirror.reader)
-            wait = (max(0, self.next_step - time.monotonic())
-                    if self.config and math.isfinite(self.next_step) else None)
+            mirrors = self.native.mirrors
+            sockets.extend(m.reader for m in mirrors)
+            deadline = min(self.next_step, self.next_scan, self.sdk_due)
+            wait = (max(0, deadline - time.monotonic())
+                    if self.config and math.isfinite(deadline) else None)
             ready = select.select(sockets, [], [], wait)[0]
             if fd in ready:
                 chunk = os.read(fd, 8192)
@@ -736,29 +920,42 @@ class Light:
                 if len(buf) > 4096:
                     return
                 continue
-            if self.mirror and self.mirror.reader in ready:
-                # Only connection changes arrive here. No extra captures,
-                # ASUS writes or periodic IPC for static colours.
-                if not os.read(self.mirror.reader, 4096):
-                    self.stop_mirror()
-                    self.mirror_failed = True
-                if self.status:
-                    self.publish(self.status)
+            if self.rgb and self.rgb.sock in ready:
+                if self.config["all_keyboards"]:
+                    self.sdk_lost()
+                else:
+                    self.rgb.stale = True
+                    self.disconnect()
+                    self.next_step = time.monotonic()+0.5
+                    self.report("detecting")
                 continue
             if ready:
-                self.rgb.stale = True
-                self.disconnect()
-                self.next_step = time.monotonic()+0.5
-                self.report("detecting")
+                for mirror in mirrors:
+                    if mirror.reader not in ready:
+                        continue
+                    if not os.read(mirror.reader, 4096):
+                        self.native.remove(mirror.node)
+                        self.hardware = None
+                    if mirror.state in ("access", "unsupported", "error"):
+                        self.hardware = None
+                        self.next_scan = 0
+                    if (mirror.state == "ready" and mirror.packet is None) or not self.available:
+                        self.next_step = 0
+                    elif self.status and self.status["state"] == "sync":
+                        self.report("sync", hex_color(self.status["color"]))
                 continue
             try:
                 self.step(fd)
             except (Issue, OSError) as exc:
                 code = str(exc) if isinstance(exc, Issue) else ("lamp" if self.lamp else "server")
                 if code in ("wallpaper", "pillow"):
-                    self.stop_mirror()
-                    # Keep the current light steady and the SDK connected.
-                    # Wait for a new frame or Retry, never sample the screen.
+                    # Keep steady outputs and the SDK connected. Stop continuous
+                    # USB traffic and wait for a new wallpaper or a manual retry.
+                    for mirror in self.native.mirrors:
+                        self.native.remove(mirror.node)
+                    self.hardware = None
+                    self.next_scan = self.sdk_due = math.inf
+                    self.target = self.sampled = None
                     self.report(code)
                     self.next_step = self.next_sample = math.inf
                     continue

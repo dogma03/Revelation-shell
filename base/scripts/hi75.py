@@ -91,11 +91,14 @@ def model(fd):
 class Mirror:
     """Send only the most recent colour. Wake the main loop on state changes."""
 
-    def __init__(self, color):
+    name = "LEOBOG HI75"
+
+    def __init__(self, color, node=None):
         import threading
+        self.node = node
         self.state = "connecting"
         self.color = color
-        self.packet = frame(color)
+        self.packet = frame(color) if color is not None else None
         self.stop = threading.Event()
         self.reader, self.writer = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
         self.thread = threading.Thread(target=self._run, name="hi75", daemon=True)
@@ -124,7 +127,8 @@ class Mirror:
         found = list(candidates())
         if not found:
             return "missing"
-        wired = [node for node, version in found if version == VERSION]
+        wired = [node for node, version in found
+                 if version == VERSION and (self.node is None or self.node == node)]
         if not wired:
             return "unsupported"
         if len(wired) != 1:
@@ -134,8 +138,11 @@ class Mirror:
             if model(fd) != MODEL:
                 return "unsupported"
             while not self.stop.is_set():
-                send(fd, self.packet)
-                self._notify("active")
+                if self.packet is None:
+                    self._notify("ready")
+                else:
+                    send(fd, self.packet)
+                    self._notify("active")
                 self.stop.wait(INTERVAL)
         finally:
             os.close(fd)
@@ -156,6 +163,10 @@ class Mirror:
                 if self.stop.is_set():
                     return
                 self._notify(state)
+                if self.node is not None and state in ("missing", "unsupported"):
+                    # The inventory owns removal and re-enumeration for this path.
+                    self.stop.wait()
+                    return
                 self.stop.wait(5 if state in ("missing", "error", "busy") else 20)
         finally:
             os.close(self.writer)

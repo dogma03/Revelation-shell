@@ -26,7 +26,7 @@ FONTS = {".otf", ".ttf", ".ttc", ".otc", ".woff", ".woff2", ".pcf"}
 MANGO = {".conf", ".ini", ".json", ".toml"}
 PREFS = "settings/kiroshi-control.json"
 # Never activate a personal lock picture, monitoring, screen capture or USB lighting on import.
-LOCAL_OPT_INS = ("asciiPhoto", "memoryTracking", "keyboardLight", "lightHi75")
+LOCAL_OPT_INS = ("asciiPhoto", "memoryTracking", "keyboardLight", "lightHi75", "lightAllKeyboards")
 SELECTED = "state/wallpaper"
 FILES = {
     PREFS: CONFIG / "kiroshi-control.json",

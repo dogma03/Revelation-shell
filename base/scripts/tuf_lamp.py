@@ -1,4 +1,4 @@
-"""ASUS TUF I²C LampArray. Only HID lighting feature reports, never input events."""
+"""HID LampArray transport and the specific ASUS TUF I²C detection rules."""
 import fcntl
 import os
 from pathlib import Path
@@ -49,12 +49,16 @@ def feature(fd, report, *, read=False):
     return bytes(buf)
 
 
-class TufLamp:
-    name = "ASUS TUF · LampArray"
-
-    def __init__(self, node):
+class KeyboardLamp:
+    """Use only the standard attributes, control and contiguous range features."""
+    def __init__(self, node, identity, reports, name, *, internal=False):
+        attributes_id, self.range_id, self.control_id = reports
+        self.name = name
+        self.node = node
         major, minor = map(int, (node / "dev").read_text().strip().split(":"))
-        self.fd = os.open("/dev/" + node.name, os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
+        # External lighting collections can share an interface with key events.
+        access = os.O_RDWR if internal else os.O_WRONLY
+        self.fd = os.open("/dev/" + node.name, access | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
         self.changed = False
         self.last = None
         self.reapply = False
@@ -63,12 +67,14 @@ class TufLamp:
             if not stat.S_ISCHR(dev.st_mode) or dev.st_rdev != os.makedev(major, minor):
                 raise OSError("device changed")
             info = fcntl.ioctl(self.fd, 0x80084803, bytes(8))  # HIDIOCGRAWINFO
-            if struct.unpack("<IHH", info) != DEVICE:
+            if struct.unpack("<IHH", info) != identity:
                 raise OSError("unexpected HID identity")
-            attributes = feature(self.fd, bytes([0x41])+bytes(ATTRIBUTES.size-1), read=True)
+            if not internal:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            attributes = feature(self.fd, bytes([attributes_id])+bytes(ATTRIBUTES.size-1), read=True)
             _, self.count, _, _, _, self.kind, self.interval = ATTRIBUTES.unpack(attributes)
-            if self.count != 1 or self.kind != 1:
-                raise OSError(f"unsupported LampArray count={self.count} kind={self.kind}")
+            if self.kind != 1 or not self.count or (internal and self.count != 1):
+                raise UnsupportedLamp(f"unsupported LampArray count={self.count} kind={self.kind}")
         except BaseException:
             os.close(self.fd)
             raise
@@ -77,20 +83,29 @@ class TufLamp:
         if self.last == color and not self.reapply:
             return
         if not self.changed or self.reapply:
-            feature(self.fd, b"\x46\x00")  # Give the host control of the lights.
+            feature(self.fd, bytes([self.control_id, 0]))  # Give the host control of the lights.
             self.changed = True
-        feature(self.fd, RANGE.pack(0x45, 1, 0, 0, *color, 255))
+        feature(self.fd, RANGE.pack(self.range_id, 1, 0, self.count-1, *color, 255))
         self.last = color
         self.reapply = False
 
     def close(self, restore=True):
         try:
             if self.changed and restore:
-                feature(self.fd, b"\x46\x01")  # Return control to the firmware.
+                feature(self.fd, bytes([self.control_id, 1]))  # Return control to the firmware.
         except OSError:
             pass
         finally:
             os.close(self.fd)
+
+
+class UnsupportedLamp(OSError):
+    """A valid lighting controller that is not a compatible keyboard."""
+
+
+class TufLamp(KeyboardLamp):
+    def __init__(self, node):
+        super().__init__(node, DEVICE, (0x41, 0x45, 0x46), "ASUS TUF · LampArray", internal=True)
 
 
 def main(action):

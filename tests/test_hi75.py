@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("lighting_usb", ROOT / "base/scripts/keyboard-light.py")
 light = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(light)
-usb = light.hi75
+usb = light.keyboard_devices.hi75
 TONE = (177, 141, 117)
 PACKET = bytes.fromhex("06 08 00 00 01 00 7a 01") + bytes(TONE) * 96 + bytes(224)
 PALETTE = dict(style="palette", color="#b18d75", brightness=100, hi75=True)
@@ -118,7 +118,10 @@ class Stream(unittest.TestCase):
         self.lamp.name = "ASUS TUF"
         self.enterContext(patch.object(light.tuf_lamp, "find_device", return_value=True))
         self.enterContext(patch.object(light.tuf_lamp, "TufLamp", return_value=self.lamp))
-        self.enterContext(patch.object(light.Server, "connection", side_effect=AssertionError("SDK not needed")))
+        self.enterContext(patch.object(light.keyboard_devices, "lamp_candidates", return_value=[]))
+        self.enterContext(patch.object(light.keyboard_devices, "led_candidates", return_value=[]))
+        self.enterContext(patch.object(light.keyboard_devices, "other_keyboard", return_value=False))
+        self.server = self.enterContext(patch.object(light.Server, "connection", side_effect=light.Issue("server")))
         self.capture = self.enterContext(patch.object(light, "capture", return_value=TONE))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
@@ -166,7 +169,8 @@ class Stream(unittest.TestCase):
         service.step(reader)
         self.wait_for(lambda: len(self.sent) >= 3)
         self.assertEqual(set(self.sent), {PACKET})
-        worker = service.mirror
+        worker = service.native.mirrors[0]
+        self.server.assert_called_once_with(False)
         self.assertIsNotNone(worker)
         service.configure(b'{"event":"layout","color":"#00ff00"}')
         service.cue = ("layout", (0, 255, 0), time.monotonic()-.3)
@@ -180,14 +184,17 @@ class Stream(unittest.TestCase):
         service.configure(json.dumps(base).encode())
         service.step(reader)
         self.assertNotIn("hi75", service.status)
-        self.assertIsNone(service.mirror)
+        self.assertFalse(service.native.mirrors)
         self.assertFalse(worker.thread.is_alive())
         self.assertEqual(self.lamp.update.call_args.args[0], TONE)
         self.capture.assert_not_called()
 
-    def test_worker_loop_reports_usb_loss_without_waking_idle_asus(self):
+    @contextlib.contextmanager
+    def worker_loop(self):
         service = light.Light()
         reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
         errors = []
         def run():
             try:
@@ -196,11 +203,51 @@ class Stream(unittest.TestCase):
                 errors.append(exc)
             finally:
                 service.close()
-        def status():
-            return (service.status or {}).get("hi75")
         thread = threading.Thread(target=run, daemon=True)
         thread.start()
         try:
+            yield service, writer
+        finally:
+            os.write(writer, b"stop\n")
+            thread.join(2)
+        self.assertFalse(thread.is_alive())
+        self.assertFalse(errors, errors)
+        self.assertFalse(service.native.mirrors)
+
+    def test_two_standalone_keyboards_without_asus_or_openrgb(self):
+        light.tuf_lamp.find_device.return_value = None
+        self.discover.return_value = self.entry + [(Path("hidraw9"), "0500")]
+        with self.worker_loop() as (service, writer):
+            os.write(writer, b'{"allKeyboards":true,"start":true,"output":"DP-1","brightness":100}\n')
+            def both():
+                rows = (service.status or {}).get("keyboards", [])
+                return len(rows) == 2 and all(d["state"] == "active" for d in rows)
+            self.wait_for(both)
+            self.assertEqual(self.open.call_count, 2)
+            self.assertEqual(self.model.call_count, 2)
+            self.assertEqual(set(self.sent), {PACKET})
+            self.server.assert_called_once_with(False)
+            self.capture.assert_called_once()
+            self.lamp.update.assert_not_called()
+
+    def test_wallpaper_error_stops_usb_until_new_source_without_screen_capture(self):
+        with self.worker_loop() as (service, writer):
+            os.write(writer, json.dumps(PALETTE).encode()+b"\n")
+            self.wait_for(lambda: (service.status or {}).get("hi75") == "active")
+            os.write(writer, b'{"allKeyboards":true,"style":"wallpaper","wallpaper":{}}\n')
+            self.wait_for(lambda: (service.status or {}).get("state") == "wallpaper")
+            self.assertFalse(service.native.mirrors)
+            self.assertEqual(service.next_scan, math.inf)
+            self.lamp.close.assert_not_called()
+            os.write(writer, json.dumps(PALETTE).encode()+b"\n")
+            self.wait_for(lambda: (service.status or {}).get("hi75") == "active")
+            self.assertEqual(self.model.call_count, 2)
+            self.capture.assert_not_called()
+
+    def test_worker_loop_reports_usb_loss_without_waking_idle_asus(self):
+        with self.worker_loop() as (service, writer):
+            def status():
+                return (service.status or {}).get("hi75")
             os.write(writer, json.dumps(PALETTE).encode()+b"\n")
             self.wait_for(lambda: status() == "active" and len(self.sent) >= 3)
             self.assertEqual(service.status["lamp"], "active")
@@ -214,11 +261,5 @@ class Stream(unittest.TestCase):
             os.write(writer, b"retry\n")
             self.wait_for(lambda: status() == "active" and self.model.call_count >= 2)
             self.capture.assert_not_called()
-        finally:
-            os.close(writer)
-            thread.join(2)
-            os.close(reader)
-        self.assertFalse(thread.is_alive())
-        self.assertFalse(errors, errors)
-        self.assertIsNone(service.mirror)
+
         self.lamp.close.assert_called_once()

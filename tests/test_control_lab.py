@@ -285,7 +285,7 @@ class Maintenance(TemporaryHome):
                            ("lightTempo", "bad"), ("lightBrighten", 1), ("keyboardLight", True)]:
             with self.assertRaises(ValueError):
                 backup.validate({"appearance":{key:value}})
-        for name in ["asciiPhoto","memoryTracking","keyboardLight","lightHi75","lightOutput","lightServer"]:
+        for name in ["asciiPhoto","memoryTracking","keyboardLight","lightHi75","lightAllKeyboards","lightOutput","lightServer"]:
             self.assertFalse(any(name in entries for entries in backup.GROUPS.values()))
 
 

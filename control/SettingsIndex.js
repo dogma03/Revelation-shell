@@ -6,7 +6,7 @@ const topics = [
     ["ping",0,"Задержка сети","Network latency","ping пинг сеть потери network"],
     ["lifetime",0,"ASCII · Жизнь системы","ASCII · System lifetime","срок установки возраст дата загрузок время работы виджет ascii system lifetime uptime boots history widget"],
     ["appearance",1,"Внешний вид","Appearance","оформление акцент цвет тема минимализм minimalism theme accent color"],
-    ["openrgb",1,"Подсветка клавиатуры · ASUS / OpenRGB","Keyboard lighting · ASUS / OpenRGB","подсветка клавиатура клавиатуры клавиши цвет цвета экрана монитор яркость свет экран rgb openrgb asus tuf lamparray leobog hi75 hi 75 леобог usb keyboard screen lighting backlight ambient калибровка каналы раскладка уведомления палитра насыщенность оттенок обоев обои calibration saturation layout notifications palette wallpaper hue"],
+    ["openrgb",1,"Подсветка клавиатур","Keyboard lighting","подсветка клавиатура клавиатуры клавиши цвет цвета экрана монитор яркость свет экран rgb openrgb asus tuf lamparray leobog hi75 hi 75 леобог usb bluetooth keyboard keyboards клавиатур синхронизация sync подключенные внешняя screen lighting backlight ambient калибровка каналы раскладка уведомления палитра насыщенность оттенок обоев обои calibration saturation layout notifications palette wallpaper hue"],
     ["motion",1,"Анимация панелей","Panel animations","анимации скорость затемнение панели animations speed dim effects"],
     ["font",1,"Шрифт интерфейса","Interface font","шрифты fonts"],
     ["borders",1,"Рамки окон MangoWM","Window borders","рамки рамка уголки границы окна border frame focused inactive"],
