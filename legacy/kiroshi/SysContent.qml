@@ -1,0 +1,200 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+
+// Содержимое панели «система»: топ процессов + быстрые действия.
+ColumnLayout {
+    id: root
+    spacing: 6
+
+    property var rows: []
+
+    Runner { id: runner }
+
+    function uptimeText() {
+        const s = Sys.telemetry.uptime
+        const d = Math.floor(s / 86400)
+        const h = Math.floor((s % 86400) / 3600)
+        const m = Math.floor((s % 3600) / 60)
+        if (d > 0) return d + "d " + h + "h"
+        if (h > 0) return h + "h " + m + "m"
+        return m + "m"
+    }
+
+    Process {
+        id: psProc
+        command: ["bash", "-c", "ps -eo pcpu=,pmem=,comm= --sort=-pcpu | head -n 8"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = text.trim()
+                if (out === "") {
+                    root.rows = []
+                    return
+                }
+                root.rows = out.split("\n").map(line => {
+                    const p = line.trim().split(/\s+/)
+                    return { cpu: p[0], mem: p[1], name: p.slice(2).join(" ") }
+                })
+            }
+        }
+    }
+
+    Timer {
+        interval: 2000
+        running: Ui.sysOpen
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            if (!psProc.running)
+                psProc.running = true
+        }
+    }
+
+    // ---- шапка -----------------------------------------------------
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+
+        Text {
+            text: "SYSTEM // TOP"
+            color: Theme.accent
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize
+            font.letterSpacing: 2
+        }
+        Item { Layout.fillWidth: true }
+        Text {
+            text: "up " + root.uptimeText()
+            color: Theme.dim
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize - 1
+        }
+    }
+
+    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+    // ---- колонки ---------------------------------------------------
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Text { Layout.preferredWidth: 22; text: "#"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+        Text { Layout.fillWidth: true; text: "process"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: "cpu"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: "mem"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+    }
+
+    // ---- процессы --------------------------------------------------
+    Repeater {
+        model: root.rows
+
+        delegate: RowLayout {
+            id: procRow
+            required property var modelData
+            required property int index
+
+            Layout.fillWidth: true
+            spacing: 8
+
+            Text {
+                Layout.preferredWidth: 22
+                text: (procRow.index + 1 < 10 ? "0" : "") + (procRow.index + 1)
+                color: Theme.dim
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSize - 1
+            }
+            Text {
+                Layout.fillWidth: true
+                text: procRow.modelData.name
+                elide: Text.ElideRight
+                color: Theme.fg
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSize - 1
+            }
+            Text {
+                Layout.preferredWidth: 48
+                horizontalAlignment: Text.AlignRight
+                text: procRow.modelData.cpu + "%"
+                color: Number(procRow.modelData.cpu) > 50 ? Theme.warn : Theme.muted
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSize - 1
+            }
+            Text {
+                Layout.preferredWidth: 48
+                horizontalAlignment: Text.AlignRight
+                text: procRow.modelData.mem + "%"
+                color: Theme.dim
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSize - 1
+            }
+        }
+    }
+
+    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.line }
+
+    // ---- действия ---------------------------------------------------
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+
+        Rectangle {
+            id: btopBtn
+            implicitWidth: btopLbl.implicitWidth + 18
+            implicitHeight: 22
+            color: btopHover.hovered ? Theme.line : "transparent"
+            border.width: 1
+            border.color: Theme.line
+
+            Text {
+                id: btopLbl
+                anchors.centerIn: parent
+                text: "btop"
+                color: btopHover.hovered ? Theme.fg : Theme.muted
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSize - 1
+            }
+            TapHandler {
+                onTapped: {
+                    Ui.closeAll()
+                    runner.run(["kitty", "-e", "btop"])
+                }
+            }
+            HoverHandler { id: btopHover; cursorShape: Qt.PointingHandCursor }
+        }
+
+        Rectangle {
+            implicitWidth: htopLbl.implicitWidth + 18
+            implicitHeight: 22
+            color: killerHover.hovered ? Theme.line : "transparent"
+            border.width: 1
+            border.color: Theme.line
+
+            Text {
+                id: htopLbl
+                anchors.centerIn: parent
+                text: "kill heaviest"
+                color: killerHover.hovered ? Theme.fg : Theme.muted
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSize - 1
+            }
+            TapHandler {
+                onTapped: {
+                    const w = root.rows.length > 0 ? root.rows[0].name : ""
+                    if (w === "")
+                        return
+                    runner.run(["bash", "-c", "pkill -TERM -x " + w])
+                }
+            }
+            HoverHandler { id: killerHover; cursorShape: Qt.PointingHandCursor }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        Text {
+            text: "esc"
+            color: Theme.dim
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSize - 2
+        }
+    }
+}
