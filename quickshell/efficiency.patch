@@ -1,0 +1,543 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -126,7 +126,7 @@
+
+     Loader {
+         anchors.fill: parent
+-        visible: bar.expanded
++        visible: bar.expanded && !WidgetPrefs.sessionLocked
+         active: WidgetPrefs.batteryGlitch(Sys.telemetry.bat, Sys.telemetry.batteryState)
+         sourceComponent: AsciiBattery { level: Sys.telemetry.bat }
+     }
+@@ -236,7 +236,7 @@
+             visible: modules.shown("tags") && !WidgetPrefs.minimalBar && MangoTags.enabled
+             Layout.alignment: Qt.AlignVCenter
+             Layout.maximumWidth: 500
+-            tags: MangoTags.forOutput(bar.screen?.name || "")
++            tags: visible ? MangoTags.forOutput(bar.screen?.name || "") : []
+         }
+         Row {
+             Layout.row: 0
+@@ -246,7 +246,7 @@
+             spacing: 2
+
+             Repeater {
+-                model: Hyprland.workspaces
++                model: parent.visible ? Hyprland.workspaces : null
+
+                 delegate: Text {
+                     required property var modelData
+@@ -294,7 +294,7 @@
+             elide: Text.ElideRight
+             textFormat: Text.PlainText
+             text: {
+-                if (WidgetPrefs.minimalBar || WidgetPrefs.presenting) return ""
++                if (!visible) return ""
+                 if (!bar.onFocusedScreen)
+                     return bar.mon ? bar.mon.name : ""
+                 const t = Hyprland.activeToplevel ? Hyprland.activeToplevel.title : ""
+@@ -461,7 +461,7 @@
+
+             Repeater {
+                 // Popups have their own surfaces. Drop the delegates as well as hiding the row.
+-                model: WidgetPrefs.presenting ? null : SystemTray.items
++                model: parent.visible ? SystemTray.items : null
+
+                 delegate: Item {
+                     id: trayItem
+@@ -570,7 +570,7 @@
+             spacing: 4
+
+             Repeater {
+-                model: KbLayout.layouts
++                model: parent.visible ? KbLayout.layouts : []
+
+                 delegate: Text {
+                     required property var modelData
+@@ -729,7 +729,9 @@
+             Layout.column: WidgetPrefs.barSlots.cursor
+             id: cursor
+             property bool lit: true
+-            visible: modules.shown("cursor") && !WidgetPrefs.minimalBar && lit
++            visible: modules.shown("cursor") && !WidgetPrefs.minimalBar
++            // Blinking should not reflow the other modules twice per cycle.
++            opacity: lit ? 1 : 0
+             Layout.alignment: Qt.AlignVCenter
+             text: "█"
+             color: Theme.accent
+@@ -738,7 +740,8 @@
+
+             Timer {
+                 interval: 620
+-                running: !WidgetPrefs.minimalBar && modules.shown("cursor")
++                running: bar.expanded && cursor.visible && !WidgetPrefs.sessionLocked
++                onRunningChanged: cursor.lit = true
+                 repeat: true
+                 onTriggered: cursor.lit = !cursor.lit
+             }
+--- a/base/Launcher.qml
++++ b/base/Launcher.qml
+@@ -39,10 +39,31 @@
+     screen: card.shownScreen
+
+     // ---------------------------------------------------------------
+-    property var apps: {
+-        const list = DesktopEntries.applications.values.filter(a => !a.noDisplay)
+-        return list.slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""))
+-    }
++    // The IPC handlers, clipboard watcher and command runner stay available
++    // while closed. Release the model and list delegates after the last frame.
++    readonly property bool browsing: Ui.launcherOpen || card.present
++    // Let Quickshell discover .desktop files at startup. It can emit one
++    // notification per file during a rescan, so sort one snapshot per burst.
++    readonly property var applicationModel: DesktopEntries.applications
++    property var entries: []
++    function syncEntries() {
++        entries = browsing ? Array.from(applicationModel.values) : []
++    }
++    onBrowsingChanged: syncEntries()
++    Connections {
++        target: root.applicationModel
++        function onValuesChanged() { if (root.browsing) Qt.callLater(root.syncEntries) }
++    }
++    readonly property var apps: {
++        const list = entries.filter(a => a && !a.noDisplay)
++        return list.sort((a, b) => (a.name || "").localeCompare(b.name || ""))
++    }
++    readonly property bool filteringApps: browsing && !!query.trim() && !isCommand && !clipMode
++        && !timerMode && !settingsMode
++    readonly property var appIndex: filteringApps ? apps.filter(app => !!app).map(app => ({
++        app, name: (app.name || "").toLowerCase(), generic: (app.genericName || "").toLowerCase(),
++        comment: (app.comment || "").toLowerCase()
++    })) : []
+
+     readonly property string query: input.text
+     property int selected: 0
+@@ -120,6 +141,7 @@
+     onQueryChanged: calculator.sendQuery()
+
+     readonly property var matches: {
++        if (!browsing) return []
+         if (root.clipMode) {
+             const term = root.query.trim().slice(4).trim().toLowerCase()
+             return root.clipHistory.filter(v => v.toLowerCase().includes(term)).map(value => ({
+@@ -141,7 +163,7 @@
+         if (root.timerMode) return QuickTimers.suggestions(root.query)
+         const settings = Settings.search(q, WidgetPrefs.language === "en")
+         if (root.settingsMode) return settings
+-        const apps = rankedApps(root.apps, q)
++        const apps = rankedApps(root.appIndex, q)
+         if (root.mathQuery && root.answerFor === root.query)
+             return [{ name: root.answer, comment: WidgetPrefs.label("Калькулятор", "Calculator"), icon: "accessories-calculator",
+                       isCalculator: true }].concat(apps)
+@@ -152,16 +174,15 @@
+
+     function rankedApps(entries, query) {
+         const exact = [], prefix = [], partial = [], details = []
+-        for (const app of entries) {
+-            const name = (app.name || "").toLowerCase()
++        for (const entry of entries) {
++            const app = entry.app, name = entry.name
+             if (name === query || (query === "стим" && name === "steam"))
+                 exact.push(app)
+             else if (name.startsWith(query))
+                 prefix.push(app)
+             else if (name.includes(query))
+                 partial.push(app)
+-            else if ((app.genericName || "").toLowerCase().includes(query)
+-                     || (app.comment || "").toLowerCase().includes(query))
++            else if (entry.generic.includes(query) || entry.comment.includes(query))
+                 details.push(app)
+         }
+         return exact.concat(prefix, partial, details)
+@@ -452,13 +473,15 @@
+                             Layout.preferredWidth: 16
+                             Layout.preferredHeight: 16
+                             fillMode: Image.PreserveAspectFit
+-                            source: root.terminal ? "" : Quickshell.iconPath(row.modelData.icon, true)
++                            asynchronous: true
++                            sourceSize: Qt.size(16,16)
++                            source: root.terminal || !row.modelData?.icon ? "" : Quickshell.iconPath(row.modelData.icon, true)
+                         }
+
+                         Text {
+                             Layout.fillWidth: true
+                             textFormat: Text.PlainText
+-                            text: row.modelData.name
++                            text: row.modelData?.name || ""
+                             color: row.index === root.selected ? Theme.fg : Theme.muted
+                             elide: Text.ElideRight
+                             font.family: root.typeface
+@@ -468,9 +491,9 @@
+                         Text {
+                             Layout.maximumWidth: 240
+                             textFormat: Text.PlainText
+-                            text: row.modelData.cancelTimer
++                            text: row.modelData?.cancelTimer
+                                 ? Time.duration(row.modelData.cancelTimer.due-QuickTimers.now)+"  ·  "+row.modelData.comment
+-                                : row.modelData.comment || ""
++                                : row.modelData?.comment || ""
+                             color: root.hint
+                             elide: Text.ElideRight
+                             visible: text !== ""
+--- a/base/Panels.qml
++++ b/base/Panels.qml
+@@ -7,9 +7,7 @@
+ PanelWindow {
+     id: root
+
+-    readonly property bool anyOpen: Ui.sysOpen || Ui.calendarOpen || Ui.powerOpen
+-                                   || Ui.wallpaperOpen || Ui.notifyOpen
+-                                   || Ui.wifiOpen || Ui.btOpen || Ui.batteryOpen || Ui.captureOpen
++    readonly property bool anyOpen: Ui.panelOpen
+
+     ActiveOutput {
+         id: panelOutput
+--- a/base/SysContent.qml
++++ b/base/SysContent.qml
+@@ -24,7 +24,9 @@
+
+     Process {
+         id: psProc
+-        command: ["bash", "-c", "ps -eo pcpu=,pmem=,comm= --sort=-pcpu | head -n 8"]
++        // Keep ps percentages and ordering without a shell and a head
++        // process on every refresh. Parse only the eight visible rows.
++        command: ["ps", "-eo", "pcpu=,pmem=,comm=", "--sort=-pcpu"]
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 const out = text.trim()
+@@ -32,7 +34,7 @@
+                     root.rows = []
+                     return
+                 }
+-                root.rows = out.split("\n").map(line => {
++                root.rows = out.split("\n", 8).map(line => {
+                     const p = line.trim().split(/\s+/)
+                     return { cpu: p[0], mem: p[1], name: p.slice(2).join(" ") }
+                 })
+@@ -42,7 +44,7 @@
+
+     Timer {
+         interval: 1000 * Math.max(1, WidgetPrefs.interval(Theme.telemetryPanelInterval, true))
+-        running: Ui.sysOpen
++        running: Ui.sysOpen && !WidgetPrefs.sessionLocked
+         repeat: true
+         triggeredOnStart: true
+         onTriggered: {
+@@ -86,12 +88,12 @@
+
+     // ---- процессы --------------------------------------------------
+     Repeater {
+-        model: root.rows
++        model: root.rows.length
+
+         delegate: RowLayout {
+             id: procRow
+-            required property var modelData
+             required property int index
++            readonly property var entry: root.rows[index] || {name:"", cpu:"", mem:""}
+
+             Layout.fillWidth: true
+             spacing: 8
+@@ -105,7 +107,8 @@
+             }
+             Text {
+                 Layout.fillWidth: true
+-                text: procRow.modelData.name
++                textFormat: Text.PlainText
++                text: procRow.entry.name
+                 elide: Text.ElideRight
+                 color: Theme.fg
+                 font.family: Theme.mono
+@@ -114,15 +117,15 @@
+             Text {
+                 Layout.preferredWidth: 48
+                 horizontalAlignment: Text.AlignRight
+-                text: procRow.modelData.cpu + "%"
+-                color: Number(procRow.modelData.cpu) > 50 ? Theme.warn : Theme.muted
++                text: procRow.entry.cpu + "%"
++                color: Number(procRow.entry.cpu) > 50 ? Theme.warn : Theme.muted
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+             }
+             Text {
+                 Layout.preferredWidth: 48
+                 horizontalAlignment: Text.AlignRight
+-                text: procRow.modelData.mem + "%"
++                text: procRow.entry.mem + "%"
+                 color: Theme.dim
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+@@ -182,7 +185,9 @@
+                     const w = root.rows.length > 0 ? root.rows[0].name : ""
+                     if (w === "")
+                         return
+-                    runner.run(["bash", "-c", "pkill -TERM -x " + w])
++                    // pkill accepts a regular expression. Treat the displayed
++                    // name literally, including spaces and punctuation.
++                    runner.run(["pkill", "-TERM", "-x", "--", w.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&")])
+                 }
+             }
+             HoverHandler { id: killerHover; cursorShape: Qt.PointingHandCursor }
+--- a/base/Telemetry.qml
++++ b/base/Telemetry.qml
+@@ -6,7 +6,11 @@
+ QtObject {
+     id: root
+
++    readonly property bool chartCpu: WidgetPrefs.enabled("cpu")
++    readonly property bool countPackets: WidgetPrefs.enabled("packets")
+     property var cpuHistory: []
++    onChartCpuChanged: if (!chartCpu) cpuHistory = []
++    onCountPacketsChanged: if (!countPackets) outgoing = [-1, -1, -1]
+     property var processes: []
+     property var directCameras: []
+     readonly property bool showTasks: WidgetPrefs.enabled("processes") && !history.locked
+@@ -42,6 +46,10 @@
+     property int externalPower: -1
+     readonly property SessionHistory history: SessionHistory {
+         onRequestSample: root.sample()
++        onLockedChanged: {
++            WidgetPrefs.sessionLocked = locked
++            if (!locked) root.sample()
++        }
+         onCommand: line => root.worker.write("history " + line + "\n")
+     }
+
+@@ -81,16 +89,21 @@
+     }
+
+     readonly property Timer cadence: Timer {
+-        interval: 1000 * Math.max(1, WidgetPrefs.interval(Ui.sysOpen ? Theme.telemetryPanelInterval
+-            : WidgetPrefs.enabled("ioMap") ? Math.min(2,Theme.telemetryInterval) : Theme.telemetryInterval, Ui.sysOpen))
++        readonly property bool fast: Ui.sysOpen && !root.history.locked
++        interval: 1000 * Math.max(1, WidgetPrefs.interval(fast ? Theme.telemetryPanelInterval
++            : WidgetPrefs.enabled("ioMap") ? Math.min(2,Theme.telemetryInterval) : Theme.telemetryInterval, fast))
+         running: root.worker.running
+         repeat: true
+         onTriggered: root.sample()
+     }
+
++    readonly property string sampleRequest: "sample basic" + (countPackets ? " packets" : "") + WidgetFeeds.metrics
+     function sample() {
+-        if (worker.running) worker.write(WidgetPrefs.enabled("topology") ? "sample widgets route\n"
+-            : WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
++        // The panel, periodic timer and stall monitor may request the same tick.
++        Qt.callLater(sendSample)
++    }
++    function sendSample() {
++        if (worker.running) worker.write(sampleRequest + "\n")
+     }
+
+     readonly property string panelAction: !history.diagnosing ? ""
+@@ -141,12 +154,13 @@
+                     return
+                 root.cpu = Number(parts[1]) || 0
+                 const now = Date.now()
+-                if (root.haveBaseline) {
++                if (root.chartCpu && root.haveBaseline) {
+                     root.cpuHistory = root.cpuHistory.filter(point => point[0] >= now - 120000 && point[0] <= now)
+                         .concat([[now, root.cpu]])
+                 }
+                 root.haveBaseline = true
+-                root.outgoing = parts.length >= 9 ? parts.slice(6, 9).map(Number) : [-1, -1, -1]
++                if (root.countPackets && parts.length >= 9)
++                    root.outgoing = [Number(parts[6]), Number(parts[7]), Number(parts[8])]
+                 root.mem = Number(parts[2]) || 0
+                 root.bat = Number(parts[3])
+                 root.charging = parts[4] === "1"
+--- a/base/Toasts.qml
++++ b/base/Toasts.qml
+@@ -6,7 +6,7 @@
+
+ // Одно окно уведомлений создаётся для каждого подключённого монитора.
+ Variants {
+-    model: Quickshell.screens
++    model: Notif.toasts.length ? Quickshell.screens : []
+     delegate: PanelWindow {
+     id: root
+     required property var modelData
+--- a/base/Ui.qml
++++ b/base/Ui.qml
+@@ -41,6 +41,8 @@
+     property bool wifiOpen: false
+     property bool btOpen: false
+     property var panelOrigin: null
++    readonly property bool panelOpen: sysOpen || calendarOpen || powerOpen || wallpaperOpen
++        || notifyOpen || wifiOpen || btOpen || batteryOpen || captureOpen
+
+     // монитор, который сейчас в фокусе (там и показываем попапы)
+     readonly property var focusedScreen: {
+--- a/base/Wallpaper.qml
++++ b/base/Wallpaper.qml
+@@ -39,7 +39,10 @@
+         onExited: code => {
+             if (revision === root.listRevision) {
+                 const preview = code === 0 ? JSON.parse(thumbnailOutput.text) : path
+-                root.previews = Object.assign({}, root.previews, { [path]: preview })
++                // Only one entry changed. Copying the entire gallery on each
++                // thumbnail would make a scroll through N images quadratic.
++                root.previews[path] = preview
++                root.previewsChanged()
+             }
+             Qt.callLater(root.requestPreview)
+         }
+@@ -52,10 +55,25 @@
+             lister.running = true
+     }
+
+-    // перечитать сохранённый путь (например, если обои сменили извне)
+-    function refreshCurrent() {
+-        if (!reader.running)
+-            reader.running = true
++    // The chooser owns the inotify watcher. Keep the list briefly for
++    // closing animations and rapid reopen, then drop paths and previews.
++    readonly property bool browsing: Ui.wallpaperOpen
++    onBrowsingChanged: {
++        if (browsing) {
++            releaseGallery.stop()
++            if (!lister.running) refresh()
++        } else if (ready || lister.running) releaseGallery.restart()
++    }
++    readonly property Timer releaseGallery: Timer {
++        interval: 3000
++        onTriggered: {
++            if (root.browsing) return
++            root.lister.running = false
++            root.listRevision++
++            root.ready = false
++            root.files = []
++            root.previews = null
++        }
+     }
+
+     readonly property FileView presetFile: FileView {
+@@ -138,12 +156,16 @@
+     readonly property Timer rotationTimer: Timer {
+         interval: 10 * 60 * 1000
+         repeat: true
+-        running: WidgetPrefs.rotateWallpaper && root.ready && !root.changingWallpaper
++        running: WidgetPrefs.rotateWallpaper && !root.changingWallpaper
+         onTriggered: root.random()
+     }
+
+     function random() {
+-        const choices = files.filter(path => path !== current)
++        if (ready) chooseRandom(files)
++        else if (!randomList.running) randomList.running = true
++    }
++    function chooseRandom(paths) {
++        const choices = paths.filter(path => path !== current)
+         if (choices.length)
+             setWallpaper(choices[Math.floor(Math.random() * choices.length)])
+     }
+@@ -174,11 +196,19 @@
+         }
+     }
+
++    readonly property string directory: Quickshell.env("HOME") + "/Wallpapers"
++    readonly property Process randomList: Process {
++        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), root.directory, "--once"]
++        stdout: SplitParser {
++            onRead: line => root.chooseRandom(JSON.parse(line))
++        }
++    }
+     readonly property Process lister: Process {
+-        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), Quickshell.env("HOME") + "/Wallpapers", "--cached-thumbnails"]
++        command: [Quickshell.shellPath("kiroshi-wallpaper-list"), root.directory, "--cached-thumbnails"]
+         stdinEnabled: true
+         stdout: SplitParser {
+             onRead: line => {
++                if (!root.browsing && !root.releaseGallery.running) return
+                 const event = JSON.parse(line)
+                 root.listRevision++
+                 root.previews = event.previews || null
+@@ -189,16 +219,11 @@
+         }
+     }
+
+-    readonly property Process reader: Process {
+-        command: ["bash", "-c",
+-            "cat \"${XDG_STATE_HOME:-$HOME/.local/state}/kiroshi/wallpaper\" 2>/dev/null"]
+-        stdout: StdioCollector {
+-            onStreamFinished: {
+-                const path = text.trim()
+-                if (path !== "" && !root.current)
+-                    root.current = path
+-            }
+-        }
++    readonly property FileView reader: FileView {
++        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/kiroshi/wallpaper"
++        preload: true
++        printErrors: false
++        onLoaded: if (!root.current) root.current = text().trim()
+     }
+
+     readonly property Process setter: Process {
+@@ -212,8 +237,5 @@
+         }
+     }
+
+-    Component.onCompleted: {
+-        refresh()
+-        refreshCurrent()
+-    }
++    Component.onCompleted: if (browsing && !lister.running) refresh()
+ }
+--- a/base/WallpaperContent.qml
++++ b/base/WallpaperContent.qml
+@@ -6,7 +6,6 @@
+ // Содержимое панели выбора обоев: сетка миниатюр из ~/Wallpapers.
+ ColumnLayout {
+     id: root
+-    Component.onCompleted: Wallpaper.refresh()
+     spacing: 8
+
+     readonly property int columns: 4
+@@ -146,7 +145,8 @@
+         Layout.fillWidth: true
+         Layout.preferredHeight: 40
+         visible: Wallpaper.files.length === 0
+-        text: WidgetPrefs.label("нет картинок в ~/Wallpapers", "No images in ~/Wallpapers")
++        text: !Wallpaper.ready && Wallpaper.lister.running ? WidgetPrefs.label("Загрузка…", "Loading…")
++            : WidgetPrefs.label("нет картинок в ~/Wallpapers", "No images in ~/Wallpapers")
+         color: Theme.dim
+         font.family: Theme.mono
+         font.pixelSize: Theme.fontSize - 1
+--- a/base/shell.qml
++++ b/base/shell.qml
+@@ -1,4 +1,5 @@
+ //@ pragma DefaultEnv QT_QUICK_BACKEND = software
++import QtQuick
+ import Quickshell
+
+ // Точка входа:  qs -c kiroshi
+@@ -14,13 +15,25 @@
+     }
+
+     Variants {
+-        model: Quickshell.screens
++        model: WidgetPrefs.settingsLoaded && WidgetPrefs.desktopWidgetsEnabled ? Quickshell.screens : []
+         delegate: DesktopWidgets {}
+     }
+
+     Launcher {}
+-    Panels {}
+-    AudioPanel {}
++    // Release the layer and its contents only after PanelEntrance has
++    // finished the closing animation. Reopening during it reuses the layer.
++    component Popup: LazyLoader {
++        id: popup
++        required property bool requested
++        property bool retained: false
++        active: requested || retained
++        readonly property Connections presentation: Connections {
++            target: popup.item
++            function onVisibleChanged() { popup.retained = popup.item?.visible === true }
++        }
++    }
++    Popup { id: panels; requested: Ui.panelOpen; source: "Panels.qml" }
++    Popup { id: audio; requested: Ui.audioOpen; source: "AudioPanel.qml" }
+     Toasts {}
+     AsciiOsd {}
+     AsciiBoot {}

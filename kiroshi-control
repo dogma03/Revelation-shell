@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+KIROSHI_PROJECT=$(dirname "$(realpath "$0")")
+export KIROSHI_PROJECT
+if [ -x "$KIROSHI_PROJECT/bin/kiroshi-control" ]; then
+    exec "$KIROSHI_PROJECT/bin/kiroshi-control" "$@"
+fi
+cargo build --quiet --manifest-path "$KIROSHI_PROJECT/Cargo.toml" --target-dir "$KIROSHI_PROJECT/target" --release --offline --bin kiroshi-control
+exec "$KIROSHI_PROJECT/target/release/kiroshi-control" "$@"

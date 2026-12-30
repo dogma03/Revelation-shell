@@ -1,0 +1,26 @@
+--- a/base/Wallpaper.qml
++++ b/base/Wallpaper.qml
+@@ -104,13 +104,17 @@
+         setter.exec(command)
+     }
+ 
++    readonly property Timer rotationTimer: Timer {
++        interval: 10 * 60 * 1000
++        repeat: true
++        running: WidgetPrefs.rotateWallpaper && root.ready && !root.changingWallpaper
++        onTriggered: root.random()
++    }
++
+     function random() {
+-        if (files.length === 0)
+-            return
+-        let pick = files[Math.floor(Math.random() * files.length)]
+-        if (files.length > 1 && pick === current)
+-            pick = files[(files.indexOf(pick) + 1) % files.length]
+-        setWallpaper(pick)
++        const choices = files.filter(path => path !== current)
++        if (choices.length)
++            setWallpaper(choices[Math.floor(Math.random() * choices.length)])
+     }
+ 
+     function baseName(path) {

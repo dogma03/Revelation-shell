@@ -1,0 +1,46 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -45,6 +45,6 @@
+         const time = Qt.formatDateTime(d, "hh:mm")
+         const date = d.toLocaleDateString(WidgetPrefs.locale, WidgetPrefs.label("dd.MM", "MMM d"))
+-        return Theme.kanjiWeekday ? weekdayKanji(d) + " " + date + "  " + time
+-                                  : date + "  " + time
++        return Theme.kanjiWeekday ? weekdayKanji(d) + " " + date + " " + time
++                                  : date + " " + time
+     }
+ 
+@@ -300,5 +300,5 @@
+             Layout.row: 0
+             Layout.column: WidgetPrefs.barSlots.mic
+-            visible: modules.shown("mic") && !WidgetPrefs.minimalBar && Theme.showVolume && Sys.volume.microphone !== null
++            visible: modules.shown("mic") && WidgetPrefs.showWhen("mic", WidgetFeeds.recording) && Theme.showVolume && Sys.volume.microphone !== null
+             text: Sys.volume.microphone ? WidgetPrefs.label("мик выкл", "mic off") : WidgetPrefs.label("мик", "mic")
+             color: Sys.volume.microphone ? Theme.warn : Theme.muted
+@@ -335,5 +335,6 @@
+             Layout.row: 0
+             Layout.column: WidgetPrefs.barSlots.battery
+-            visible: modules.shown("battery") && !WidgetPrefs.minimalBar && Theme.showBat && Sys.telemetry.bat >= 0
++            visible: modules.shown("battery") && WidgetPrefs.showWhen("battery",
++                Sys.telemetry.bat <= 20 && Sys.telemetry.batteryState === "Discharging") && Theme.showBat && Sys.telemetry.bat >= 0
+             Layout.alignment: Qt.AlignVCenter
+             tag: WidgetPrefs.label("АКБ", "bat")
+@@ -343,4 +344,19 @@
+                     : Sys.telemetry.bat < 35 && !Sys.telemetry.charging ? Theme.warn
+                     : Theme.fg
++        }
++
++        Text {
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.updates
++            Layout.alignment: Qt.AlignVCenter
++            visible: modules.shown("updates") && WidgetPrefs.showWhen("updates", WidgetFeeds.pendingUpdates > 0)
++            text: "↑ " + (WidgetFeeds.pendingUpdates >= 0 ? WidgetFeeds.pendingUpdates : WidgetFeeds.updateError ? "?" : "…")
++            color: Theme.muted
++            font.family: Theme.mono
++            font.pixelSize: Theme.fontSize
++            C.ToolTip.visible: updatesHover.hovered
++            C.ToolTip.text: WidgetFeeds.updateError ? WidgetPrefs.label("Не удалось проверить обновления", "Could not check for updates")
++                : WidgetPrefs.barNames.updates
++            HoverHandler { id: updatesHover }
+         }
+ 

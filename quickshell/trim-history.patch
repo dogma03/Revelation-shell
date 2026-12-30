@@ -1,0 +1,16 @@
+--- a/Notif.qml
++++ b/Notif.qml
+@@ -14,6 +14,13 @@
+     property var history: []       // снимки: { app, summary, body, urgency, time, read }
+     property var toasts: []        // живые Notification: { n }
+     property var hoveredToasts: [] // уведомления, на которые наведён курсор на любом экране
++
++    readonly property Timer trimHistory: Timer {
++        interval: 1500
++        repeat: true
++        running: root.history.length >= 15
++        onTriggered: root.history = root.history.slice(0, -1)
++    }
+ 
+     readonly property int historyMax: Theme.notifHistoryMax
+ 

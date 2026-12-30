@@ -1,0 +1,11 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -30,7 +30,7 @@
+         enabled: WidgetPrefs.autoHideBar && !WidgetPrefs.ultraSaving
+         NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+     }
+-    exclusiveZone: WidgetPrefs.autoHideBar ? 0 : Theme.barHeight
++    exclusiveZone: expanded ? Theme.barHeight : 0
+     color: "transparent"
+ 
+     property bool revealed: false

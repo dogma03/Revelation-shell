@@ -1,0 +1,520 @@
+diff --git a/base/Bar.qml b/base/Bar.qml
+index f3b0f41..28867d7 100644
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -38,12 +38,12 @@ PanelWindow {
+     }
+ 
+     function weekdayKanji(d) {
+-        return ["日", "月", "火", "水", "木", "金", "土"][d.getDay()]
++        return d.toLocaleDateString(WidgetPrefs.locale, "ddd")
+     }
+ 
+     function clockText(d) {
+         const time = Qt.formatDateTime(d, "hh:mm")
+-        const date = Qt.formatDateTime(d, "dd.MM")
++        const date = d.toLocaleDateString(WidgetPrefs.locale, WidgetPrefs.label("dd.MM", "MMM d"))
+-        return Theme.kanjiWeekday ? weekdayKanji(d) + "  " + date + "  " + time
++        return Theme.kanjiWeekday ? weekdayKanji(d) + " " + date + "  " + time
+                                   : date + "  " + time
+     }
+@@ -248,7 +248,7 @@ PanelWindow {
+                 anchors.centerIn: parent
+                 spacing: 4
+                 Text {
+-                    text: Sys.volume.muted ? "mute" : "vol"
++                    text: Sys.volume.muted ? WidgetPrefs.label("тихо", "mute") : WidgetPrefs.label("звук", "vol")
+                     color: Sys.volume.muted ? Theme.warn : Theme.dim
+                     font.family: Theme.mono
+                     font.pixelSize: Theme.fontSize
+@@ -269,7 +269,7 @@ PanelWindow {
+ 
+         Text {
+             visible: Theme.showVolume && Sys.volume.microphone !== null
+-            text: Sys.volume.microphone ? "mic off" : "mic"
++            text: Sys.volume.microphone ? WidgetPrefs.label("мик выкл", "mic off") : WidgetPrefs.label("мик", "mic")
+             color: Sys.volume.microphone ? Theme.warn : Theme.muted
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+@@ -366,7 +366,7 @@ PanelWindow {
+                             onDismissMenu: trayContext.visible = false
+                             y: 1
+                             focus: true
+-                            text: trayContext.muted ? "Включить уведомления" : "Заглушить уведомления"
++                            text: trayContext.muted ? WidgetPrefs.label("Включить уведомления", "Enable notifications") : WidgetPrefs.label("Заглушить уведомления", "Mute notifications")
+                             enabled: trayContext.muteKeys.length > 0
+                             onClicked: {
+                                 const mode = trayContext.muted ? "sound" : "history"
+@@ -378,7 +378,7 @@ PanelWindow {
+                             id: closeProcessItem
+                             onDismissMenu: trayContext.visible = false
+                             y: 32
+-                            text: closeTrayProcess.running ? "Закрывается…" : "Закрыть процесс"
++                            text: closeTrayProcess.running ? WidgetPrefs.label("Закрывается…", "Closing…") : WidgetPrefs.label("Закрыть процесс", "Close process")
+                             enabled: !closeTrayProcess.running
+                             onClicked: {
+                                 trayContext.visible = false
+diff --git a/base/BtContent.qml b/base/BtContent.qml
+index ae954d0..d03f122 100644
+--- a/base/BtContent.qml
++++ b/base/BtContent.qml
+@@ -38,7 +38,7 @@ ColumnLayout {
+         spacing: 8
+ 
+         Text {
+-            text: "BLUETOOTH // DEVICES"
++            text: WidgetPrefs.label("BLUETOOTH // УСТРОЙСТВА", "BLUETOOTH // DEVICES")
+             color: Theme.accent
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+@@ -57,7 +57,7 @@ ColumnLayout {
+             Text {
+                 id: btLabel
+                 anchors.centerIn: parent
+-                text: Bt.enabled ? "bt: on" : "bt: off"
++                text: Bt.enabled ? WidgetPrefs.label("BT: вкл", "bt: on") : WidgetPrefs.label("BT: выкл", "bt: off")
+                 color: Bt.enabled ? Theme.accent : Theme.dim
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+@@ -88,7 +88,7 @@ ColumnLayout {
+ 
+             Text {
+                 Layout.fillWidth: true
+-                text: "BlueZ не установлен или служба выключена"
++                text: WidgetPrefs.label("BlueZ не установлен или служба выключена", "BlueZ is missing or its service is disabled")
+                 color: Theme.warn
+                 wrapMode: Text.Wrap
+                 font.family: Theme.mono
+@@ -115,7 +115,7 @@ ColumnLayout {
+ 
+             Text {
+                 Layout.fillWidth: true
+-                text: "После установки перезапусти оболочку:\nkiroshi-mode toggle"
++                text: WidgetPrefs.label("После установки перезапусти оболочку:\nkiroshi-mode toggle", "After installation restart the shell:\nkiroshi-mode toggle")
+                 color: Theme.dim
+                 wrapMode: Text.Wrap
+                 font.family: Theme.mono
+@@ -143,9 +143,9 @@ ColumnLayout {
+         Text {
+             Layout.fillWidth: true
+             elide: Text.ElideRight
+-            text: !Bt.enabled ? "Bluetooth выключен"
+-                : Bt.connectedCount > 0 ? "подключено: " + Bt.connectedCount
+-                : "нет подключённых устройств"
++            text: !Bt.enabled ? WidgetPrefs.label("Bluetooth выключен", "Bluetooth is off")
++                : Bt.connectedCount > 0 ? WidgetPrefs.label("подключено: ", "Connected: ") + Bt.connectedCount
++                : WidgetPrefs.label("нет подключённых устройств", "No connected devices")
+             color: Bt.enabled ? Theme.fg : Theme.dim
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 1
+@@ -162,7 +162,7 @@ ColumnLayout {
+             Text {
+                 id: scanLabel
+                 anchors.centerIn: parent
+-                text: Bt.discovering ? "stop" : "scan"
++                text: Bt.discovering ? WidgetPrefs.label("стоп", "stop") : WidgetPrefs.label("поиск", "scan")
+                 color: Bt.discovering ? Theme.warn : (scanHover.hovered ? Theme.fg : Theme.muted)
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+@@ -284,7 +284,7 @@ ColumnLayout {
+                 anchors.rightMargin: 8
+                 anchors.verticalCenter: parent.verticalCenter
+                 visible: row.modelData.paired
+-                text: root.forgetAddr === row.modelData.address ? "sure?" : "×"
++                text: root.forgetAddr === row.modelData.address ? WidgetPrefs.label("точно?", "sure?") : "×"
+                 color: root.forgetAddr === row.modelData.address ? Theme.alert : Theme.dim
+                 font.family: Theme.mono
+                 font.pixelSize: root.forgetAddr === row.modelData.address
+@@ -302,7 +302,7 @@ ColumnLayout {
+         Layout.fillWidth: true
+         Layout.preferredHeight: 36
+         visible: Bt.available && Bt.enabled && Bt.devices.length === 0
+-        text: Bt.discovering ? "— поиск устройств… —" : "— устройств нет —"
++        text: Bt.discovering ? WidgetPrefs.label("— поиск устройств… —", "— Searching for devices… —") : WidgetPrefs.label("— устройств нет —", "— No devices —")
+         color: Theme.dim
+         font.family: Theme.mono
+         font.pixelSize: Theme.fontSize - 1
+@@ -323,7 +323,7 @@ ColumnLayout {
+         spacing: 8
+ 
+         Text {
+-            text: "клик: подключить / отключить   ·   ×: забыть"
++            text: WidgetPrefs.label("клик: подключить / отключить   ·   ×: забыть", "Click to connect or disconnect · × to forget")
+             color: Theme.dim
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 2
+diff --git a/base/CalendarContent.qml b/base/CalendarContent.qml
+index c35e30d..e9b0962 100644
+--- a/base/CalendarContent.qml
++++ b/base/CalendarContent.qml
+@@ -25,11 +25,11 @@ ColumnLayout {
+         return out
+     }
+ 
+-    readonly property var weekdays: ["日", "月", "火", "水", "木", "金", "土"]
++    readonly property var weekdays: [0,1,2,3,4,5,6].map(day => WidgetPrefs.locale.dayName(day, Locale.ShortFormat))
+ 
+     readonly property var monthNames: [
+-        "ЯНВАРЬ", "ФЕВРАЛЬ", "МАРТ", "АПРЕЛЬ", "МАЙ", "ИЮНЬ",
+-        "ИЮЛЬ", "АВГУСТ", "СЕНТЯБРЬ", "ОКТЯБРЬ", "НОЯБРЬ", "ДЕКАБРЬ"
++        WidgetPrefs.label("ЯНВАРЬ", "JANUARY"), WidgetPrefs.label("ФЕВРАЛЬ", "FEBRUARY"), WidgetPrefs.label("МАРТ", "MARCH"), WidgetPrefs.label("АПРЕЛЬ", "APRIL"), WidgetPrefs.label("МАЙ", "MAY"), WidgetPrefs.label("ИЮНЬ", "JUNE"),
++        WidgetPrefs.label("ИЮЛЬ", "JULY"), WidgetPrefs.label("АВГУСТ", "AUGUST"), WidgetPrefs.label("СЕНТЯБРЬ", "SEPTEMBER"), WidgetPrefs.label("ОКТЯБРЬ", "OCTOBER"), WidgetPrefs.label("НОЯБРЬ", "NOVEMBER"), WidgetPrefs.label("ДЕКАБРЬ", "DECEMBER")
+     ]
+ 
+     function shift(delta) {
+@@ -153,7 +153,7 @@ ColumnLayout {
+         Layout.fillWidth: true
+ 
+         Text {
+-            text: Qt.formatDateTime(root.today, "dd.MM.yyyy")
++            text: root.today.toLocaleDateString(WidgetPrefs.locale, Locale.ShortFormat)
+             color: Theme.muted
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 1
+diff --git a/base/Launcher.qml b/base/Launcher.qml
+index dc81aa6..c78a23d 100644
+--- a/base/Launcher.qml
++++ b/base/Launcher.qml
+@@ -122,7 +122,7 @@ PanelWindow {
+         }
+         if (root.isCommand) {
+             return [{
+-                name: root.commandText === "" ? "(введите команду)" : root.commandText,
++                name: root.commandText === "" ? WidgetPrefs.label("(введите команду)", "(enter a command)") : root.commandText,
+                 comment: "shell  ⏎",
+                 icon: "utilities-terminal",
+                 isCommand: true
+@@ -133,7 +133,7 @@ PanelWindow {
+             return root.apps
+         const apps = rankedApps(root.apps, q)
+         if (root.mathQuery && root.answerFor === root.query)
+-            return [{ name: root.answer, comment: "Калькулятор", icon: "accessories-calculator",
++            return [{ name: root.answer, comment: WidgetPrefs.label("Калькулятор", "Calculator"), icon: "accessories-calculator",
+                       isCalculator: true }].concat(apps)
+         return apps
+     }
+@@ -265,7 +265,7 @@ PanelWindow {
+                 spacing: 8
+ 
+                 Text {
+-                    text: root.clipMode ? "CLIPBOARD" : "LAUNCHER"
++                    text: root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER")
+                     color: Theme.accent
+                     font.family: Theme.mono
+                     font.pixelSize: Theme.fontSize - 1
+@@ -345,7 +345,7 @@ PanelWindow {
+                         anchors.fill: parent
+                         verticalAlignment: Text.AlignVCenter
+                         visible: input.text === ""
+-                        text: "приложение   ·   2+2   ·   клип   ·   > команда"
++                        text: WidgetPrefs.label("приложение   ·   2+2   ·   клип   ·   > команда", "app   ·   2+2   ·   clip   ·   > command")
+                         color: Theme.dim
+                         font.family: Theme.mono
+                         font.pixelSize: Theme.fontSize + 2
+@@ -448,9 +448,9 @@ PanelWindow {
+                 horizontalAlignment: Text.AlignHCenter
+                 verticalAlignment: Text.AlignVCenter
+                 visible: root.matches.length === 0
+-                text: root.clipMode && !clipWatcher.running ? "История недоступна · проверь wl-paste"
+-                    : root.clipMode && !root.clipHistory.length ? "Скопируй текст, чтобы он появился здесь"
+-                    : "— нет совпадений —"
++                text: root.clipMode && !clipWatcher.running ? WidgetPrefs.label("История недоступна · проверь wl-paste", "History unavailable · check wl-paste")
++                    : root.clipMode && !root.clipHistory.length ? WidgetPrefs.label("Скопируй текст, чтобы он появился здесь", "Copy text to see it here")
++                    : WidgetPrefs.label("— нет совпадений —", "— No matches —")
+                 color: Theme.dim
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize
+@@ -472,10 +472,10 @@ PanelWindow {
+                 spacing: 14
+ 
+                 Repeater {
+-                    model: root.clipMode ? [["↑ ↓", "выбор"], ["⏎", "скопировать"], ["del", "удалить"], ["esc", "закрыть"]] : [
+-                        ["↑ ↓", "выбор"],
+-                        ["⏎", root.matches[root.selected]?.isCalculator ? "подставить" : "запуск"],
+-                        ["esc", "закрыть"]
++                    model: root.clipMode ? [["↑ ↓", WidgetPrefs.label("выбор", "select")], ["⏎", WidgetPrefs.label("скопировать", "copy")], ["del", WidgetPrefs.label("удалить", "delete")], ["esc", WidgetPrefs.label("закрыть", "close")]] : [
++                        ["↑ ↓", WidgetPrefs.label("выбор", "select")],
++                        ["⏎", root.matches[root.selected]?.isCalculator ? WidgetPrefs.label("подставить", "complete") : WidgetPrefs.label("запуск", "launch")],
++                        ["esc", WidgetPrefs.label("закрыть", "close")]
+                     ]
+ 
+                     delegate: RowLayout {
+diff --git a/base/NotifyContent.qml b/base/NotifyContent.qml
+index c7ac38b..cec0278 100644
+--- a/base/NotifyContent.qml
++++ b/base/NotifyContent.qml
+@@ -31,7 +31,7 @@ ColumnLayout {
+         spacing: 8
+ 
+         Text {
+-            text: "NOTIFICATIONS // LOG"
++            text: WidgetPrefs.label("УВЕДОМЛЕНИЯ // ЖУРНАЛ", "NOTIFICATIONS // LOG")
+             color: Theme.accent
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+@@ -50,7 +50,7 @@ ColumnLayout {
+             Text {
+                 id: dndLabel
+                 anchors.centerIn: parent
+-                text: Notif.dnd ? "dnd: on" : "dnd: off"
++                text: Notif.dnd ? WidgetPrefs.label("не беспокоить: вкл", "dnd: on") : WidgetPrefs.label("не беспокоить: выкл", "dnd: off")
+                 color: Notif.dnd ? Theme.warn : Theme.muted
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+@@ -66,7 +66,7 @@ ColumnLayout {
+         spacing: 8
+ 
+         Text {
+-            text: Notif.unread > 0 ? Notif.unread + " новых" : "все прочитаны"
++            text: Notif.unread > 0 ? Notif.unread + WidgetPrefs.label(" новых", " new") : WidgetPrefs.label("все прочитаны", "All read")
+             color: Notif.unread > 0 ? Theme.warn : Theme.dim
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 1
+@@ -100,7 +100,7 @@ ColumnLayout {
+             Layout.preferredHeight: childrenRect.height
+             spacing: 4
+             Repeater {
+-                model: [["sound", "Со звуком"], ["silent", "Без звука"], ["history", "Только в истории"]]
++                model: [["sound", WidgetPrefs.label("Со звуком", "With sound")], ["silent", WidgetPrefs.label("Без звука", "Silent")], ["history", WidgetPrefs.label("Только в истории", "History only")]]
+                 delegate: Rectangle {
+                     id: choice
+                     required property var modelData
+@@ -241,7 +241,7 @@ ColumnLayout {
+         Layout.fillWidth: true
+         Layout.preferredHeight: 48
+         visible: Notif.history.length === 0
+-        text: "— уведомлений нет —"
++        text: WidgetPrefs.label("— уведомлений нет —", "— No notifications —")
+         color: Theme.dim
+         font.family: Theme.mono
+         font.pixelSize: Theme.fontSize - 1
+@@ -266,7 +266,7 @@ ColumnLayout {
+             Text {
+                 id: clearLabel
+                 anchors.centerIn: parent
+-                text: "clear all"
++                text: WidgetPrefs.label("очистить всё", "clear all")
+                 color: clearHover.hovered ? Theme.fg : Theme.muted
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+--- a/base/PowerContent.qml
++++ b/base/PowerContent.qml
+@@ -29,13 +29,14 @@
+         Layout.bottomMargin: 2
+ 
+         Text {
+-            text: "SESSION // POWER"
++            Layout.fillWidth: true
++            elide: Text.ElideRight
++            text: WidgetPrefs.label("СЕАНС // ПИТАНИЕ", "SESSION // POWER")
+             color: Theme.accent
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+             font.letterSpacing: 2
+         }
+-        Item { Layout.fillWidth: true }
+         Text {
+             text: "esc"
+             color: Theme.dim
+@@ -68,15 +69,19 @@
+ 
+             Text {
+                 anchors.left: parent.left
++                anchors.right: hint.left
++                anchors.rightMargin: 8
+                 anchors.leftMargin: 10
++                elide: Text.ElideRight
+                 anchors.verticalCenter: parent.verticalCenter
+-                text: row.modelData.label
++                text: WidgetPrefs.language === "en" ? row.modelData.label : ({lock:"блокировка", screenshot:"снимок экрана", logout:"выйти", suspend:"сон", reboot:"перезагрузка", shutdown:"выключение"})[row.modelData.label]
+                 color: row.modelData.danger ? Theme.alert : Theme.fg
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+             }
+ 
+             Text {
++                id: hint
+                 anchors.right: parent.right
+                 anchors.rightMargin: 8
+                 anchors.verticalCenter: parent.verticalCenter
+diff --git a/base/SysContent.qml b/base/SysContent.qml
+index 4dcab78..66efa68 100644
+--- a/base/SysContent.qml
++++ b/base/SysContent.qml
+@@ -57,7 +57,7 @@ ColumnLayout {
+         spacing: 8
+ 
+         Text {
+-            text: "SYSTEM // TOP"
++            text: WidgetPrefs.label("СИСТЕМА // ПРОЦЕССЫ", "SYSTEM // TOP")
+             color: Theme.accent
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+@@ -65,7 +65,7 @@ ColumnLayout {
+         }
+         Item { Layout.fillWidth: true }
+         Text {
+-            text: "up " + root.uptimeText()
++            text: WidgetPrefs.label("в работе ", "up ") + root.uptimeText()
+             color: Theme.dim
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 1
+@@ -79,9 +79,9 @@ ColumnLayout {
+         Layout.fillWidth: true
+         spacing: 8
+         Text { Layout.preferredWidth: 22; text: "#"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+-        Text { Layout.fillWidth: true; text: "process"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
++        Text { Layout.fillWidth: true; text: WidgetPrefs.label("процесс", "process"); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+         Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: "cpu"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+-        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: "mem"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
++        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: WidgetPrefs.label("ОЗУ", "mem"); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+     }
+ 
+     // ---- процессы --------------------------------------------------
+@@ -172,7 +172,7 @@ ColumnLayout {
+             Text {
+                 id: htopLbl
+                 anchors.centerIn: parent
+-                text: "kill heaviest"
++                text: WidgetPrefs.label("завершить самый нагруженный", "kill heaviest")
+                 color: killerHover.hovered ? Theme.fg : Theme.muted
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+diff --git a/base/Telemetry.qml b/base/Telemetry.qml
+index b917ddc..8e7e659 100644
+--- a/base/Telemetry.qml
++++ b/base/Telemetry.qml
+@@ -45,7 +45,7 @@ QtObject {
+         if (threshold >= lastBatteryAlert) return
+         lastBatteryAlert = threshold
+         Quickshell.execDetached(["notify-send", "-a", "Revelation Shell", "-i", "battery-low",
+-                                 "Низкий заряд батареи", "Осталось " + bat + "% заряда."])
++                                 WidgetPrefs.label("Низкий заряд батареи", "Low battery"), WidgetPrefs.label("Осталось ", "Remaining: ") + bat + WidgetPrefs.label("% заряда.", "%.")])
+     }
+ 
+     readonly property Timer cadence: Timer {
+diff --git a/base/Wallpaper.qml b/base/Wallpaper.qml
+index 9cce7d1..5664f17 100644
+--- a/base/Wallpaper.qml
++++ b/base/Wallpaper.qml
+@@ -171,7 +171,7 @@ QtObject {
+         onExited: code => {
+             if (code === 0) Theme.wal.colors.reload()
+             else
+-                root.failure = "Не удалось применить обои и палитру pywal"
++                root.failure = WidgetPrefs.label("Не удалось применить обои и палитру pywal", "Could not apply wallpaper and pywal palette")
+             Qt.callLater(root.applyPending)
+         }
+     }
+diff --git a/base/WallpaperContent.qml b/base/WallpaperContent.qml
+index 5e2a276..753b9cc 100644
+--- a/base/WallpaperContent.qml
++++ b/base/WallpaperContent.qml
+@@ -34,7 +34,7 @@ ColumnLayout {
+         spacing: 8
+ 
+         Text {
+-            text: "WALLPAPER // SELECT"
++            text: WidgetPrefs.label("ОБОИ // ВЫБОР", "WALLPAPER // SELECT")
+             color: Theme.accent
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+@@ -42,7 +42,7 @@ ColumnLayout {
+         }
+         Item { Layout.fillWidth: true }
+         Text {
+-            text: Wallpaper.files.length + " файлов"
++            text: Wallpaper.files.length + WidgetPrefs.label(" файлов", " files")
+             color: Theme.dim
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 1
+@@ -146,7 +146,7 @@ ColumnLayout {
+         Layout.fillWidth: true
+         Layout.preferredHeight: 40
+         visible: Wallpaper.files.length === 0
+-        text: "нет картинок в ~/Wallpapers"
++        text: WidgetPrefs.label("нет картинок в ~/Wallpapers", "No images in ~/Wallpapers")
+         color: Theme.dim
+         font.family: Theme.mono
+         font.pixelSize: Theme.fontSize - 1
+diff --git a/base/WifiContent.qml b/base/WifiContent.qml
+index fcd6155..3a62cde 100644
+--- a/base/WifiContent.qml
++++ b/base/WifiContent.qml
+@@ -62,7 +62,7 @@ ColumnLayout {
+         spacing: 8
+ 
+         Text {
+-            text: "NETWORK // WIFI"
++            text: WidgetPrefs.label("СЕТЬ // WI-FI", "NETWORK // WIFI")
+             color: Theme.accent
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+@@ -81,7 +81,7 @@ ColumnLayout {
+             Text {
+                 id: radioLabel
+                 anchors.centerIn: parent
+-                text: Net.enabled ? "wifi: on" : "wifi: off"
++                text: Net.enabled ? WidgetPrefs.label("Wi-Fi: вкл", "wifi: on") : WidgetPrefs.label("Wi-Fi: выкл", "wifi: off")
+                 color: Net.enabled ? Theme.accent : Theme.dim
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+@@ -113,10 +113,10 @@ ColumnLayout {
+         Text {
+             Layout.fillWidth: true
+             elide: Text.ElideRight
+-            text: !Net.available ? "адаптер не найден"
+-                : !Net.enabled ? "Wi-Fi выключен"
++            text: !Net.available ? WidgetPrefs.label("адаптер не найден", "No adapter found")
++                : !Net.enabled ? WidgetPrefs.label("Wi-Fi выключен", "Wi-Fi is off")
+                 : Net.connected ? Net.connectedName + "  ·  " + Net.signalPct + "%"
+-                : "не подключено"
++                : WidgetPrefs.label("не подключено", "Disconnected")
+             color: !Net.available || !Net.enabled ? Theme.dim : Theme.fg
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 1
+@@ -133,7 +133,7 @@ ColumnLayout {
+             Text {
+                 id: scanLabel
+                 anchors.centerIn: parent
+-                text: "scan"
++                text: WidgetPrefs.label("поиск", "scan")
+                 color: scanHover.hovered ? Theme.fg : Theme.muted
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 1
+@@ -210,7 +210,7 @@ ColumnLayout {
+ 
+                 Text {
+                     visible: row.modelData.known && !row.modelData.connected
+-                    text: "saved"
++                    text: WidgetPrefs.label("сохранено", "saved")
+                     color: Theme.dim
+                     font.family: Theme.mono
+                     font.pixelSize: Theme.fontSize - 2
+@@ -248,7 +248,7 @@ ColumnLayout {
+         Layout.fillWidth: true
+         Layout.preferredHeight: 40
+         visible: Net.available && Net.enabled && Net.networks.length === 0
+-        text: "— сети не найдены —"
++        text: WidgetPrefs.label("— сети не найдены —", "— No networks found —")
+         color: Theme.dim
+         font.family: Theme.mono
+         font.pixelSize: Theme.fontSize - 1
+@@ -305,7 +305,7 @@ ColumnLayout {
+             }
+ 
+             Text {
+-                text: "connect"
++                text: WidgetPrefs.label("подключить", "connect")
+                 color: pskHover.hovered ? Theme.fg : Theme.accent
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize - 2
+@@ -334,7 +334,7 @@ ColumnLayout {
+         spacing: 8
+ 
+         Text {
+-            text: "клик: подключить / отключить"
++            text: WidgetPrefs.label("клик: подключить / отключить", "Click to connect or disconnect")
+             color: Theme.dim
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 2

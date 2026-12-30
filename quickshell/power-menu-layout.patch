@@ -1,0 +1,50 @@
+--- a/base/PowerContent.qml
++++ b/base/PowerContent.qml
+@@ -29,26 +29,13 @@
+         Layout.bottomMargin: 2
+ 
+         Text {
++            Layout.fillWidth: true
++            elide: Text.ElideRight
+             text: WidgetPrefs.label("СЕАНС // ПИТАНИЕ", "SESSION // POWER")
+             color: Theme.accent
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+             font.letterSpacing: 2
+-        }
+-        Item { Layout.fillWidth: true }
+-        Text {
+-            text: WidgetPrefs.label("Язык · RU", "Language · EN")
+-            color: languageHover.hovered ? Theme.fg : Theme.accent
+-            font.family: Theme.mono
+-            font.pixelSize: Theme.fontSize
+-            Accessible.role: Accessible.Button
+-            Accessible.name: WidgetPrefs.label("Переключить на English", "Switch to Русский")
+-            function toggleLanguage() {
+-                WidgetPrefs.save("language", WidgetPrefs.language === "ru" ? "en" : "ru")
+-            }
+-            Accessible.onPressAction: toggleLanguage()
+-            TapHandler { onTapped: parent.toggleLanguage() }
+-            HoverHandler { id: languageHover; cursorShape: Qt.PointingHandCursor }
+         }
+         Text {
+             text: "esc"
+@@ -82,7 +69,10 @@
+ 
+             Text {
+                 anchors.left: parent.left
++                anchors.right: hint.left
++                anchors.rightMargin: 8
+                 anchors.leftMargin: 10
++                elide: Text.ElideRight
+                 anchors.verticalCenter: parent.verticalCenter
+                 text: WidgetPrefs.language === "en" ? row.modelData.label : ({lock:"блокировка", screenshot:"снимок экрана", logout:"выйти", suspend:"сон", reboot:"перезагрузка", shutdown:"выключение"})[row.modelData.label]
+                 color: row.modelData.danger ? Theme.alert : Theme.fg
+@@ -91,6 +81,7 @@
+             }
+ 
+             Text {
++                id: hint
+                 anchors.right: parent.right
+                 anchors.rightMargin: 8
+                 anchors.verticalCenter: parent.verticalCenter

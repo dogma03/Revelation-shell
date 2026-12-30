@@ -1,0 +1,198 @@
+--- a/Ui.qml
++++ b/Ui.qml
+@@ -17,6 +17,7 @@
+     property bool notifyOpen: false
+     property bool wifiOpen: false
+     property bool btOpen: false
++    property var panelOrigin: null
+ 
+     // монитор, который сейчас в фокусе (там и показываем попапы)
+     readonly property var focusedScreen: {
+@@ -38,6 +39,7 @@
+         notifyOpen = false
+         wifiOpen = false
+         btOpen = false
++        panelOrigin = null
+         audioOpen = false
+     }
+ 
+@@ -50,21 +52,25 @@
+         launcherOpen = true
+     }
+ 
+-    function toggleSys() {
+-        if (sysOpen) {
++    function toggleSys(origin) {
++        if (sysOpen && (!origin || origin === panelOrigin)) {
+             sysOpen = false
++            panelOrigin = null
+             return
+         }
+         closeAll()
++        panelOrigin = origin || null
+         sysOpen = true
+     }
+ 
+-    function toggleCalendar() {
+-        if (calendarOpen) {
++    function toggleCalendar(origin) {
++        if (calendarOpen && (!origin || origin === panelOrigin)) {
+             calendarOpen = false
++            panelOrigin = null
+             return
+         }
+         closeAll()
++        panelOrigin = origin || null
+         calendarOpen = true
+     }
+ 
+@@ -77,12 +83,14 @@
+         audioOpen = open
+     }
+ 
+-    function togglePower() {
+-        if (powerOpen) {
++    function togglePower(origin) {
++        if (powerOpen && (!origin || origin === panelOrigin)) {
+             powerOpen = false
++            panelOrigin = null
+             return
+         }
+         closeAll()
++        panelOrigin = origin || null
+         powerOpen = true
+     }
+ 
+@@ -96,31 +104,37 @@
+         wallpaperOpen = true
+     }
+ 
+-    function toggleNotify() {
+-        if (notifyOpen) {
++    function toggleNotify(origin) {
++        if (notifyOpen && (!origin || origin === panelOrigin)) {
+             notifyOpen = false
++            panelOrigin = null
+             return
+         }
+         closeAll()
++        panelOrigin = origin || null
+         notifyOpen = true
+         Notif.markAllRead()
+     }
+ 
+-    function toggleWifi() {
+-        if (wifiOpen) {
++    function toggleWifi(origin) {
++        if (wifiOpen && (!origin || origin === panelOrigin)) {
+             wifiOpen = false
++            panelOrigin = null
+             return
+         }
+         closeAll()
++        panelOrigin = origin || null
+         wifiOpen = true
+     }
+ 
+-    function toggleBt() {
+-        if (btOpen) {
++    function toggleBt(origin) {
++        if (btOpen && (!origin || origin === panelOrigin)) {
+             btOpen = false
++            panelOrigin = null
+             return
+         }
+         closeAll()
++        panelOrigin = origin || null
+         btOpen = true
+     }
+ }
+--- a/Panels.qml
++++ b/Panels.qml
+@@ -12,12 +12,13 @@
+                                    || Ui.wifiOpen || Ui.btOpen
+ 
+     ActiveOutput {
+-        id: wallpaperOutput
+-        requested: Ui.wallpaperOpen && !Ui.wallpaperOrigin
++        id: panelOutput
++        requested: anyOpen && !Ui.panelOrigin && !(Ui.wallpaperOpen && Ui.wallpaperOrigin)
+     }
+     readonly property var panelScreen: Ui.wallpaperOpen
+-        ? (Ui.wallpaperOrigin || wallpaperOutput.target) : Ui.focusedScreen
+-    visible: anyOpen && (!Ui.wallpaperOpen || (wallpaperOutput.ready && screen === panelScreen))
++        ? (Ui.wallpaperOrigin || panelOutput.target)
++        : (Ui.panelOrigin || panelOutput.target)
++    visible: anyOpen && panelOutput.ready && screen === panelScreen
+     screen: panelScreen
+     focusable: true
+     color: "transparent"
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -212,7 +212,11 @@
+             }
+ 
+             TapHandler {
+-                onTapped: playerRunner.run(["bash", Quickshell.shellPath("scripts/media-ctl.sh"), "play-pause"])
++                onTapped: {
++                    // Обновляем символ сразу; media.sh подтвердит состояние плеера в следующем цикле.
++                    Sys.media.status = Sys.media.playing ? "Paused" : "Playing"
++                    playerRunner.run(["bash", Quickshell.shellPath("scripts/media-ctl.sh"), "play-pause"])
++                }
+             }
+             WheelHandler {
+                 onWheel: wheel => playerRunner.run(["bash", Quickshell.shellPath("scripts/media-ctl.sh"),
+@@ -267,7 +271,7 @@
+             tag: "cpu"
+             val: Sys.telemetry.cpu + "%"
+             valColor: Sys.telemetry.cpu > 80 ? Theme.warn : Theme.fg
+-            onClicked: Ui.toggleSys()
++            onClicked: Ui.toggleSys(bar.screen)
+         }
+ 
+         Stat {
+@@ -389,7 +393,7 @@
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+ 
+-            TapHandler { onTapped: Ui.toggleWifi() }
++            TapHandler { onTapped: Ui.toggleWifi(bar.screen) }
+             HoverHandler { id: wifiHover; cursorShape: Qt.PointingHandCursor }
+         }
+ 
+@@ -406,7 +410,7 @@
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+ 
+-            TapHandler { onTapped: Ui.toggleBt() }
++            TapHandler { onTapped: Ui.toggleBt(bar.screen) }
+             HoverHandler { id: btHover; cursorShape: Qt.PointingHandCursor }
+         }
+ 
+@@ -425,7 +429,7 @@
+                 font.family: Theme.mono
+                 font.pixelSize: Theme.fontSize
+ 
+-                TapHandler { onTapped: Ui.toggleNotify() }
++                TapHandler { onTapped: Ui.toggleNotify(bar.screen) }
+                 HoverHandler { id: notifHover; cursorShape: Qt.PointingHandCursor }
+             }
+ 
+@@ -455,7 +459,7 @@
+             font.pixelSize: Theme.fontSize
+             font.letterSpacing: Theme.letterSpacing
+ 
+-            TapHandler { onTapped: Ui.toggleCalendar() }
++            TapHandler { onTapped: Ui.toggleCalendar(bar.screen) }
+             HoverHandler { id: clockHover; cursorShape: Qt.PointingHandCursor }
+         }
+ 
+@@ -481,7 +485,7 @@
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize
+ 
+-            TapHandler { onTapped: Ui.togglePower() }
++            TapHandler { onTapped: Ui.togglePower(bar.screen) }
+             HoverHandler { id: powerHover; cursorShape: Qt.PointingHandCursor }
+         }
+ 

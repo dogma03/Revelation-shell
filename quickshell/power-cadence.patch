@@ -1,0 +1,14 @@
+--- a/Telemetry.qml
++++ b/Telemetry.qml
+@@ -18,3 +18,3 @@
+     readonly property Timer cadence: Timer {
+-        interval: 1000 * Math.max(1, Ui.sysOpen ? Theme.telemetryPanelInterval : Theme.telemetryInterval)
++        interval: 1000 * Math.max(1, WidgetPrefs.interval(Ui.sysOpen ? Theme.telemetryPanelInterval : Theme.telemetryInterval, Ui.sysOpen))
+         running: root.worker.running
+--- a/SysContent.qml
++++ b/SysContent.qml
+@@ -43,3 +43,3 @@
+     Timer {
+-        interval: 1000 * Math.max(1, Theme.telemetryPanelInterval)
++        interval: 1000 * Math.max(1, WidgetPrefs.interval(Theme.telemetryPanelInterval, true))
+         running: Ui.sysOpen

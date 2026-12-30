@@ -1,0 +1,48 @@
+--- a/KbLayout.qml
++++ b/KbLayout.qml
+@@ -8,6 +8,25 @@
+ // чем разбирать все события socket2.
+ QtObject {
+     id: root
++
++    readonly property bool mango: !!Quickshell.env("MANGO_INSTANCE_SIGNATURE")
++        || (Quickshell.env("XDG_CURRENT_DESKTOP") || "").toLowerCase().split(":").includes("mango")
++
++    readonly property Process mangoEvents: Process {
++        command: [Quickshell.shellPath("kiroshi-layout")]
++        running: root.mango
++        stdout: SplitParser {
++            onRead: line => {
++                try {
++                    const layout = JSON.parse(line).layout || ""
++                    const label = layout === "English (US)" ? "US" : layout === "Russian" ? "RU" : layout
++                    root.layouts = label ? [label] : []
++                } catch (error) {
++                    console.warn("Revelation: неверное событие раскладки Mango", error)
++                }
++            }
++        }
++    }
+ 
+     property string device: ""
+     property var layouts: []
+@@ -56,6 +75,10 @@
+     }
+ 
+     function next() {
++        if (mango) {
++            runner.exec([Quickshell.shellPath("kiroshi-layout"), "next"])
++            return
++        }
+         if (device === "")
+             return
+         runner.command = ["hyprctl", "switchxkblayout", device, "next"]
+@@ -83,7 +106,7 @@
+     readonly property Timer timer: Timer {
+         interval: 1000
+         repeat: true
+-        running: true
++        running: !root.mango
+         triggeredOnStart: true
+         onTriggered: root.pollNow()
+     }

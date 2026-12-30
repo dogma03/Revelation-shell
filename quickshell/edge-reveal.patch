@@ -1,0 +1,79 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -24,7 +24,34 @@
+     anchors.right: true
+ 
+-    implicitHeight: Theme.barHeight
+-    exclusiveZone: Theme.barHeight
++    // A collapsed layer surface only receives input within its two-pixel edge.
++    readonly property int edgeHeight: 2
++    implicitHeight: expanded ? Theme.barHeight : edgeHeight
++    Behavior on implicitHeight {
++        enabled: WidgetPrefs.autoHideBar && !WidgetPrefs.ultraSaving
++        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
++    }
++    exclusiveZone: WidgetPrefs.autoHideBar ? 0 : Theme.barHeight
+     color: "transparent"
++
++    property bool revealed: false
++    property var openTrayItem: null
++    readonly property bool keepOpen: edgeHover.hovered || !!openTrayItem
++        || (Ui.audioOpen && Ui.audioScreen === bar.screen)
++        || (!!Ui.mediaScreen && Ui.mediaScreen === bar.screen)
++        || (!!Ui.panelOrigin && Ui.panelOrigin === bar.screen)
++        || (Ui.wallpaperOpen && Ui.wallpaperOrigin === bar.screen)
++        || (revealed && Ui.launcherOpen)
++    onKeepOpenChanged: {
++        if (keepOpen) {
++            dismiss.stop()
++            revealed = true
++        } else dismiss.restart()
++    }
++    Timer { id: dismiss; interval: 180; onTriggered: bar.revealed = bar.keepOpen }
++    readonly property bool expanded: !WidgetPrefs.autoHideBar || revealed
++    HoverHandler {
++        id: edgeHover
++        parent: bar.contentItem
++    }
+ 
+     SystemClock {
+@@ -102,5 +129,10 @@
+ 
+     GridLayout {
+-        anchors.fill: parent
++        // Retain the full layout height while the window slides over its contents.
++        height: Theme.barHeight
++        anchors.left: parent.left
++        anchors.right: parent.right
++        anchors.bottom: Theme.barPosition === "top" ? parent.bottom : undefined
++        anchors.top: Theme.barPosition === "bottom" ? parent.top : undefined
+         anchors.leftMargin: Theme.pad + (WidgetPrefs.barFrame === "rounded" ? 6 : 0)
+         anchors.rightMargin: Theme.pad + (WidgetPrefs.barFrame === "rounded" ? 6 : 0)
+@@ -329,5 +361,5 @@
+             val: Sys.telemetry.mem + "%"
+             valColor: Sys.telemetry.mem > 85 ? Theme.warn : Theme.fg
+-            onClicked: Ui.toggleSys()
++            onClicked: Ui.toggleSys(bar.screen)
+         }
+ 
+@@ -374,4 +406,9 @@
+                 delegate: Item {
+                     id: trayItem
++                    readonly property bool menuOpen: trayMenu.visible || trayContext.visible
++                    onMenuOpenChanged: {
++                        if (menuOpen) bar.openTrayItem = trayItem
++                        else if (bar.openTrayItem === trayItem) bar.openTrayItem = null
++                    }
+ 
+                     required property var modelData
+--- a/base/Panels.qml
++++ b/base/Panels.qml
+@@ -72,6 +72,6 @@
+             anchors.bottom: Theme.barPosition === "bottom" ? parent.bottom : undefined
+             anchors.right: parent.right
+-            anchors.topMargin: 6
+-            anchors.bottomMargin: 6
++            anchors.topMargin: 6 + (WidgetPrefs.autoHideBar ? Theme.barHeight : 0)
++            anchors.bottomMargin: anchors.topMargin
+             anchors.rightMargin: 12
+ 

@@ -1,0 +1,13 @@
+--- a/Toasts.qml
++++ b/Toasts.qml
+@@ -24,8 +24,8 @@
+         right: true
+     }
+     margins {
+-        top: Theme.barPosition === "top" ? Theme.barHeight + 6 : 0
+-        bottom: Theme.barPosition === "bottom" ? Theme.barHeight + 6 : 0
++        top: Theme.barPosition === "top" ? Theme.barHeight : 0
++        bottom: Theme.barPosition === "bottom" ? Theme.barHeight + 12 : 0
+         right: 8
+     }
+ 

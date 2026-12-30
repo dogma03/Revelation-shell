@@ -1,0 +1,5 @@
+[package]
+name = "kiroshi-calc"
+default-run = "kiroshi-calc"
+version = "0.1.0"
+edition = "2021"

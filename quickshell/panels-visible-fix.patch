@@ -1,0 +1,9 @@
+--- a/Panels.qml
++++ b/Panels.qml
+@@ -18,7 +18,7 @@
+         ? (Ui.wallpaperOrigin || panelOutput.target)
+         : (Ui.panelOrigin || panelOutput.target)
+-    visible: anyOpen && panelOutput.ready && screen === panelScreen
++    visible: anyOpen && panelOutput.ready
+     screen: panelScreen
+     focusable: !Ui.sysOpen

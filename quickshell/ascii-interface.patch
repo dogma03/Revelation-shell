@@ -1,0 +1,545 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -105,6 +105,13 @@
+         color: Theme.line
+         visible: WidgetPrefs.barFrame === "flat" && Theme.barPosition === "bottom"
+         anchors.top: parent.top
++    }
++
++    Loader {
++        anchors.fill: parent
++        visible: bar.expanded
++        active: WidgetPrefs.batteryGlitch(Sys.telemetry.bat, Sys.telemetry.batteryState)
++        sourceComponent: AsciiBattery { level: Sys.telemetry.bat }
+     }
+ 
+     // маленькая строка-метка:  tag value
+@@ -155,7 +162,7 @@
+             Layout.column: WidgetPrefs.barSlots.brand
+             visible: modules.shown("brand") && !WidgetPrefs.minimalBar && Theme.brand !== ""
+             Layout.alignment: Qt.AlignVCenter
+-            text: Theme.brand
++            text: WidgetPrefs.barSymbol("brand", Theme.brand)
+             color: brandHover.hovered ? Theme.fg : Theme.accent
+             font.family: Theme.ui
+             font.pixelSize: Theme.fontSize
+@@ -550,7 +557,7 @@
+             Layout.column: WidgetPrefs.barSlots.wifi
+             visible: modules.shown("wifi") && !WidgetPrefs.minimalBar && Theme.showWifi
+             Layout.alignment: Qt.AlignVCenter
+-            text: "\uf1eb"
++            text: WidgetPrefs.barSymbol("wifi", "\uf1eb")
+             color: wifiHover.hovered ? Theme.fg
+                  : !Net.available ? Theme.dim
+                  : !Net.enabled ? Theme.dim
+@@ -569,7 +576,7 @@
+             Layout.column: WidgetPrefs.barSlots.bluetooth
+             visible: modules.shown("bluetooth") && !WidgetPrefs.minimalBar && Theme.showBluetooth
+             Layout.alignment: Qt.AlignVCenter
+-            text: "\uf293"
++            text: WidgetPrefs.barSymbol("bluetooth", "\uf293")
+             color: btHover.hovered ? Theme.fg
+                  : !Bt.available ? Theme.dim
+                  : !Bt.enabled ? Theme.dim
+@@ -592,7 +599,7 @@
+ 
+             Text {
+                 anchors.verticalCenter: parent.verticalCenter
+-                text: "\uf0f3"
++                text: WidgetPrefs.barSymbol("notifications", "\uf0f3")
+                 color: Notif.unread > 0 ? Theme.warn
+                      : notifHover.hovered ? Theme.fg
+                      : Theme.dim
+@@ -645,7 +652,7 @@
+             Layout.column: WidgetPrefs.barSlots.wallpaper
+             visible: modules.shown("wallpaper") && !WidgetPrefs.minimalBar && Theme.showWallpaper
+             Layout.alignment: Qt.AlignVCenter
+-            text: "▦"
++            text: WidgetPrefs.barSymbol("wallpaper", "▦")
+             color: wallpaperHover.hovered ? Theme.accent : Theme.dim
+             font.family: WidgetPrefs.defaultFont
+             font.pixelSize: Theme.fontSize
+@@ -660,7 +667,7 @@
+             Layout.column: WidgetPrefs.barSlots.power
+             visible: modules.shown("power") && Theme.showPower
+             Layout.alignment: Qt.AlignVCenter
+-            text: "⏻"
++            text: WidgetPrefs.barSymbol("power", "⏻")
+             color: powerHover.hovered ? Theme.alert : Theme.dim
+             font.family: WidgetPrefs.defaultFont
+             font.pixelSize: Theme.fontSize
+--- a/base/Launcher.qml
++++ b/base/Launcher.qml
+@@ -8,6 +8,14 @@
+ //   qs -c kiroshi ipc call kiroshi toggleLauncher
+ PanelWindow {
+     id: root
++    readonly property bool terminal: WidgetPrefs.asciiLauncher
++    readonly property color ink: terminal ? WidgetPrefs.asciiColor || Theme.accent : Theme.accent
++    readonly property color hint: terminal ? Theme.muted : Theme.dim
++    readonly property string typeface: terminal ? WidgetPrefs.asciiFont : Theme.mono
++    Component {
++        id: blockCursor
++        Rectangle { width: 8; color: root.ink; opacity: 0.72 }
++    }
+ 
+     readonly property var requestedScreen: Ui.launcherOpen && launcherOutput.ready ? launcherOutput.target : null
+     property var lastOutput: null
+@@ -30,7 +38,7 @@
+         easing.type: Easing.OutQuad
+     }
+ 
+-    visible: launcherOpacity > 0 && (Ui.launcherOpen ? requestedScreen !== null && screen === requestedScreen : lastOutput !== null)
++    visible: launcherOpacity > 0 && (Ui.launcherOpen ? requestedScreen !== null : lastOutput !== null)
+     mask: Ui.launcherOpen ? null : emptyInput
+     Region { id: emptyInput }
+     focusable: true
+@@ -233,13 +241,15 @@
+         anchors.top: parent.top
+         anchors.topMargin: Math.round(root.height * 0.14)
+ 
+-        color: Theme.surfaceA
+-        border.width: Theme.edgeWidth
++        color: root.terminal ? Theme.bg : Theme.surfaceA
++        border.width: root.terminal ? 0 : Theme.edgeWidth
+         border.color: Theme.line
+         radius: Theme.radius
+ 
+         // перехватываем клики, чтобы они не закрывали лаунчер
+         MouseArea { anchors.fill: parent }
++        AsciiFrame { visible: root.terminal; heavy: true; ink: root.ink }
++        AsciiReveal { opened: root.terminal && Ui.launcherOpen && root.visible }
+ 
+         ColumnLayout {
+             id: body
+@@ -251,6 +261,7 @@
+             // акцентная кромка
+             Rectangle {
+                 Layout.fillWidth: true
++                visible: !root.terminal
+                 Layout.preferredHeight: 2
+                 color: Theme.accent
+             }
+@@ -260,24 +271,27 @@
+                 Layout.fillWidth: true
+                 Layout.leftMargin: 14
+                 Layout.rightMargin: 14
+-                Layout.topMargin: 8
++                Layout.topMargin: root.terminal ? 16 : 8
+                 Layout.bottomMargin: 4
+                 spacing: 8
+ 
+                 Text {
+-                    text: root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER")
+-                    color: Theme.accent
+-                    font.family: Theme.mono
++                    text: (root.terminal ? "▰▰ REVELATION / " : "")
++                        + (root.clipMode ? WidgetPrefs.label("БУФЕР ОБМЕНА", "CLIPBOARD") : WidgetPrefs.label("ПРИЛОЖЕНИЯ", "LAUNCHER"))
++                    Layout.fillWidth: root.terminal
++                    elide: Text.ElideRight
++                    color: root.ink
++                    font.family: root.typeface
+                     font.pixelSize: Theme.fontSize - 1
+                     font.letterSpacing: 3
+                 }
+ 
+-                Item { Layout.fillWidth: true }
++                Item { Layout.fillWidth: true; visible: !root.terminal }
+ 
+                 Text {
+                     text: root.matches.length + " / " + (root.clipMode ? root.clipHistory.length : root.apps.length)
+-                    color: Theme.dim
+-                    font.family: Theme.mono
++                    color: root.hint
++                    font.family: root.typeface
+                     font.pixelSize: Theme.fontSize - 1
+                 }
+             }
+@@ -293,9 +307,9 @@
+ 
+                 Text {
+                     Layout.alignment: Qt.AlignVCenter
+-                    text: "❯"
+-                    color: Theme.accent
+-                    font.family: Theme.mono
++                    text: root.terminal ? (root.clipMode ? "clip>" : "~ $") : "❯"
++                    color: root.ink
++                    font.family: root.typeface
+                     font.pixelSize: Theme.fontSize + 2
+                 }
+ 
+@@ -309,7 +323,8 @@
+                         anchors.leftMargin: 0
+                         verticalAlignment: TextInput.AlignVCenter
+                         color: Theme.fg
+-                        font.family: Theme.mono
++                        cursorDelegate: root.terminal ? blockCursor : null
++                        font.family: root.typeface
+                         font.pixelSize: Theme.fontSize + 2
+                         selectionColor: Theme.accent
+                         selectedTextColor: Theme.bg
+@@ -344,10 +359,12 @@
+                     Text {
+                         anchors.fill: parent
+                         verticalAlignment: Text.AlignVCenter
++                        anchors.leftMargin: root.terminal ? 12 : 0
++                        elide: Text.ElideRight
+                         visible: input.text === ""
+                         text: WidgetPrefs.label("приложение   ·   2+2   ·   клип   ·   > команда", "app   ·   2+2   ·   clip   ·   > command")
+-                        color: Theme.dim
+-                        font.family: Theme.mono
++                        color: root.hint
++                        font.family: root.typeface
+                         font.pixelSize: Theme.fontSize + 2
+                     }
+                 }
+@@ -377,10 +394,11 @@
+ 
+                     width: list.width
+                     height: Theme.launcherRowHeight
+-                    color: index === root.selected ? Qt.rgba(0.31, 0.64, 0.68, 0.14) : "transparent"
++                    color: index === root.selected ? (root.terminal ? Qt.rgba(root.ink.r,root.ink.g,root.ink.b,0.18)
++                            : Qt.rgba(0.31, 0.64, 0.68, 0.14)) : "transparent"
+ 
+                     Rectangle {
+-                        visible: row.index === root.selected
++                        visible: !root.terminal && row.index === root.selected
+                         width: 2
+                         height: parent.height
+                         color: Theme.accent
+@@ -393,19 +411,20 @@
+                         spacing: 10
+ 
+                         Text {
+-                            Layout.preferredWidth: 22
+-                            text: (row.index + 1 < 10 ? "0" : "") + (row.index + 1)
+-                            color: row.index === root.selected ? Theme.accent : Theme.dim
+-                            font.family: Theme.mono
++                            Layout.preferredWidth: root.terminal ? 52 : 22
++                            readonly property string number: String(row.index + 1).padStart(2,"0")
++                            text: root.terminal ? (row.index === root.selected ? "▶ " : "  ") + "[" + number + "]" : number
++                            color: row.index === root.selected ? root.ink : root.hint
++                            font.family: root.typeface
+                             font.pixelSize: Theme.fontSize - 1
+                         }
+ 
+                         Image {
+-                            visible: source !== ""
++                            visible: !root.terminal && source !== ""
+                             Layout.preferredWidth: 16
+                             Layout.preferredHeight: 16
+                             fillMode: Image.PreserveAspectFit
+-                            source: Quickshell.iconPath(row.modelData.icon, true)
++                            source: root.terminal ? "" : Quickshell.iconPath(row.modelData.icon, true)
+                         }
+ 
+                         Text {
+@@ -414,17 +433,17 @@
+                             text: row.modelData.name
+                             color: row.index === root.selected ? Theme.fg : Theme.muted
+                             elide: Text.ElideRight
+-                            font.family: Theme.mono
++                            font.family: root.typeface
+                             font.pixelSize: Theme.fontSize
+                         }
+ 
+                         Text {
+                             Layout.maximumWidth: 240
+                             text: row.modelData.comment || ""
+-                            color: Theme.dim
++                            color: root.hint
+                             elide: Text.ElideRight
+                             visible: text !== ""
+-                            font.family: Theme.mono
++                            font.family: root.typeface
+                             font.pixelSize: Theme.fontSize - 1
+                         }
+                     }
+@@ -451,8 +470,8 @@
+                 text: root.clipMode && !clipWatcher.running ? WidgetPrefs.label("История недоступна · проверь wl-paste", "History unavailable · check wl-paste")
+                     : root.clipMode && !root.clipHistory.length ? WidgetPrefs.label("Скопируй текст, чтобы он появился здесь", "Copy text to see it here")
+                     : WidgetPrefs.label("— нет совпадений —", "— No matches —")
+-                color: Theme.dim
+-                font.family: Theme.mono
++                color: root.hint
++                font.family: root.typeface
+                 font.pixelSize: Theme.fontSize
+             }
+ 
+@@ -468,7 +487,7 @@
+                 Layout.leftMargin: 14
+                 Layout.rightMargin: 14
+                 Layout.topMargin: 6
+-                Layout.bottomMargin: 8
++                Layout.bottomMargin: root.terminal ? 16 : 8
+                 spacing: 14
+ 
+                 Repeater {
+@@ -482,15 +501,15 @@
+                         required property var modelData
+                         spacing: 5
+                         Text {
+-                            text: modelData[0]
++                            text: root.terminal ? "[" + modelData[0] + "]" : modelData[0]
+                             color: Theme.muted
+-                            font.family: Theme.mono
++                            font.family: root.typeface
+                             font.pixelSize: Theme.fontSize - 1
+                         }
+                         Text {
+                             text: modelData[1]
+-                            color: Theme.dim
+-                            font.family: Theme.mono
++                            color: root.hint
++                            font.family: root.typeface
+                             font.pixelSize: Theme.fontSize - 1
+                         }
+                     }
+--- a/base/NotifyContent.qml
++++ b/base/NotifyContent.qml
+@@ -9,7 +9,7 @@
+ 
+     property string editingKey: ""
+     property string editingName: ""
+-    readonly property int rowHeight: 64
++    readonly property int rowHeight: WidgetPrefs.asciiNotifications ? 78 : 64
+     readonly property int maxListHeight: 420
+     readonly property real listH: Math.min(maxListHeight,
+                                            Math.max(1, Notif.history.length) * rowHeight)
+@@ -146,8 +146,13 @@
+             width: list.width
+             height: root.rowHeight
+             color: rowHover.hovered ? Qt.rgba(0.31, 0.64, 0.68, 0.08) : "transparent"
++            AsciiFrame {
++                visible: WidgetPrefs.asciiNotifications
++                ink: row.modelData.urgency === 2 ? Theme.alert : row.modelData.read ? Theme.line : WidgetPrefs.asciiColor || Theme.accent
++            }
+ 
+             Rectangle {
++                visible: !WidgetPrefs.asciiNotifications
+                 anchors.left: parent.left
+                 anchors.top: parent.top
+                 anchors.bottom: parent.bottom
+@@ -161,9 +166,9 @@
+                 anchors.left: parent.left
+                 anchors.leftMargin: 10
+                 anchors.right: parent.right
+-                anchors.rightMargin: 6
++                anchors.rightMargin: WidgetPrefs.asciiNotifications ? 12 : 6
+                 anchors.top: parent.top
+-                anchors.topMargin: 5
++                anchors.topMargin: WidgetPrefs.asciiNotifications ? 10 : 5
+                 spacing: 1
+ 
+                 RowLayout {
+--- a/base/Panels.qml
++++ b/base/Panels.qml
+@@ -78,11 +78,11 @@
+             width: motion.shownPanel === sysComponent ? 440
+                  : motion.shownPanel === wallpaperComponent ? 620
+                  : motion.shownPanel === calendarComponent ? 320
+-                 : motion.shownPanel === powerComponent ? 240 : Theme.panelWidth
++                 : motion.shownPanel === powerComponent ? (WidgetPrefs.asciiPower ? Math.min(382,root.width-24) : 240) : Theme.panelWidth
+             height: loader.height + 28
+ 
+             color: Theme.surface
+-            border.width: Theme.edgeWidth
++            border.width: WidgetPrefs.asciiShell ? 0 : Theme.edgeWidth
+             border.color: Theme.line
+             radius: Theme.radius
+ 
+@@ -90,12 +90,15 @@
+             MouseArea { anchors.fill: parent }
+ 
+             Rectangle {
++                visible: !WidgetPrefs.asciiShell
+                 anchors.left: parent.left
+                 anchors.right: parent.right
+                 anchors.top: parent.top
+                 height: 2
+                 color: Theme.accent
+             }
++            AsciiFrame { visible: WidgetPrefs.asciiShell }
++            AsciiReveal { opened: root.interactivePanel; page: motion.shownPanel }
+ 
+             Loader {
+                 id: loader
+--- a/base/PowerContent.qml
++++ b/base/PowerContent.qml
+@@ -9,6 +9,11 @@
+     spacing: 4
+ 
+     Runner { id: runner }
++    function choose(item) {
++        if (item.label === "lock") Quickshell.execDetached(item.cmd)
++        Ui.closeAll()
++        if (item.label !== "lock") runner.run(item.cmd)
++    }
+ 
+     readonly property var items: [
+         { label: "lock",       hint: "Revelation",  danger: false,
+@@ -77,8 +82,17 @@
+         }
+     }
+ 
++    Loader {
++        active: WidgetPrefs.asciiPower
++        visible: active
++        Layout.fillWidth: true
++        sourceComponent: AsciiPower {
++            actions: root.items
++            onChosen: item => root.choose(item)
++        }
++    }
+     Repeater {
+-        model: root.items
++        model: WidgetPrefs.asciiPower ? [] : root.items
+ 
+         delegate: Rectangle {
+             id: row
+@@ -122,12 +136,7 @@
+             }
+ 
+             TapHandler {
+-                onTapped: {
+-                    const item = row.modelData
+-                    if (item.label === "lock") Quickshell.execDetached(item.cmd)
+-                    Ui.closeAll()
+-                    if (item.label !== "lock") runner.run(item.cmd)
+-                }
++                onTapped: root.choose(row.modelData)
+             }
+             HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
+         }
+--- a/base/Theme.qml
++++ b/base/Theme.qml
+@@ -12,7 +12,8 @@
+     readonly property color bg: wal.scheme?.special.background ?? "#081020"
+     readonly property color fg: wal.scheme?.special.foreground ?? "#c9d1db"
+     readonly property color accent: WidgetPrefs.accent || (wal.scheme?.colors.color4 ?? "#4fa3ae")
+-    readonly property color surface: wal.scheme ? wal.blend(bg, fg, 0.07) : "#0e1a30"
++    readonly property color surface: WidgetPrefs.asciiShell ? wal.blend(bg, accent, 0.055)
++        : wal.scheme ? wal.blend(bg, fg, 0.07) : "#0e1a30"
+     readonly property color surfaceA: Qt.rgba(surface.r, surface.g, surface.b, 0.90)
+     readonly property color line: Wallpaper.savedPreset === "Afterlife" && wal.scheme ? wal.scheme.colors.color8
+         : wal.scheme ? wal.blend(bg, accent, 0.32) : "#16233a"
+--- a/base/Toasts.qml
++++ b/base/Toasts.qml
+@@ -59,8 +59,13 @@
+                 width: column.width
+                 height: content.implicitHeight + 24
+                 color: Theme.surface
+-                border.width: 1
++                border.width: WidgetPrefs.asciiNotifications ? 0 : 1
+                 border.color: toastHover.hovered ? Theme.muted : Theme.line
++                AsciiFrame {
++                    visible: WidgetPrefs.asciiNotifications
++                    heavy: toast.n.urgency === NotificationUrgency.Critical
++                    ink: heavy ? Theme.alert : toastHover.hovered ? Theme.fg : WidgetPrefs.asciiColor || Theme.accent
++                }
+ 
+                 MouseArea {
+                     anchors.fill: parent
+@@ -70,6 +75,7 @@
+ 
+                 // цветная кромка по важности
+                 Rectangle {
++                    visible: !WidgetPrefs.asciiNotifications
+                     anchors.left: parent.left
+                     anchors.top: parent.top
+                     anchors.bottom: parent.bottom
+@@ -92,18 +98,19 @@
+                         spacing: 6
+ 
+                         Image {
+-                            visible: source !== ""
++                            visible: !WidgetPrefs.asciiNotifications && source !== ""
+                             Layout.preferredWidth: 22
+                             Layout.preferredHeight: 22
+                             Layout.alignment: Qt.AlignVCenter
+                             fillMode: Image.PreserveAspectFit
+-                            source: Notif.iconSource(toast.n)
++                            source: WidgetPrefs.asciiNotifications ? "" : Notif.iconSource(toast.n)
+                         }
+ 
+                         Text {
+                             Layout.fillWidth: true
+-                            text: Notif.appLabel(toast.n)
+-                            color: Theme.accent
++                            text: WidgetPrefs.asciiNotifications ? "[ " + Notif.appLabel(toast.n) + " ]" : Notif.appLabel(toast.n)
++                            textFormat: Text.PlainText
++                            color: WidgetPrefs.asciiNotifications ? WidgetPrefs.asciiColor || Theme.accent : Theme.accent
+                             elide: Text.ElideRight
+                             font.family: Theme.mono
+                             font.pixelSize: Theme.fontSize
+@@ -118,7 +125,7 @@
+                         }
+ 
+                         Text {
+-                            text: "×"
++                            text: WidgetPrefs.asciiNotifications ? "[×]" : "×"
+                             color: closeHover.hovered ? Theme.alert : Theme.dim
+                             font.family: Theme.mono
+                             font.pixelSize: Theme.fontSize + 2
+@@ -132,29 +139,29 @@
+                         }
+                     }
+ 
+-                    Text {
++                    AsciiDecode {
+                         Layout.fillWidth: true
+                         visible: text !== ""
+                         text: toast.n.summary
+-                        textFormat: Text.PlainText
++                        critical: toast.n.urgency === NotificationUrgency.Critical
+                         wrapMode: Text.Wrap
+                         maximumLineCount: 2
+                         elide: Text.ElideRight
+-                        color: Theme.fg
++                        ink: Theme.fg
+                         font.family: Theme.mono
+                         font.pixelSize: Theme.fontSize + 3
+                         font.bold: true
+                     }
+ 
+-                    Text {
++                    AsciiDecode {
+                         Layout.fillWidth: true
+                         visible: text !== ""
+                         text: toast.n.body
+-                        textFormat: Text.PlainText
++                        critical: toast.n.urgency === NotificationUrgency.Critical
+                         wrapMode: Text.Wrap
+                         maximumLineCount: 4
+                         elide: Text.ElideRight
+-                        color: Theme.muted
++                        ink: Theme.muted
+                         font.family: Theme.mono
+                         font.pixelSize: Theme.fontSize + 1
+                         lineHeight: 1.15
+@@ -176,13 +183,14 @@
+                                 implicitWidth: actionLabel.implicitWidth + 14
+                                 implicitHeight: 26
+                                 color: actionHover.hovered ? Theme.line : "transparent"
+-                                border.width: 1
++                                border.width: WidgetPrefs.asciiNotifications ? 0 : 1
+                                 border.color: Theme.line
+ 
+                                 Text {
+                                     id: actionLabel
+                                     anchors.centerIn: parent
+-                                    text: actionBtn.modelData.text
++                                    text: WidgetPrefs.asciiNotifications ? "[ " + actionBtn.modelData.text + " ]" : actionBtn.modelData.text
++                                    textFormat: Text.PlainText
+                                     color: actionHover.hovered ? Theme.fg : Theme.muted
+                                     font.family: Theme.mono
+                                     font.pixelSize: Theme.fontSize
+--- a/base/shell.qml
++++ b/base/shell.qml
+@@ -22,4 +22,6 @@
+     Panels {}
+     AudioPanel {}
+     Toasts {}
++    AsciiOsd {}
++    AsciiBoot {}
+ }

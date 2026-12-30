@@ -1,0 +1,71 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -347,36 +347,43 @@
+                         }
+                     }
+ 
+-                    C.Menu {
++                    PopupWindow {
+                         id: trayContext
+-                        popupType: C.Popup.Window
+-                        padding: 1
+-                        background: Rectangle {
+-                            color: Theme.surface
+-                            border.color: Theme.line
+-                            radius: Theme.radius
+-                        }
+-                        C.MenuItem {
++                        anchor.item: trayItem
++                        anchor.edges: Theme.barPosition === "top" ? Edges.Bottom : Edges.Top
++                        anchor.gravity: anchor.edges
++                        visible: false
++                        grabFocus: true
++                        implicitWidth: Math.ceil(closeProcessItem.implicitWidth) + 2
++                        implicitHeight: 32
++                        color: Theme.line
++
++                        C.Button {
+                             id: closeProcessItem
++                            anchors.fill: parent
++                            anchors.margins: 1
++                            horizontalPadding: 12
+                             text: closeTrayProcess.running ? "Закрывается…" : "Закрыть процесс"
+                             enabled: !closeTrayProcess.running
+-                            implicitHeight: 28
+-                            horizontalPadding: 10
++                            focus: true
+                             hoverEnabled: true
+-                            readonly property bool selected: hovered || highlighted || visualFocus
+                             background: Rectangle {
+-                                color: closeProcessItem.selected ? Theme.line : "transparent"
++                                color: closeProcessItem.hovered || closeProcessItem.visualFocus ? Theme.line : Theme.surface
+                                 radius: Theme.radius
+                             }
+                             contentItem: Text {
+                                 text: closeProcessItem.text
+-                                color: !closeProcessItem.enabled ? Theme.dim
+-                                     : closeProcessItem.selected ? Theme.accent : Theme.fg
++                                color: closeProcessItem.enabled ? Theme.accent : Theme.dim
+                                 font.family: Theme.mono
+                                 font.pixelSize: Theme.fontSize
+                                 verticalAlignment: Text.AlignVCenter
++                                horizontalAlignment: Text.AlignHCenter
+                             }
+-                            onTriggered: closeTrayProcess.running = true
++                            Keys.onEscapePressed: trayContext.visible = false
++                            onClicked: {
++                                trayContext.visible = false
++                                closeTrayProcess.running = true
++                            }
+                         }
+                     }
+ 
+@@ -389,7 +396,7 @@
+                                 item.secondaryActivate()
+                             } else if (button === Qt.RightButton || item.onlyMenu) {
+                                 if (button === Qt.RightButton)
+-                                    trayContext.popup(trayItem, eventPoint.position.x, eventPoint.position.y)
++                                    trayContext.visible = true
+                                 else if (item.hasMenu)
+                                     trayMenu.open()
+                             } else {

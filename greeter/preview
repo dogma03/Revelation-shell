@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+unset GREETD_SOCK
+export KIROSHI_GREETER_PREVIEW=1
+exec /usr/bin/qs -p "$(dirname "$(realpath "$0")")/shell.qml"

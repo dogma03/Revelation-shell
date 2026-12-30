@@ -1,0 +1,15 @@
+--- a/Ui.qml
++++ b/Ui.qml
+@@ -9,4 +9,6 @@
+     id: ui
+ 
++    property var mediaScreen: null
++    property real mediaX: 0
+     property bool launcherOpen: false
+     property bool sysOpen: false
+@@ -32,4 +34,5 @@
+ 
+     function closeAll() {
++        mediaScreen = null
+         launcherOpen = false
+         sysOpen = false

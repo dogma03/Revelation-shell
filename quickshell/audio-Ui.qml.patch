@@ -1,0 +1,26 @@
+--- a/Ui.qml
++++ b/Ui.qml
+@@ -38,6 +38,7 @@
+         notifyOpen = false
+         wifiOpen = false
+         btOpen = false
++        audioOpen = false
+     }
+ 
+     function toggleLauncher() {
+@@ -65,6 +66,15 @@
+         }
+         closeAll()
+         calendarOpen = true
++    }
++
++    property bool audioOpen: false
++    property var audioScreen: null
++    function toggleAudio(origin) {
++        const open = !audioOpen || origin !== audioScreen
++        closeAll()
++        audioScreen = origin
++        audioOpen = open
+     }
+ 
+     function togglePower() {

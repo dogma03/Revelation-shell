@@ -1,0 +1,9 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -124,6 +124,7 @@
+         MangoTagRow {
+             visible: MangoTags.enabled
+             Layout.alignment: Qt.AlignVCenter
++            Layout.maximumWidth: 500
+             tags: MangoTags.forOutput(bar.screen?.name || "")
+         }

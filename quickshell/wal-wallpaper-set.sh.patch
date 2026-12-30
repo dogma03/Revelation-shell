@@ -1,0 +1,87 @@
+--- a/scripts/wallpaper-set.sh
++++ b/scripts/wallpaper-set.sh
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env bash
+-# Поставить обои на все мониторы через hyprpaper и запомнить выбор.
++# Применить обои и палитру pywal в Mango или Hyprland.
+ # usage: wallpaper-set.sh <файл>
+-set -uo pipefail
++set -euo pipefail
+ 
+ wall="${1:-}"
+ if [ -z "$wall" ] || [ ! -f "$wall" ]; then
+@@ -12,31 +12,51 @@
+ 
+ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/kiroshi"
+ mkdir -p "$STATE_DIR"
+-printf '%s\n' "$wall" > "$STATE_DIR/wallpaper"
++# Serialize menu selections and startup restore, including across shell instances.
++exec 9>"$STATE_DIR/wallpaper.lock"
++flock 9
++command -v wal >/dev/null || { echo "Revelation: требуется pywal (wal)" >&2; exit 1; }
+ 
+-# демон обоев
+-if ! pgrep -x hyprpaper >/dev/null 2>&1; then
+-    setsid hyprpaper >/dev/null 2>&1 &
+-    # ждём, пока демон поднимется и начнёт отвечать на IPC
+-    for _ in 1 2 3 4 5 6 7 8 9 10; do
+-        if pgrep -x hyprpaper >/dev/null 2>&1 \
+-            && hyprctl hyprpaper listactive >/dev/null 2>&1; then
+-            break
+-        fi
+-        sleep 0.2
++desktop="${XDG_CURRENT_DESKTOP:-}"
++mango=false
++if [[ -n ${MANGO_INSTANCE_SIGNATURE:-} || :${desktop,,}: == *:mango:* ]]; then mango=true; fi
++if "$mango"; then
++    # pywal16 uses the Wayland wallpaper setter and exports the user's templates.
++    wal -q -i "$wall"
++else
++
++    # демон обоев
++    if ! pgrep -x hyprpaper >/dev/null 2>&1; then
++        setsid hyprpaper 9>&- >/dev/null 2>&1 &
++        # ждём, пока демон поднимется и начнёт отвечать на IPC
++        for _ in 1 2 3 4 5 6 7 8 9 10; do
++            if pgrep -x hyprpaper >/dev/null 2>&1 \
++                && hyprctl hyprpaper listactive >/dev/null 2>&1; then
++                break
++            fi
++            sleep 0.2
++        done
++    fi
++
++    # список мониторов
++    if command -v jq >/dev/null 2>&1; then
++        mapfile -t monitors < <(hyprctl monitors -j 2>/dev/null | jq -r '.[].name')
++    else
++        mapfile -t monitors < <(hyprctl monitors 2>/dev/null | awk '/^Monitor/{print $2}')
++    fi
++
++    ((${#monitors[@]})) || { echo "Revelation: Hyprland не сообщил мониторы" >&2; exit 1; }
++    for monitor in "${monitors[@]}"; do
++        hyprctl hyprpaper wallpaper "$monitor,$wall" >/dev/null
+     done
++    wal -q -n -i "$wall"
+ fi
+ 
+-# список мониторов
+-if command -v jq >/dev/null 2>&1; then
+-    mapfile -t monitors < <(hyprctl monitors -j 2>/dev/null | jq -r '.[].name')
+-else
+-    mapfile -t monitors < <(hyprctl monitors 2>/dev/null | awk '/^Monitor/{print $2}')
++tmp=$(mktemp "$STATE_DIR/wallpaper.XXXXXX")
++trap 'rm -f -- "$tmp"' EXIT
++printf '%s\n' "$wall" > "$tmp"
++mv -f -- "$tmp" "$STATE_DIR/wallpaper"
++printf '%s\n' "$wall"
++if "$mango"; then
++    mmsg dispatch reload_config >&2 || echo "Revelation: не удалось перечитать цвета Mango" >&2
+ fi
+-
+-for monitor in "${monitors[@]}"; do
+-    hyprctl hyprpaper wallpaper "$monitor,$wall" >/dev/null 2>&1 || true
+-done
+-
+-# чтобы оболочка знала, что именно стоит (см. Wallpaper.qml)
+-printf '%s\n' "$wall"

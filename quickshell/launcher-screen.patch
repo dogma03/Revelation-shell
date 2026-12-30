@@ -1,0 +1,38 @@
+--- a/Launcher.qml
++++ b/Launcher.qml
+@@ -1,7 +1,6 @@
+ import QtQuick
+ import QtQuick.Layouts
+ import Quickshell
+-import Quickshell.Hyprland
+ import Quickshell.Io
+ import Quickshell.Wayland
+ 
+@@ -10,7 +9,7 @@
+ PanelWindow {
+     id: root
+ 
+-    visible: Ui.launcherOpen
++    visible: Ui.launcherOpen && launcherOutput.ready && screen === launcherOutput.target
+     focusable: true
+     color: "transparent"
+     exclusiveZone: 0
+@@ -23,16 +22,8 @@
+     WlrLayershell.namespace: "kiroshi-launcher"
+     WlrLayershell.keyboardFocus: root.visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+ 
+-    // открываемся на том мониторе, который сейчас в фокусе
+-    screen: {
+-        const list = Quickshell.screens
+-        for (let i = 0; i < list.length; i++) {
+-            const m = Hyprland.monitorFor(list[i])
+-            if (m && m.focused)
+-                return list[i]
+-        }
+-        return list.length > 0 ? list[0] : null
+-    }
++    ActiveOutput { id: launcherOutput; requested: Ui.launcherOpen }
++    screen: launcherOutput.target
+ 
+     // ---------------------------------------------------------------
+     property var apps: {

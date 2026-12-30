@@ -1,0 +1,13 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -214,5 +214,9 @@
+ 
+             TapHandler {
+-                onTapped: playerRunner.run(["bash", Quickshell.shellPath("scripts/media-ctl.sh"), "play-pause"])
++                onTapped: {
++                    // Обновляем символ сразу; media.sh подтвердит состояние плеера в следующем цикле.
++                    Sys.media.status = Sys.media.playing ? "Paused" : "Playing"
++                    playerRunner.run(["bash", Quickshell.shellPath("scripts/media-ctl.sh"), "play-pause"])
++                }
+             }
+             WheelHandler {

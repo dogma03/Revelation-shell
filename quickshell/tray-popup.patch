@@ -1,0 +1,19 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -349,6 +349,7 @@
+ 
+                     C.Menu {
+                         id: trayContext
++                        popupType: C.Popup.Window
+                         delegate: C.MenuItem {
+                             id: menuEntry
+                             implicitWidth: 190
+@@ -371,8 +372,6 @@
+                         }
+                         C.MenuItem {
+                             text: closeTrayProcess.running ? "Закрывается…" : "Закрыть процесс"
+-                            visible: trayItem.modelData.category === Category.ApplicationStatus
+-                                  || trayItem.modelData.category === Category.Communications
+                             enabled: !closeTrayProcess.running
+                             onTriggered: closeTrayProcess.running = true
+                         }

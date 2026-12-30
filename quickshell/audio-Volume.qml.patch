@@ -1,0 +1,57 @@
+--- a/Volume.qml
++++ b/Volume.qml
+@@ -2,23 +2,47 @@
+ import Quickshell
+ import Quickshell.Io
+ 
+-// Громкость через wpctl (scripts/volume.sh).
++// Снимок аудиоустройств обновляется по событиям сервера.
+ QtObject {
+     id: root
+ 
+     property int pct: -1
+     property bool muted: false
+ 
++    property var microphone: null
++    property var outputs: []
++    property bool failed: false
++    property var pending: []
++    readonly property string executable: Quickshell.shellPath("kiroshi-audio")
++
++    function act(args) {
++        pending.push(args)
++        runNext()
++    }
++    function runNext() {
++        if (action.running || !pending.length)
++            return
++        failed = false
++        action.exec([executable].concat(pending.shift()))
++    }
++    readonly property Process action: Process {
++        onExited: code => {
++            root.failed = code !== 0
++            if (root.failed)
++                console.warn("Revelation: не удалось изменить настройки звука")
++            Qt.callLater(root.runNext)
++        }
++    }
+     readonly property Process worker: Process {
+-        command: ["bash", Quickshell.shellPath("scripts/volume.sh")]
++        command: [root.executable]
+         running: true
+         stdout: SplitParser {
+             onRead: line => {
+-                const p = line.trim().split(/\s+/)
+-                if (p.length < 3 || p[0] !== "vol")
+-                    return
+-                root.pct = Number(p[1])
+-                root.muted = p[2] === "1"
++                const state = JSON.parse(line)
++                root.pct = state.pct
++                root.muted = state.muted
++                root.microphone = state.mic
++                root.outputs = state.outputs
+             }
+         }
+     }

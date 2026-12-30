@@ -1,0 +1,40 @@
+--- a/Telemetry.qml
++++ b/Telemetry.qml
+@@ -6,6 +6,9 @@
+ QtObject {
+     id: root
+ 
++    property var cpuHistory: []
++    property var outgoing: [-1, -1, -1]
++    property bool haveBaseline: false
+     property int cpu: 0
+     property int mem: 0
+     property int bat: -1        // -1 = батареи нет
+@@ -40,6 +43,13 @@
+                 if (parts.length < 6 || parts[0] !== "telemetry")
+                     return
+                 root.cpu = Number(parts[1]) || 0
++                const now = Date.now()
++                if (root.haveBaseline) {
++                    root.cpuHistory = root.cpuHistory.filter(point => point[0] >= now - 120000 && point[0] <= now)
++                        .concat([[now, root.cpu]])
++                }
++                root.haveBaseline = true
++                root.outgoing = parts.length >= 9 ? parts.slice(6, 9).map(Number) : [-1, -1, -1]
+                 root.mem = Number(parts[2]) || 0
+                 root.bat = Number(parts[3])
+                 root.charging = parts[4] === "1"
+--- a/shell.qml
++++ b/shell.qml
+@@ -12,6 +12,11 @@
+         delegate: Bar {}
+     }
+ 
++    Variants {
++        model: Quickshell.screens
++        delegate: DesktopWidgets {}
++    }
++
+     Launcher {}
+     Panels {}
+     AudioPanel {}

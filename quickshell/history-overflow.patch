@@ -1,0 +1,16 @@
+--- a/Notif.qml
++++ b/Notif.qml
+@@ -35,6 +35,13 @@
+         }
+         historyExpiry.interval = Math.min(oldest - cutoff, historyLifetimeMs)
+         historyExpiry.restart()
++    }
++
++    readonly property Timer overflowTimer: Timer {
++        interval: 60 * 1000
++        repeat: true
++        running: root.history.length > 15
++        onTriggered: root.history = root.history.slice(0, -1)
+     }
+ 
+     readonly property int historyMax: Theme.notifHistoryMax

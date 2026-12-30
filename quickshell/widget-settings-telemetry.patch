@@ -1,0 +1,23 @@
+--- a/Telemetry.qml
++++ b/Telemetry.qml
+@@ -23,7 +23,7 @@
+     }
+ 
+     function sample() {
+-        if (worker.running) worker.write("sample\n")
++        if (worker.running) worker.write(WidgetFeeds.sampling ? "sample widgets\n" : "sample\n")
+     }
+ 
+     readonly property Connections panelState: Connections {
+@@ -39,6 +39,11 @@
+         running: true
+         stdout: SplitParser {
+             onRead: line => {
++                if (line.startsWith("widgets ")) {
++                    try { WidgetFeeds.receive(JSON.parse(line.slice(8))) }
++                    catch (e) { console.warn("Revelation: неверные данные виджетов", e) }
++                    return
++                }
+                 const parts = line.trim().split(/\s+/)
+                 if (parts.length < 6 || parts[0] !== "telemetry")
+                     return

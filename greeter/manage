@@ -1,0 +1,110 @@
+#!/usr/bin/python3 -I
+"""Install the standalone greeter and switch just greetd's default command."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import tempfile
+import tomllib
+
+PROJECT = Path(__file__).resolve().parent
+DEST = Path("/usr/local/share/kiroshi-greeter")
+CONFIG = Path("/etc/greetd/config.toml")
+BACKUP = CONFIG.with_name("config.toml.before-kiroshi")
+COMMAND = str(DEST / "start")
+
+
+def write_atomic(path, data, mode):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        try:
+            temp.write(data)
+            temp.flush()
+            os.fchmod(temp.fileno(), mode)
+            os.fsync(temp.fileno())
+            os.replace(temp.name, path)
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
+
+
+def command_in(data):
+    return tomllib.loads(data.decode())["default_session"]["command"]
+
+
+def switch_command(data, command):
+    old = tomllib.loads(data.decode())
+    lines = data.decode().splitlines(keepends=True)
+    in_section = False
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("["):
+            in_section = bool(re.fullmatch(r"\s*\[default_session\]\s*(?:#.*)?", line.strip()))
+        elif in_section and re.match(r"^\s*command\s*=", line):
+            lines[i] = "command = " + json.dumps(command, ensure_ascii=False) + "\n"
+            break
+    result = "".join(lines).encode()
+    old["default_session"]["command"] = command
+    if tomllib.loads(result.decode()) != old:
+        raise ValueError("Не удалось заменить только default_session.command")
+    return result
+
+
+def install(mark=None):
+    for binary in ("cage", "qs", "python3", "getent"):
+        if not os.access("/usr/bin/" + binary, os.X_OK):
+            raise ValueError("Отсутствует /usr/bin/" + binary)
+    sessions = subprocess.check_output(["/usr/bin/python3", "-I", PROJECT / "sessions.py"])
+    if not json.loads(sessions):
+        raise ValueError("Нет доступных Wayland-сеансов")
+    DEST.mkdir(mode=0o755, parents=True, exist_ok=True)
+    seed = DEST / "mark-seed"
+    if not seed.exists():
+        write_atomic(seed, os.urandom(8).hex().encode() + b"\n", 0o644)
+    if mark:
+        write_atomic(DEST / "show-mark", (mark + "\n").encode(), 0o644)
+    for name, mode in (("MachineMark.qml", 0o644), ("sessions.py", 0o644),
+                       ("shell.qml", 0o644), ("start", 0o755)):
+        write_atomic(DEST / name, (PROJECT / name).read_bytes(), mode)
+
+
+def main(action, mark=None):
+    if os.geteuid() != 0:
+        raise ValueError("Для системной установки запусти manage через sudo")
+    data = CONFIG.read_bytes()
+    current = command_in(data)
+    mode = stat.S_IMODE(CONFIG.stat().st_mode)
+    if action == "update":
+        if current != COMMAND:
+            raise ValueError("В greetd выбран другой экран входа. Настройки оставлены без изменений.")
+        install(mark)
+        print("Файлы Revelation Greeter обновлены.")
+    elif action == "enable":
+        if current != COMMAND and BACKUP.exists() and command_in(BACKUP.read_bytes()) != current:
+            raise ValueError(f"Команда входа изменилась. Проверь копию {BACKUP} перед переключением")
+        updated = switch_command(data, COMMAND)
+        install(mark)
+        if current == COMMAND:
+            print("Revelation Greeter уже выбран. Файлы обновлены.")
+            return
+        if not BACKUP.exists():
+            write_atomic(BACKUP, data, mode)
+        write_atomic(CONFIG, updated, mode)
+        print(f"Revelation Greeter выбран. Копия прежней конфигурации: {BACKUP}")
+    elif current == COMMAND:
+        updated = switch_command(data, command_in(BACKUP.read_bytes()))
+        write_atomic(CONFIG, updated, mode)
+        print("Восстановлена прежняя команда входа.")
+    else:
+        print("В greetd уже выбран другой экран входа.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=("enable", "update", "restore"))
+    parser.add_argument("--mark", choices=("on", "off"), help="Показывать знак системы на экране входа")
+    args = parser.parse_args()
+    try:
+        main(args.action, args.mark)
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
+        raise SystemExit(str(exc))

@@ -1,0 +1,284 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -34,5 +34,5 @@
+ 
+     LazyLoader {
+-        active: !WidgetPrefs.minimalBar && Sys.media.active && Ui.mediaScreen === bar.modelData
++        active: modules.shown("media") && !WidgetPrefs.minimalBar && Sys.media.active && Ui.mediaScreen === bar.modelData
+         MediaPanel { origin: bar.modelData; titleX: Ui.mediaX }
+     }
+@@ -52,4 +52,8 @@
+     Rectangle {
+         anchors.fill: parent
++        anchors.margins: WidgetPrefs.barFrame === "rounded" ? 2 : 0
++        radius: WidgetPrefs.barFrame === "rounded" ? height / 2 : 0
++        border.width: WidgetPrefs.barFrame === "flat" ? 0 : Theme.edgeWidth
++        border.color: Theme.line
+         color: "#000000"
+     }
+@@ -59,5 +63,5 @@
+         height: Theme.edgeWidth
+         color: Theme.line
+-        visible: Theme.barPosition === "top"
++        visible: WidgetPrefs.barFrame === "flat" && Theme.barPosition === "top"
+         anchors.bottom: parent.bottom
+     }
+@@ -67,5 +71,5 @@
+         height: Theme.edgeWidth
+         color: Theme.line
+-        visible: Theme.barPosition === "bottom"
++        visible: WidgetPrefs.barFrame === "flat" && Theme.barPosition === "bottom"
+         anchors.top: parent.top
+     }
+@@ -97,13 +101,20 @@
+     }
+ 
+-    RowLayout {
++    GridLayout {
+         anchors.fill: parent
+-        anchors.leftMargin: Theme.pad
+-        anchors.rightMargin: Theme.pad
+-        spacing: Theme.gap
++        anchors.leftMargin: Theme.pad + (WidgetPrefs.barFrame === "rounded" ? 6 : 0)
++        anchors.rightMargin: Theme.pad + (WidgetPrefs.barFrame === "rounded" ? 6 : 0)
++        id: modules
++        columnSpacing: WidgetPrefs.barStyle === "compact" ? 3 : WidgetPrefs.barStyle === "spacious" ? 10 : Theme.gap
++        rowSpacing: 0
++        function shown(key) { return WidgetPrefs.barSlots[key] < WidgetPrefs.zoneStride * 3 }
++        Item { Layout.row: 0; Layout.column: WidgetPrefs.zoneStride - 1; Layout.fillWidth: true }
++        Item { Layout.row: 0; Layout.column: WidgetPrefs.zoneStride * 2 - 1; Layout.fillWidth: true }
+ 
+         // ---- логотип: клик открывает лаунчер --------------------------
+         Text {
+-            visible: !WidgetPrefs.minimalBar && Theme.brand !== ""
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.brand
++            visible: modules.shown("brand") && !WidgetPrefs.minimalBar && Theme.brand !== ""
+             Layout.alignment: Qt.AlignVCenter
+             text: Theme.brand
+@@ -119,5 +130,7 @@
+ 
+         Rectangle {
+-            visible: !WidgetPrefs.minimalBar && Theme.brand !== ""
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.brand + 1
++            visible: modules.shown("brand") && !WidgetPrefs.minimalBar && Theme.brand !== ""
+             Layout.alignment: Qt.AlignVCenter
+             Layout.preferredWidth: 1
+@@ -128,5 +141,7 @@
+         // ---- воркспейсы ---------------------------------------------
+         MangoTagRow {
+-            visible: !WidgetPrefs.minimalBar && MangoTags.enabled
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.tags
++            visible: modules.shown("tags") && !WidgetPrefs.minimalBar && MangoTags.enabled
+             Layout.alignment: Qt.AlignVCenter
+             Layout.maximumWidth: 500
+@@ -134,5 +149,7 @@
+         }
+         Row {
+-            visible: !WidgetPrefs.minimalBar && !MangoTags.enabled
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.tags
++            visible: modules.shown("tags") && !WidgetPrefs.minimalBar && !MangoTags.enabled
+             Layout.alignment: Qt.AlignVCenter
+             spacing: 2
+@@ -166,5 +183,7 @@
+ 
+         Rectangle {
+-            visible: !WidgetPrefs.minimalBar
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.tags + 1
++            visible: modules.shown("tags") && !WidgetPrefs.minimalBar
+             Layout.alignment: Qt.AlignVCenter
+             Layout.preferredWidth: 1
+@@ -175,6 +194,10 @@
+         // ---- заголовок активного окна --------------------------------
+         Text {
+-            Layout.fillWidth: true
+-            Layout.minimumWidth: 40
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.title
++            visible: modules.shown("title") && !WidgetPrefs.minimalBar
++            Layout.preferredWidth: Math.min(implicitWidth, 240)
++            Layout.maximumWidth: 240
++            Layout.minimumWidth: 0
+             Layout.alignment: Qt.AlignVCenter
+             elide: Text.ElideRight
+@@ -194,5 +217,7 @@
+         // ---- сейчас играет (MPRIS) --------------------------------
+         Row {
+-            visible: !WidgetPrefs.minimalBar && Theme.showMedia && Sys.media.active
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.media
++            visible: modules.shown("media") && !WidgetPrefs.minimalBar && Theme.showMedia && Sys.media.active
+             Layout.alignment: Qt.AlignVCenter
+             Layout.maximumWidth: Theme.mediaMaxWidth
+@@ -243,5 +268,7 @@
+         // Регулятор звука принимает прокрутку на всей высоте бара.
+         Item {
+-            visible: !WidgetPrefs.minimalBar && Theme.showVolume && Sys.volume.pct >= 0
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.volume
++            visible: modules.shown("volume") && !WidgetPrefs.minimalBar && Theme.showVolume && Sys.volume.pct >= 0
+             Layout.fillHeight: true
+             implicitWidth: volumeLabel.implicitWidth + 8
+@@ -271,5 +298,7 @@
+ 
+         Text {
+-            visible: !WidgetPrefs.minimalBar && Theme.showVolume && Sys.volume.microphone !== null
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.mic
++            visible: modules.shown("mic") && !WidgetPrefs.minimalBar && Theme.showVolume && Sys.volume.microphone !== null
+             text: Sys.volume.microphone ? WidgetPrefs.label("мик выкл", "mic off") : WidgetPrefs.label("мик", "mic")
+             color: Sys.volume.microphone ? Theme.warn : Theme.muted
+@@ -282,5 +311,7 @@
+         // ---- телеметрия: клик = мини-монитор процессов ----------------
+         Stat {
+-            visible: !WidgetPrefs.minimalBar && Theme.showCpu
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.cpu
++            visible: modules.shown("cpu") && !WidgetPrefs.minimalBar && Theme.showCpu
+             Layout.alignment: Qt.AlignVCenter
+             tag: WidgetPrefs.label("ЦП", "cpu")
+@@ -291,5 +322,7 @@
+ 
+         Stat {
+-            visible: !WidgetPrefs.minimalBar && Theme.showMem
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.mem
++            visible: modules.shown("mem") && !WidgetPrefs.minimalBar && Theme.showMem
+             Layout.alignment: Qt.AlignVCenter
+             tag: WidgetPrefs.label("ОЗУ", "mem")
+@@ -300,5 +333,7 @@
+ 
+         Stat {
+-            visible: !WidgetPrefs.minimalBar && Theme.showBat && Sys.telemetry.bat >= 0
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.battery
++            visible: modules.shown("battery") && !WidgetPrefs.minimalBar && Theme.showBat && Sys.telemetry.bat >= 0
+             Layout.alignment: Qt.AlignVCenter
+             tag: WidgetPrefs.label("АКБ", "bat")
+@@ -312,5 +347,7 @@
+         // ---- системный трей -------------------------------------------
+         Row {
+-            visible: !WidgetPrefs.minimalBar && Theme.showTray && SystemTray.items.values.length > 0
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.tray
++            visible: modules.shown("tray") && !WidgetPrefs.minimalBar && Theme.showTray && SystemTray.items.values.length > 0
+             Layout.alignment: Qt.AlignVCenter
+             spacing: 5
+@@ -338,6 +375,6 @@
+                         menu: trayItem.modelData.menu
+                         anchor.item: trayItem
+-                        anchor.edges: Edges.Bottom
+-                        anchor.gravity: Edges.Bottom
++                        anchor.edges: Theme.barPosition === "top" ? Edges.Bottom : Edges.Top
++                        anchor.gravity: anchor.edges
+                     }
+ 
+@@ -414,5 +451,7 @@
+         // ---- раскладка: клик = следующая ------------------------------
+         Row {
+-            visible: Theme.showLayout && KbLayout.layouts.length > 0
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.layout
++            visible: modules.shown("layout") && Theme.showLayout && KbLayout.layouts.length > 0
+             Layout.alignment: Qt.AlignVCenter
+             spacing: 4
+@@ -449,5 +488,7 @@
+         // ---- wi-fi: клик = панель сетей -------------------------------
+         Text {
+-            visible: !WidgetPrefs.minimalBar && Theme.showWifi
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.wifi
++            visible: modules.shown("wifi") && !WidgetPrefs.minimalBar && Theme.showWifi
+             Layout.alignment: Qt.AlignVCenter
+             text: "\uf1eb"
+@@ -466,5 +507,7 @@
+         // ---- bluetooth: клик = панель устройств -----------------------
+         Text {
+-            visible: !WidgetPrefs.minimalBar && Theme.showBluetooth
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.bluetooth
++            visible: modules.shown("bluetooth") && !WidgetPrefs.minimalBar && Theme.showBluetooth
+             Layout.alignment: Qt.AlignVCenter
+             text: "\uf293"
+@@ -483,5 +526,7 @@
+         // ---- уведомления: клик = история ------------------------------
+         Row {
+-            visible: Theme.showNotifications
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.notifications
++            visible: modules.shown("notifications") && Theme.showNotifications
+             Layout.alignment: Qt.AlignVCenter
+             spacing: 3
+@@ -511,5 +556,7 @@
+ 
+         Rectangle {
+-            visible: !WidgetPrefs.minimalBar
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.clock - 1
++            visible: modules.shown("clock") && !WidgetPrefs.minimalBar
+             Layout.alignment: Qt.AlignVCenter
+             Layout.preferredWidth: 1
+@@ -520,4 +567,7 @@
+         // ---- часы: клик = календарь ----------------------------------
+         Text {
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.clock
++            visible: modules.shown("clock")
+             Layout.alignment: Qt.AlignVCenter
+             text: bar.clockText(clock.date)
+@@ -533,5 +583,7 @@
+         // ---- обои -----------------------------------------------------
+         Text {
+-            visible: !WidgetPrefs.minimalBar && Theme.showWallpaper
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.wallpaper
++            visible: modules.shown("wallpaper") && !WidgetPrefs.minimalBar && Theme.showWallpaper
+             Layout.alignment: Qt.AlignVCenter
+             text: "▦"
+@@ -546,5 +598,7 @@
+         // ---- питание --------------------------------------------------
+         Text {
+-            visible: Theme.showPower
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.power
++            visible: modules.shown("power") && Theme.showPower
+             Layout.alignment: Qt.AlignVCenter
+             text: "⏻"
+@@ -559,7 +613,9 @@
+         // ---- мигающий терминальный курсор ----------------------------
+         Text {
++            Layout.row: 0
++            Layout.column: WidgetPrefs.barSlots.cursor
+             id: cursor
+             property bool lit: true
+-            visible: !WidgetPrefs.minimalBar && Theme.blinkCursor && lit
++            visible: modules.shown("cursor") && !WidgetPrefs.minimalBar && lit
+             Layout.alignment: Qt.AlignVCenter
+             text: "█"
+@@ -570,5 +626,5 @@
+             Timer {
+                 interval: 620
+-                running: !WidgetPrefs.minimalBar && Theme.blinkCursor
++                running: !WidgetPrefs.minimalBar && modules.shown("cursor")
+                 repeat: true
+                 onTriggered: cursor.lit = !cursor.lit
+--- a/base/Theme.qml
++++ b/base/Theme.qml
+@@ -34,5 +34,5 @@
+ 
+     // ---- геометрия ------------------------------------------------
+-    readonly property int barHeight: 30
++    readonly property int barHeight: WidgetPrefs.barStyle === "compact" ? 24 : WidgetPrefs.barStyle === "spacious" ? 40 : 30
+     readonly property int pad: 10
+     readonly property int gap: 6
+@@ -40,5 +40,5 @@
+ 
+     // ---- поведение ------------------------------------------------
+-    readonly property string barPosition: "top"     // "top" или "bottom"
++    readonly property string barPosition: WidgetPrefs.values.barEdge === "bottom" ? "bottom" : "top"     // "top" или "bottom"
+     readonly property string brand: "REVELATION"       // "" — скрыть логотип
+     readonly property bool kanjiWeekday: true       // 金 вместо Fri

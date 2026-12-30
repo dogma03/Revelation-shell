@@ -1,0 +1,50 @@
+--- a/WallpaperContent.qml
++++ b/WallpaperContent.qml
+@@ -21,6 +21,11 @@
+         : 0
+ 
+     property string selection: Wallpaper.current
++    function chooseWallpaper(path) {
++        if (!path) return
++        selection = path
++        picker.applyWallpaper(path)
++    }
+     Runner { id: runner }
+ 
+     // ---- шапка -----------------------------------------------------
+@@ -121,7 +126,7 @@
+             }
+ 
+             TapHandler {
+-                onTapped: root.selection = tile.modelData
++                onTapped: root.chooseWallpaper(tile.modelData)
+             }
+             HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
+         }
+@@ -149,6 +154,7 @@
+     }
+ 
+     PalettePicker {
++        id: picker
+         Layout.fillWidth: true
+         imagePath: Wallpaper.files.includes(root.selection) ? root.selection : ""
+     }
+@@ -186,7 +192,7 @@
+             label: "random"
+             onClicked: {
+                 const choices = Wallpaper.files.filter(path => path !== root.selection)
+-                root.selection = choices[Math.floor(Math.random() * choices.length)] || Wallpaper.files[0] || ""
++                root.chooseWallpaper(choices[Math.floor(Math.random() * choices.length)] || Wallpaper.files[0])
+             }
+         }
+         SmallButton {
+--- a/Wallpaper.qml
++++ b/Wallpaper.qml
+@@ -56,6 +56,7 @@
+         enqueue(["bash", Quickshell.shellPath("scripts/apply-palette.sh"), preset])
+     }
+ 
++    readonly property bool changingWallpaper: setter.running || restorer.running || pendingCommand !== null
+     property var pendingCommand: null
+     property string failure: ""
+     function enqueue(command) {

@@ -1,0 +1,8 @@
+--- a/Panels.qml
++++ b/Panels.qml
+@@ -53,4 +53,5 @@
+         Rectangle {
+             id: card
++            transform: PanelEntrance { openedPanel: root.visible ? loader.sourceComponent : null }
+ 
+             anchors.top: Theme.barPosition === "top" ? parent.top : undefined

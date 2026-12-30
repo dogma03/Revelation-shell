@@ -1,0 +1,88 @@
+--- a/Launcher.qml
++++ b/Launcher.qml
+@@ -49,6 +49,38 @@
+ 
+     Runner { id: runner }
+ 
++    // Один процесс обслуживает ввод, пока открыт калькулятор.
++    readonly property bool mathQuery: visible && query.length <= 256
++        && /^[0-9.,+*/() \-]+$/.test(query) && /[+*/\-]/.test(query)
++    property string answerFor: ""
++    property string answer: ""
++    Process {
++        id: calculator
++        property bool ready: false
++        command: [Quickshell.shellPath("kiroshi-calc")]
++        running: root.mathQuery
++        stdinEnabled: true
++        onStarted: {
++            ready = true
++            sendQuery()
++        }
++        onExited: ready = false
++        function sendQuery() {
++            if (ready && root.mathQuery)
++                write(root.query + "\n")
++        }
++        stdout: SplitParser {
++            onRead: line => {
++                const fields = line.split("\t")
++                if (fields.length === 2 && fields[0] === root.query) {
++                    root.answer = fields[1]
++                    root.answerFor = fields[0]
++                }
++            }
++        }
++    }
++    onQueryChanged: calculator.sendQuery()
++
+     readonly property var matches: {
+         if (root.isCommand) {
+             return [{
+@@ -61,10 +93,14 @@
+         const q = root.query.trim().toLowerCase()
+         if (q === "")
+             return root.apps
+-        return root.apps.filter(a =>
++        const apps = root.apps.filter(a =>
+             (a.name || "").toLowerCase().includes(q)
+             || (a.genericName || "").toLowerCase().includes(q)
+             || (a.comment || "").toLowerCase().includes(q))
++        if (root.mathQuery && root.answerFor === root.query)
++            return [{ name: root.answer, comment: "Калькулятор", icon: "accessories-calculator",
++                      isCalculator: true }].concat(apps)
++        return apps
+     }
+ 
+     onMatchesChanged: selected = 0
+@@ -92,6 +128,12 @@
+         const entry = root.matches[root.selected]
+         if (!entry)
+             return
++        if (entry.isCalculator === true) {
++            input.text = entry.name
++            input.cursorPosition = input.text.length
++            input.forceActiveFocus()
++            return
++        }
+         root.close()
+         entry.execute()
+     }
+@@ -231,7 +273,7 @@
+                         anchors.fill: parent
+                         verticalAlignment: Text.AlignVCenter
+                         visible: input.text === ""
+-                        text: "поиск приложения…   ·   > команда"
++                        text: "приложение   ·   2+2   ·   > команда"
+                         color: Theme.dim
+                         font.family: Theme.mono
+                         font.pixelSize: Theme.fontSize + 2
+@@ -357,7 +399,7 @@
+                 Repeater {
+                     model: [
+                         ["↑ ↓", "выбор"],
+-                        ["⏎", "запуск"],
++                        ["⏎", root.matches[root.selected]?.isCalculator ? "подставить" : "запуск"],
+                         ["esc", "закрыть"]
+                     ]
+ 

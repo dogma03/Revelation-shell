@@ -1,0 +1,101 @@
+--- a/Notif.qml
++++ b/Notif.qml
+@@ -46,6 +46,20 @@
+     }
+ 
+     // ---- приём ----------------------------------------------------
++    // Match desktop IDs and the human-readable names used by SNI and notifications.
++    function appToken(value) {
++        return String(value || "").toLowerCase().replace(/\.desktop$/, "")
++            .replace(/^org\.telegram$/, "telegram").replace(/[^a-z0-9\u0080-\uffff]/g, "")
++            .replace(/^telegramdesktop$/, "telegram")
++    }
++
++    function muteKeys(id, title) {
++        const entry = (id && DesktopEntries.heuristicLookup(id))
++                   || (title && DesktopEntries.heuristicLookup(title))
++        const tokens = [id, title, entry?.id, entry?.name].map(appToken).filter(Boolean)
++        return [...new Set(tokens)].map(token => "tray:" + token)
++    }
++
+     function handle(n) {
+         if (!n)
+             return
+@@ -70,7 +84,7 @@
+         h.unshift(entry)
+         history = h.slice(0, historyMax)
+ 
+-        if (dnd || mode === "history") {
++        if (dnd || mode === "history" || muteKeys(n.desktopEntry, n.appName).some(k => rules.modeFor(k) === "history")) {
+             n.expire()
+             return
+         }
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -354,32 +354,54 @@
+                         anchor.gravity: anchor.edges
+                         visible: false
+                         grabFocus: true
+-                        implicitWidth: Math.ceil(closeProcessItem.implicitWidth) + 2
+-                        implicitHeight: 32
++                        readonly property var muteKeys: Notif.muteKeys(trayItem.modelData.id, trayItem.modelData.title)
++                        readonly property bool muted: muteKeys.some(k => Notif.rules.modeFor(k) === "history")
++                        implicitWidth: Math.ceil(Math.max(closeProcessItem.implicitWidth, muteItem.implicitWidth)) + 2
++                        implicitHeight: 63
+                         color: Theme.line
+ 
+-                        C.Button {
+-                            id: closeProcessItem
+-                            anchors.fill: parent
++                        component TrayAction: C.Button {
++                            id: action
++                            anchors.left: parent.left
++                            anchors.right: parent.right
++                            height: 30
+                             anchors.margins: 1
+                             horizontalPadding: 12
+-                            text: closeTrayProcess.running ? "Закрывается…" : "Закрыть процесс"
+-                            enabled: !closeTrayProcess.running
+-                            focus: true
+                             hoverEnabled: true
+                             background: Rectangle {
+-                                color: closeProcessItem.hovered || closeProcessItem.visualFocus ? Theme.line : Theme.surface
++                                color: action.hovered || action.visualFocus ? Theme.line : Theme.surface
+                                 radius: Theme.radius
+                             }
+                             contentItem: Text {
+-                                text: closeProcessItem.text
+-                                color: closeProcessItem.enabled ? Theme.accent : Theme.dim
++                                text: action.text
++                                color: action.enabled ? Theme.accent : Theme.dim
+                                 font.family: Theme.mono
+                                 font.pixelSize: Theme.fontSize
+                                 verticalAlignment: Text.AlignVCenter
+                                 horizontalAlignment: Text.AlignHCenter
+                             }
+-                            Keys.onEscapePressed: trayContext.visible = false
++                            Keys.onEscapePressed: action.dismissMenu()
++                            signal dismissMenu()
++                        }
++                        TrayAction {
++                            id: muteItem
++                            onDismissMenu: trayContext.visible = false
++                            y: 1
++                            focus: true
++                            text: trayContext.muted ? "Включить уведомления" : "Заглушить уведомления"
++                            enabled: trayContext.muteKeys.length > 0
++                            onClicked: {
++                                const mode = trayContext.muted ? "sound" : "history"
++                                for (const key of trayContext.muteKeys) Notif.rules.setMode(key, mode)
++                                trayContext.visible = false
++                            }
++                        }
++                        TrayAction {
++                            id: closeProcessItem
++                            onDismissMenu: trayContext.visible = false
++                            y: 32
++                            text: closeTrayProcess.running ? "Закрывается…" : "Закрыть процесс"
++                            enabled: !closeTrayProcess.running
+                             onClicked: {
+                                 trayContext.visible = false
+                                 closeTrayProcess.running = true

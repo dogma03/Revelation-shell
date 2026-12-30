@@ -1,0 +1,78 @@
+--- a/Bar.qml
++++ b/Bar.qml
+@@ -303,2 +303,3 @@
+             val: Sys.telemetry.bat + "%" + (Sys.telemetry.charging ? "⚡" : "")
++            onClicked: Ui.toggleBattery(bar.screen)
+             valColor: Sys.telemetry.bat < 15 && !Sys.telemetry.charging ? Theme.alert
+--- a/Ui.qml
++++ b/Ui.qml
+@@ -15,2 +15,3 @@
+     property bool calendarOpen: false
++    property bool batteryOpen: false
+     property bool powerOpen: false
+@@ -40,2 +41,3 @@
+         powerOpen = false
++        batteryOpen = false
+         wallpaperOpen = false
+@@ -86,2 +88,11 @@
+         audioOpen = open
++    }
++
++    function toggleBattery(origin) {
++        const open = !batteryOpen || origin !== panelOrigin
++        closeAll()
++        if (open) {
++            panelOrigin = origin
++            batteryOpen = true
++        }
+     }
+--- a/Panels.qml
++++ b/Panels.qml
+@@ -11,3 +11,3 @@
+                                    || Ui.wallpaperOpen || Ui.notifyOpen
+-                                   || Ui.wifiOpen || Ui.btOpen
++                                   || Ui.wifiOpen || Ui.btOpen || Ui.batteryOpen
+ 
+@@ -64,2 +64,3 @@
+                               : Ui.wifiOpen ? wifiComponent
++                              : Ui.batteryOpen ? batteryComponent
+                               : Ui.btOpen ? btComponent
+@@ -118,2 +119,3 @@
+     Component { id: calendarComponent; CalendarContent {} }
++    Component { id: batteryComponent; BatteryContent {} }
+     Component { id: powerComponent; PowerContent {} }
+--- a/Telemetry.qml
++++ b/Telemetry.qml
+@@ -15,2 +15,24 @@
+     property bool charging: false
++    property string batteryState: ""
++    property real batteryWatts: -1
++    property real averageWatts: -1
++    property real lastPowerSample: 0
++    property int remainingMinutes: -1
++
++    function updateBatteryEstimate(parts, now) {
++        batteryState = parts[12] || ""
++        batteryWatts = Number(parts[10])
++        const energy = Number(parts[11])
++        if (batteryState !== "Discharging" || !(batteryWatts > 0)) {
++            remainingMinutes = -1
++            averageWatts = -1
++            return
++        }
++        const elapsed = now - lastPowerSample
++        const weight = 1 - Math.exp(-Math.max(0, elapsed) / 180000)
++        averageWatts = averageWatts < 0 || elapsed < 0 || elapsed > 300000
++            ? batteryWatts : averageWatts + weight * (batteryWatts - averageWatts)
++        lastPowerSample = now
++        remainingMinutes = energy >= 0 ? Math.round(60 * energy / averageWatts) : -1
++    }
+     property int uptime: 0      // секунды
+@@ -41,2 +63,3 @@
+         target: Ui
++        function onBatteryOpenChanged() { if (Ui.batteryOpen) root.sample() }
+         function onSysOpenChanged() {
+@@ -71,2 +94,3 @@
+                 root.charging = parts[4] === "1"
++                root.updateBatteryEstimate(parts, now)
+                 root.checkBatteryAlert(parts[9] === "1")

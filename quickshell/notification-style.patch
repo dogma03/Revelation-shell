@@ -1,0 +1,117 @@
+--- a/Theme.qml
++++ b/Theme.qml
+@@ -54,5 +54,6 @@
+     // ---- уведомления ---------------------------------------------
+     readonly property bool showNotifications: true
+-    readonly property int toastWidth: 340           // ширина всплывающего тоста
++    readonly property int toastWidth: 420           // ширина всплывающего тоста
++    readonly property real toastSoundVolume: 1.0  // громкость сигнала от 0 до 1
+     readonly property int toastTimeout: 6           // сек. для уведомлений с timeout=-1
+     readonly property int toastMax: 3               // сколько тостов видно одновременно
+--- a/Notif.qml
++++ b/Notif.qml
+@@ -2,4 +2,5 @@
+ import QtQuick
+ import Quickshell
++import Quickshell.Io
+ import Quickshell.Services.Notifications
+ 
+@@ -22,4 +23,9 @@
+                 n++
+         return n
++    }
++
++    readonly property Process toastSound: Process {
++        command: ["pw-play", "--volume", String(Theme.toastSoundVolume),
++                  "/usr/share/sounds/freedesktop/stereo/message.oga"]
+     }
+ 
+@@ -60,4 +66,6 @@
+ 
+         const t = toasts.slice()
++        if (!n.lastGeneration && !n.hints["suppress-sound"] && Theme.toastSoundVolume > 0)
++            toastSound.running = true
+         t.unshift({ n: n, time: Date.now() })
+         toasts = t
+--- a/Toasts.qml
++++ b/Toasts.qml
+@@ -30,5 +30,5 @@
+     }
+ 
+-    implicitWidth: Theme.toastWidth
++    implicitWidth: Math.min(Theme.toastWidth, modelData.width - 16)
+     implicitHeight: column.implicitHeight
+ 
+@@ -58,5 +58,5 @@
+ 
+                 width: column.width
+-                height: content.implicitHeight + 14
++                height: content.implicitHeight + 24
+                 color: Theme.surface
+                 border.width: 1
+@@ -75,10 +75,10 @@
+                     id: content
+                     anchors.left: parent.left
+-                    anchors.leftMargin: 10
++                    anchors.leftMargin: 16
+                     anchors.right: parent.right
+-                    anchors.rightMargin: 8
++                    anchors.rightMargin: 14
+                     anchors.top: parent.top
+-                    anchors.topMargin: 7
+-                    spacing: 3
++                    anchors.topMargin: 12
++                    spacing: 5
+ 
+                     RowLayout {
+@@ -88,6 +88,6 @@
+                         Image {
+                             visible: source !== ""
+-                            Layout.preferredWidth: 14
+-                            Layout.preferredHeight: 14
++                            Layout.preferredWidth: 22
++                            Layout.preferredHeight: 22
+                             Layout.alignment: Qt.AlignVCenter
+                             fillMode: Image.PreserveAspectFit
+@@ -101,5 +101,5 @@
+                             elide: Text.ElideRight
+                             font.family: Theme.mono
+-                            font.pixelSize: Theme.fontSize - 2
++                            font.pixelSize: Theme.fontSize
+                             font.letterSpacing: 1
+                         }
+@@ -109,5 +109,5 @@
+                             color: Theme.dim
+                             font.family: Theme.mono
+-                            font.pixelSize: Theme.fontSize - 2
++                            font.pixelSize: Theme.fontSize
+                         }
+ 
+@@ -133,5 +133,5 @@
+                         color: Theme.fg
+                         font.family: Theme.mono
+-                        font.pixelSize: Theme.fontSize
++                        font.pixelSize: Theme.fontSize + 3
+                         font.bold: true
+ 
+@@ -149,5 +149,5 @@
+                         color: Theme.muted
+                         font.family: Theme.mono
+-                        font.pixelSize: Theme.fontSize - 1
++                        font.pixelSize: Theme.fontSize + 1
+                         lineHeight: 1.15
+ 
+@@ -169,5 +169,5 @@
+ 
+                                 implicitWidth: actionLabel.implicitWidth + 14
+-                                implicitHeight: 20
++                                implicitHeight: 26
+                                 color: actionHover.hovered ? Theme.line : "transparent"
+                                 border.width: 1
+@@ -180,5 +180,5 @@
+                                     color: actionHover.hovered ? Theme.fg : Theme.muted
+                                     font.family: Theme.mono
+-                                    font.pixelSize: Theme.fontSize - 2
++                                    font.pixelSize: Theme.fontSize
+                                 }
+ 

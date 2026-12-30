@@ -1,0 +1,14 @@
+[Unit]
+Description=Set the BAT1 charge limit to 80 percent before greetd
+Before=greetd.service
+
+[Service]
+Type=oneshot
+Environment=LIMIT_FILE=/sys/class/power_supply/BAT1/charge_control_end_threshold
+TimeoutStartSec=15s
+ExecStartPre=:/bin/sh -ec 'until test -e "$LIMIT_FILE"; do sleep 0.2; done'
+ExecStart=:/bin/sh -ec 'echo 80 > "$LIMIT_FILE"; test "$(cat "$LIMIT_FILE")" = 80'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=greetd.service

@@ -1,0 +1,115 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -75,8 +75,9 @@
+
+     LazyLoader {
+         id: mediaPopup
+-        readonly property bool wanted: modules.shown("media") && !WidgetPrefs.minimalBar
+-            && Sys.media.active && Ui.mediaScreen === bar.modelData
++        readonly property bool wanted: !WidgetPrefs.presenting && Sys.media.active && Ui.mediaScreen === bar.modelData
++            && ((modules.shown("media") && !WidgetPrefs.minimalBar)
++                || Object.values(WidgetPrefs.barMouse).some(row => Object.values(row).includes("media")))
+         property bool retained: false
+         active: wanted || retained
+         MediaPanel {
+@@ -747,4 +748,54 @@
+             }
+         }
+     }
++
++    Loader {
++        id: pointerLayer
++        x: modules.x
++        y: modules.y
++        width: modules.width
++        height: modules.height
++        active: bar.expanded && !WidgetPrefs.sessionLocked && Object.keys(WidgetPrefs.barMouse).length > 0
++        sourceComponent: BarPointer {
++            row: modules
++            positions: WidgetPrefs.barSlots
++            bindings: WidgetPrefs.barMouse
++            onRequested: (action, atX) => {
++                const player = Sys.media.player
++                switch (action) {
++                case "off": break
++                case "launcher": Ui.toggleLauncher(); break
++                case "calendar": Ui.toggleCalendar(bar.screen); break
++                case "notifications": Ui.toggleNotify(bar.screen); break
++                case "dnd": Notif.dnd = !Notif.dnd; break
++                case "audio": Ui.toggleAudio(bar.screen); break
++                case "up": case "down": case "mute": case "mic": Sys.volume.act([action]); break
++                case "play": if (player?.canTogglePlaying) player.togglePlaying(); break
++                case "previous": if (player?.canGoPrevious) player.previous(); break
++                case "next": if (player?.canGoNext) player.next(); break
++                case "media":
++                    if (WidgetPrefs.presenting || !Sys.media.active) break
++                    const openPlayer = Ui.mediaScreen !== bar.modelData
++                    Ui.closeAll()
++                    if (openPlayer) { Ui.mediaX = atX; Ui.mediaScreen = bar.modelData }
++                    break
++                case "wifi": Ui.toggleWifi(bar.screen); break
++                case "bluetooth": Ui.toggleBt(bar.screen); break
++                case "layout": KbLayout.next(); break
++                case "system": Ui.toggleSys(bar.screen); break
++                case "battery": Ui.toggleBattery(bar.screen); break
++                case "capture": if (!WidgetPrefs.presenting) Ui.toggleCapture(bar.screen); break
++                case "timer": QuickTimers.showRequested(); break
++                case "power": Ui.togglePower(bar.screen); break
++                case "wallpaper": Ui.toggleWallpaper(bar.screen); break
++                case "random": Wallpaper.random(); break
++                case "minimal": WidgetPrefs.save("minimalBar",!WidgetPrefs.minimalBar); break
++                case "control":
++                    const app = DesktopEntries.byId("kiroshi-control")
++                    Quickshell.execDetached(app?.command?.length ? Array.from(app.command) : ["kiroshi-control"])
++                    break
++                }
++            }
++        }
++    }
+ }
+--- a/base/Telemetry.qml
++++ b/base/Telemetry.qml
+@@ -51,6 +51,23 @@
+             if (!locked) root.sample()
+         }
+         onCommand: line => root.worker.write("history " + line + "\n")
++    }
++
++    readonly property bool measurable: batteryState === "Discharging" && externalPower !== 1
++        && batteryWatts > 0 && Number.isFinite(batteryWatts)
++    readonly property PowerTrial trial: PowerTrial {
++        connected: root.history.connected
++        locked: root.history.locked
++        onRequestSample: root.sample()
++    }
++    readonly property DeviceHeat heat: DeviceHeat {
++        connected: root.history.connected
++        onRequested: root.worker.write("thermal\n")
++        onWarning: (kind, label, degrees) => {
++            const title = WidgetPrefs.label("Высокая температура ","High temperature · ") + kind.toUpperCase()
++            Quickshell.execDetached(["notify-send","-a","Revelation Shell","-i","dialog-warning",
++                                     "--",title,label+" · "+degrees+" °C"])
++        }
+     }
+
+     function updateBatteryEstimate(parts, now) {
+@@ -132,6 +149,11 @@
+         onExited: root.history.connected = false
+         stdout: SplitParser {
+             onRead: line => {
++                if (line.startsWith("thermal ")) {
++                    try { root.heat.receive(JSON.parse(line.slice(8))) }
++                    catch(e) { console.warn("Revelation: invalid thermal sample") }
++                    return
++                }
+                 if (line.startsWith("history ")) {
+                     root.history.receive(line.slice(8))
+                     return
+@@ -165,6 +187,7 @@
+                 root.bat = Number(parts[3])
+                 root.charging = parts[4] === "1"
+                 root.updateBatteryEstimate(parts, now)
++                if (root.trial.running) root.trial.measure(now,root.batteryWatts,root.measurable)
+                 root.checkBatteryAlert(parts[9] === "1")
+                 root.history.sampleLoad(now,root.cpu,root.mem)
+                 root.history.sampleWear(now,root.batteryHealth,root.cycles,root.fullCapacity,root.designCapacity,root.capacityUnit)

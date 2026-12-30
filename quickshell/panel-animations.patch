@@ -1,0 +1,178 @@
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -66,8 +66,17 @@
+     }
+ 
+     LazyLoader {
+-        active: modules.shown("media") && !WidgetPrefs.minimalBar && Sys.media.active && Ui.mediaScreen === bar.modelData
+-        MediaPanel { origin: bar.modelData; titleX: Ui.mediaX }
++        id: mediaPopup
++        readonly property bool wanted: modules.shown("media") && !WidgetPrefs.minimalBar
++            && Sys.media.active && Ui.mediaScreen === bar.modelData
++        property bool retained: false
++        active: wanted || retained
++        MediaPanel {
++            origin: bar.modelData
++            titleX: Ui.mediaX
++            requested: mediaPopup.wanted
++            onPresentedChanged: mediaPopup.retained = presented
++        }
+     }
+ 
+     function weekdayKanji(d) {
+--- a/base/Launcher.qml
++++ b/base/Launcher.qml
+@@ -18,30 +18,10 @@
+     }
+ 
+     readonly property var requestedScreen: Ui.launcherOpen && launcherOutput.ready ? launcherOutput.target : null
+-    property var lastOutput: null
+-    property real launcherOpacity: 0
+-    onRequestedScreenChanged: {
+-        if (requestedScreen) {
+-            closeFade.stop()
+-            lastOutput = requestedScreen
+-            launcherOpacity = 1
+-        } else if (launcherOpacity > 0) {
+-            closeFade.start()
+-        }
+-    }
+-    NumberAnimation {
+-        id: closeFade
+-        target: root
+-        property: "launcherOpacity"
+-        to: 0
+-        duration: 110
+-        easing.type: Easing.OutQuad
+-    }
+-
+-    visible: launcherOpacity > 0 && (Ui.launcherOpen ? requestedScreen !== null : lastOutput !== null)
++    visible: card.present
+     mask: Ui.launcherOpen ? null : emptyInput
+     Region { id: emptyInput }
+-    focusable: true
++    focusable: Ui.launcherOpen
+     color: "transparent"
+     exclusiveZone: 0
+     anchors.top: true
+@@ -54,7 +34,7 @@
+     WlrLayershell.keyboardFocus: root.visible && Ui.launcherOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+ 
+     ActiveOutput { id: launcherOutput; requested: Ui.launcherOpen }
+-    screen: requestedScreen || lastOutput
++    screen: card.shownScreen
+ 
+     // ---------------------------------------------------------------
+     property var apps: {
+@@ -222,7 +202,7 @@
+     // ---- затемнение фона ------------------------------------------
+     Rectangle {
+         anchors.fill: parent
+-        opacity: root.launcherOpacity
++        opacity: card.progress
+         color: Qt.rgba(0.02, 0.05, 0.10, 0.55)
+ 
+         MouseArea {
+@@ -232,9 +212,14 @@
+     }
+ 
+     // ---- карточка ---------------------------------------------------
+-    Rectangle {
++    PanelEntrance {
+         id: card
+-        opacity: root.launcherOpacity
++        requested: !!root.requestedScreen
++        requestedScreen: root.requestedScreen
++        fromBottom: false
++        pivot: 0.5
++        effectInk: root.ink
++        allowAscii: root.terminal
+         width: Math.min(Theme.launcherWidth, root.width - 80)
+         height: body.implicitHeight
+         anchors.horizontalCenter: parent.horizontalCenter
+@@ -249,7 +234,6 @@
+         // перехватываем клики, чтобы они не закрывали лаунчер
+         MouseArea { anchors.fill: parent }
+         AsciiFrame { visible: root.terminal; heavy: true; ink: root.ink }
+-        AsciiReveal { opened: root.terminal && Ui.launcherOpen && root.visible }
+ 
+         ColumnLayout {
+             id: body
+--- a/base/Panels.qml
++++ b/base/Panels.qml
+@@ -19,8 +19,8 @@
+         ? (Ui.wallpaperOrigin || panelOutput.target)
+         : (Ui.panelOrigin || panelOutput.target)
+     readonly property bool interactivePanel: anyOpen && panelOutput.ready && !!panelScreen
+-    visible: !!motion.shownPanel && !!motion.shownScreen
+-    screen: motion.shownScreen
++    visible: card.present
++    screen: card.shownScreen
+     mask: interactivePanel ? null : emptyInput
+     Region { id: emptyInput }
+     focusable: interactivePanel && !Ui.sysOpen
+@@ -53,20 +53,19 @@
+             onClicked: Ui.closeAll()
+         }
+ 
+-        Rectangle {
++        PanelEntrance {
+             id: card
+-            transform: PanelEntrance {
+-                id: motion
+-                requestedScreen: root.interactivePanel ? root.panelScreen : null
+-                requestedPanel: Ui.sysOpen ? sysComponent
+-                              : Ui.wallpaperOpen ? wallpaperComponent
+-                              : Ui.notifyOpen ? notifyComponent
+-                              : Ui.wifiOpen ? wifiComponent
+-                              : Ui.batteryOpen ? batteryComponent
+-                              : Ui.btOpen ? btComponent
+-                              : Ui.calendarOpen ? calendarComponent
+-                              : Ui.powerOpen ? powerComponent : null
+-            }
++            effectInk: Theme.accent
++            requested: root.interactivePanel && !!requestedPanel
++            requestedScreen: root.panelScreen
++            requestedPanel: Ui.sysOpen ? sysComponent
++                          : Ui.wallpaperOpen ? wallpaperComponent
++                          : Ui.notifyOpen ? notifyComponent
++                          : Ui.wifiOpen ? wifiComponent
++                          : Ui.batteryOpen ? batteryComponent
++                          : Ui.btOpen ? btComponent
++                          : Ui.calendarOpen ? calendarComponent
++                          : Ui.powerOpen ? powerComponent : null
+ 
+             anchors.top: Theme.barPosition === "top" ? parent.top : undefined
+             anchors.bottom: Theme.barPosition === "bottom" ? parent.bottom : undefined
+@@ -75,10 +74,10 @@
+             anchors.bottomMargin: anchors.topMargin
+             anchors.rightMargin: 12
+ 
+-            width: motion.shownPanel === sysComponent ? 440
+-                 : motion.shownPanel === wallpaperComponent ? 620
+-                 : motion.shownPanel === calendarComponent ? 320
+-                 : motion.shownPanel === powerComponent ? (WidgetPrefs.asciiPower ? Math.min(382,root.width-24) : 240) : Theme.panelWidth
++            width: card.shownPanel === sysComponent ? 440
++                 : card.shownPanel === wallpaperComponent ? 620
++                 : card.shownPanel === calendarComponent ? 320
++                 : card.shownPanel === powerComponent ? (WidgetPrefs.asciiPower ? Math.min(382,root.width-24) : 240) : Theme.panelWidth
+             height: loader.height + 28
+ 
+             color: Theme.surface
+@@ -98,7 +97,6 @@
+                 color: Theme.accent
+             }
+             AsciiFrame { visible: WidgetPrefs.asciiShell }
+-            AsciiReveal { opened: root.interactivePanel; page: motion.shownPanel }
+ 
+             Loader {
+                 id: loader
+@@ -109,7 +107,7 @@
+                 anchors.rightMargin: 14
+                 anchors.topMargin: 14
+                 height: item ? item.implicitHeight : 0
+-                sourceComponent: motion.shownPanel
++                sourceComponent: card.shownPanel
+             }
+         }
+     }

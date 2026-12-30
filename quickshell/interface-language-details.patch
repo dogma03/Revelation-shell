@@ -1,0 +1,201 @@
+--- a/base/WallpaperContent.qml
++++ b/base/WallpaperContent.qml
+@@ -42,7 +42,7 @@
+         }
+         Item { Layout.fillWidth: true }
+         Text {
+-            text: Wallpaper.files.length + WidgetPrefs.label(" файлов", " files")
++            text: WidgetPrefs.label("Файлов: ", "Files: ") + Wallpaper.files.length
+             color: Theme.dim
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 1
+@@ -199,18 +199,18 @@
+         }
+ 
+         SmallButton {
+-            label: "random"
++            label: WidgetPrefs.label("Случайные", "random")
+             onClicked: {
+                 const choices = Wallpaper.files.filter(path => path !== root.selection)
+                 root.chooseWallpaper(choices[Math.floor(Math.random() * choices.length)] || Wallpaper.files[0])
+             }
+         }
+         SmallButton {
+-            label: "refresh"
++            label: WidgetPrefs.label("Обновить", "refresh")
+             onClicked: Wallpaper.refresh()
+         }
+         SmallButton {
+-            label: "open folder"
++            label: WidgetPrefs.label("Открыть папку", "open folder")
+             onClicked: runner.run(["bash", "-lc", "xdg-open ~/Wallpapers"])
+         }
+ 
+--- a/base/Bar.qml
++++ b/base/Bar.qml
+@@ -281,7 +281,7 @@
+         Stat {
+             visible: Theme.showCpu
+             Layout.alignment: Qt.AlignVCenter
+-            tag: "cpu"
++            tag: WidgetPrefs.label("ЦП", "cpu")
+             val: Sys.telemetry.cpu + "%"
+             valColor: Sys.telemetry.cpu > 80 ? Theme.warn : Theme.fg
+             onClicked: Ui.toggleSys(bar.screen)
+@@ -290,7 +290,7 @@
+         Stat {
+             visible: Theme.showMem
+             Layout.alignment: Qt.AlignVCenter
+-            tag: "mem"
++            tag: WidgetPrefs.label("ОЗУ", "mem")
+             val: Sys.telemetry.mem + "%"
+             valColor: Sys.telemetry.mem > 85 ? Theme.warn : Theme.fg
+             onClicked: Ui.toggleSys()
+@@ -299,7 +299,7 @@
+         Stat {
+             visible: Theme.showBat && Sys.telemetry.bat >= 0
+             Layout.alignment: Qt.AlignVCenter
+-            tag: "bat"
++            tag: WidgetPrefs.label("АКБ", "bat")
+             val: Sys.telemetry.bat + "%" + (Sys.telemetry.charging ? "⚡" : "")
+             onClicked: Ui.toggleBattery(bar.screen)
+             valColor: Sys.telemetry.bat < 15 && !Sys.telemetry.charging ? Theme.alert
+--- a/base/SysContent.qml
++++ b/base/SysContent.qml
+@@ -17,9 +17,9 @@
+         const d = Math.floor(s / 86400)
+         const h = Math.floor((s % 86400) / 3600)
+         const m = Math.floor((s % 3600) / 60)
+-        if (d > 0) return d + "d " + h + "h"
+-        if (h > 0) return h + "h " + m + "m"
+-        return m + "m"
++        if (d > 0) return d + WidgetPrefs.label(" д ", "d ") + h + WidgetPrefs.label(" ч", "h")
++        if (h > 0) return h + WidgetPrefs.label(" ч ", "h ") + m + WidgetPrefs.label(" мин", "m")
++        return m + WidgetPrefs.label(" мин", "m")
+     }
+ 
+     Process {
+@@ -80,7 +80,7 @@
+         spacing: 8
+         Text { Layout.preferredWidth: 22; text: "#"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+         Text { Layout.fillWidth: true; text: WidgetPrefs.label("процесс", "process"); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+-        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: "cpu"; color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
++        Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: WidgetPrefs.label("ЦП", "cpu"); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+         Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: WidgetPrefs.label("ОЗУ", "mem"); color: Theme.dim; font.family: Theme.mono; font.pixelSize: Theme.fontSize - 1 }
+     }
+ 
+--- a/base/PowerContent.qml
++++ b/base/PowerContent.qml
+@@ -12,11 +12,11 @@
+     readonly property var items: [
+         { label: "lock",       hint: "Revelation",  danger: false,
+           cmd: [Quickshell.shellPath("kiroshi-lock/lock")] },
+-        { label: "screenshot", hint: "region",    danger: false,
++        { label: "screenshot", hint: WidgetPrefs.label("область", "region"),    danger: false,
+           cmd: ["bash", "-c", "mkdir -p ~/Pictures/Screenshots && f=~/Pictures/Screenshots/$(date +%F_%H-%M-%S).png && grim -g \"$(slurp)\" \"$f\" && wl-copy < \"$f\""] },
+         { label: "logout",     hint: Quickshell.env("MANGO_INSTANCE_SIGNATURE") ? "MangoWM" : "Hyprland",  danger: false,
+           cmd: Quickshell.env("MANGO_INSTANCE_SIGNATURE") ? ["mmsg", "dispatch", "quit"] : ["hyprctl", "dispatch", "exit"] },
+-        { label: "suspend",    hint: "ram",       danger: false,
++        { label: "suspend",    hint: WidgetPrefs.label("ОЗУ", "ram"),       danger: false,
+           cmd: ["systemctl", "suspend"] },
+         { label: "reboot",     hint: "systemctl", danger: true,
+           cmd: ["systemctl", "reboot"] },
+--- a/base/Launcher.qml
++++ b/base/Launcher.qml
+@@ -123,7 +123,7 @@
+         if (root.isCommand) {
+             return [{
+                 name: root.commandText === "" ? WidgetPrefs.label("(введите команду)", "(enter a command)") : root.commandText,
+-                comment: "shell  ⏎",
++                comment: WidgetPrefs.label("команда  ⏎", "shell  \u23ce"),
+                 icon: "utilities-terminal",
+                 isCommand: true
+             }]
+--- a/base/WifiContent.qml
++++ b/base/WifiContent.qml
+@@ -272,7 +272,7 @@
+             spacing: 6
+ 
+             Text {
+-                text: root.pskTarget ? "psk " + root.pskTarget.name : "psk"
++                text: WidgetPrefs.label("Пароль", "Password") + (root.pskTarget ? " · " + root.pskTarget.name : "")
+                 color: Theme.warn
+                 elide: Text.ElideRight
+                 Layout.maximumWidth: 150
+--- a/base/NotifyContent.qml
++++ b/base/NotifyContent.qml
+@@ -66,7 +66,7 @@
+         spacing: 8
+ 
+         Text {
+-            text: Notif.unread > 0 ? Notif.unread + WidgetPrefs.label(" новых", " new") : WidgetPrefs.label("все прочитаны", "All read")
++            text: Notif.unread > 0 ? WidgetPrefs.label("Новые: ", "New: ") + Notif.unread : WidgetPrefs.label("все прочитаны", "All read")
+             color: Notif.unread > 0 ? Theme.warn : Theme.dim
+             font.family: Theme.mono
+             font.pixelSize: Theme.fontSize - 1
+--- a/base/Notif.qml
++++ b/base/Notif.qml
+@@ -97,7 +97,7 @@
+         const mode = rules.modeFor(key)
+         const entry = {
+             appKey: key,
+-            app: n.appName || "system",
++            app: n.appName || "",
+             summary: n.summary || "",
+             body: n.body || "",
+             urgency: n.urgency,
+@@ -182,7 +182,7 @@
+     }
+ 
+     function appLabel(n) {
+-        return n && n.appName ? n.appName : "system"
++        return n && n.appName ? n.appName : WidgetPrefs.label("Система", "System")
+     }
+ 
+     function iconSource(n) {
+--- a/base/NotifyContent.qml
++++ b/base/NotifyContent.qml
+@@ -89,7 +89,7 @@
+         Layout.fillWidth: true
+         Text {
+             Layout.fillWidth: true
+-            text: root.editingName
++            text: root.editingName || WidgetPrefs.label("Система", "System")
+             textFormat: Text.PlainText
+             elide: Text.ElideRight
+             color: Theme.accent
+@@ -172,12 +172,12 @@
+ 
+                     Text {
+                         Layout.fillWidth: true
+-                        text: row.modelData.app + " ▾"
++                        text: (row.modelData.app || WidgetPrefs.label("Система", "System")) + " ▾"
+                         textFormat: Text.PlainText
+                         HoverHandler { cursorShape: Qt.PointingHandCursor }
+                         TapHandler {
+                             onTapped: {
+-                                const key = row.modelData.appKey || ("name:" + row.modelData.app)
++                                const key = row.modelData.appKey || ("name:" + (row.modelData.app || "system"))
+                                 root.editingName = row.modelData.app
+                                 root.editingKey = root.editingKey === key ? "" : key
+                             }
+--- a/base/CalendarContent.qml
++++ b/base/CalendarContent.qml
+@@ -13,7 +13,7 @@
+     readonly property int vMonth: viewDate.getMonth()
+ 
+     readonly property var cells: {
+-        const first = new Date(vYear, vMonth, 1).getDay()
++        const first = (new Date(vYear, vMonth, 1).getDay() - WidgetPrefs.locale.firstDayOfWeek + 7) % 7
+         const days = new Date(vYear, vMonth + 1, 0).getDate()
+         const out = []
+         for (let i = 0; i < first; i++)
+@@ -25,7 +25,7 @@
+         return out
+     }
+ 
+-    readonly property var weekdays: [0,1,2,3,4,5,6].map(day => WidgetPrefs.locale.dayName(day, Locale.ShortFormat))
++    readonly property var weekdays: [0,1,2,3,4,5,6].map(day => WidgetPrefs.locale.dayName((day + WidgetPrefs.locale.firstDayOfWeek) % 7, Locale.ShortFormat))
+ 
+     readonly property var monthNames: [
+         WidgetPrefs.label("ЯНВАРЬ", "JANUARY"), WidgetPrefs.label("ФЕВРАЛЬ", "FEBRUARY"), WidgetPrefs.label("МАРТ", "MARCH"), WidgetPrefs.label("АПРЕЛЬ", "APRIL"), WidgetPrefs.label("МАЙ", "MAY"), WidgetPrefs.label("ИЮНЬ", "JUNE"),

@@ -1,0 +1,107 @@
+--- a/Wallpaper.qml
++++ b/Wallpaper.qml
+@@ -26,7 +26,17 @@
+     }
+ 
+-    function setWallpaper(path) {
++    readonly property FileView presetFile: FileView {
++        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/kiroshi/wallpaper-preset"
++        printErrors: false
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: root.savedPreset = text().trim() || "Auto"
++    }
++    property string savedPreset: "Auto"
++    property string pendingPreset: ""
++    function setWallpaper(path, preset) {
+         if (!path)
+             return
++        pendingPreset = preset || ""
+         pendingPath = path
+         applyPending()
+@@ -41,5 +51,5 @@
+         const path = pendingPath
+         pendingPath = ""
+-        setter.exec(["bash", Quickshell.shellPath("scripts/wallpaper-set.sh"), path])
++        setter.exec(["bash", Quickshell.shellPath("scripts/wallpaper-set.sh"), path, pendingPreset])
+     }
+ 
+--- a/WallpaperContent.qml
++++ b/WallpaperContent.qml
+@@ -21,4 +21,5 @@
+         : 0
+ 
++    property string selection: Wallpaper.current
+     Runner { id: runner }
+ 
+@@ -69,5 +70,5 @@
+             required property var modelData
+ 
+-            readonly property bool isCurrent: modelData === Wallpaper.current
++            readonly property bool isCurrent: modelData === root.selection
+             readonly property string name: Wallpaper.baseName(modelData)
+ 
+@@ -119,5 +120,5 @@
+ 
+             TapHandler {
+-                onTapped: Wallpaper.setWallpaper(tile.modelData)
++                onTapped: root.selection = tile.modelData
+             }
+             HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
+@@ -146,4 +147,9 @@
+     }
+ 
++    PalettePicker {
++        Layout.fillWidth: true
++        imagePath: Wallpaper.files.includes(root.selection) ? root.selection : ""
++    }
++
+     // ---- подвал: действия -----------------------------------------
+     RowLayout {
+@@ -177,5 +183,8 @@
+         SmallButton {
+             label: "random"
+-            onClicked: Wallpaper.random()
++            onClicked: {
++                const choices = Wallpaper.files.filter(path => path !== root.selection)
++                root.selection = choices[Math.floor(Math.random() * choices.length)] || Wallpaper.files[0] || ""
++            }
+         }
+         SmallButton {
+--- a/scripts/wallpaper-set.sh
++++ b/scripts/wallpaper-set.sh
+@@ -18,4 +18,13 @@
+ command -v wal >/dev/null || { echo "Revelation: требуется pywal (wal)" >&2; exit 1; }
+ 
++preset="${2:-}"
++if [[ -z $preset && -s "$STATE_DIR/wallpaper-preset" ]]; then
++    IFS= read -r preset < "$STATE_DIR/wallpaper-preset"
++fi
++preset="${preset:-Auto}"
++work=$(mktemp -d "$STATE_DIR/palette.XXXXXX")
++trap 'rm -rf -- "$work"' EXIT
++helper="$(dirname "$(readlink -f "$0")")/../kiroshi-palette"
++"$helper" "$wall" "$preset" > "$work/theme.json"
+ desktop="${XDG_CURRENT_DESKTOP:-}"
+ mango=false
+@@ -23,5 +32,5 @@
+ if "$mango"; then
+     # pywal16 uses the Wayland wallpaper setter and exports the user's templates.
+-    wal -q -i "$wall"
++    wal -q -i "$wall" --theme "$work/theme.json"
+ else
+ 
+@@ -50,9 +59,10 @@
+         hyprctl hyprpaper wallpaper "$monitor,$wall" >/dev/null
+     done
+-    wal -q -n -i "$wall"
++    wal -q -n -i "$wall" --theme "$work/theme.json"
+ fi
+ 
+-tmp=$(mktemp "$STATE_DIR/wallpaper.XXXXXX")
+-trap 'rm -f -- "$tmp"' EXIT
++printf '%s\n' "$preset" > "$work/preset"
++mv -f -- "$work/preset" "$STATE_DIR/wallpaper-preset"
++tmp="$work/wallpaper"
+ printf '%s\n' "$wall" > "$tmp"
+ mv -f -- "$tmp" "$STATE_DIR/wallpaper"

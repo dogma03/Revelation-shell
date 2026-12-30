@@ -1,0 +1,28 @@
+--- a/base/Wallpaper.qml
++++ b/base/Wallpaper.qml
+@@ -95,9 +95,23 @@
+         pendingCommand = command
+         applyPending()
+     }
++    property bool redrawRequested: false
++    readonly property Connections asciiChanges: Connections {
++        target: WidgetPrefs
++        function onAsciiWallpaperChanged() {
++            root.redrawRequested = true
++            Qt.callLater(root.applyPending)
++        }
++    }
+     function applyPending() {
+-        if (!pendingCommand || restorer.running || setter.running)
+-            return
++        if (restorer.running || setter.running)
++            return
++        if (!pendingCommand) {
++            if (!redrawRequested || !current) return
++            redrawRequested = false
++            setWallpaper(current)
++            return
++        }
+         failure = ""
+         const command = pendingCommand
+         pendingCommand = null
