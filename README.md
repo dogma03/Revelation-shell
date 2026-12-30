@@ -9,10 +9,10 @@
 На загружающемся Arch Linux с интернетом, настроенной графикой и обычной учётной записью с доступом к sudo выполни в терминале:
 
 ```sh
-sudo pacman -Syu --needed git && git clone --branch chatgpt-work --single-branch https://github.com/dogma03/sandy-shell.git && ./sandy-shell/install.sh
+sudo pacman -Syu --needed git && git clone --branch main --single-branch https://github.com/dogma03/sandy-shell.git && ./sandy-shell/install.sh
 ```
 
-Команда рассчитана на первый запуск после публикации этой сборки в ветке `chatgpt-work`. Из уже скачанного репозитория достаточно `./install.sh`. Установщик обновляет Arch через pacman, ставит зависимости и собирает помощники Rust. Для палитр используется системный pywal или отдельное Python-окружение с pywal16. После успешной установки перезагрузи компьютер и выбери **Revelation** на экране входа. Терминал открывается по **Super+Q**, лаунчер по **Super+R**, блокировка по **Super+Shift+L**.
+Команда рассчитана на первый запуск после публикации этой сборки в ветке `main`. Из уже скачанного репозитория достаточно `./install.sh`. Установщик обновляет Arch через pacman, ставит зависимости и собирает помощники Rust. Для палитр используется системный pywal или отдельное Python-окружение с pywal16. После успешной установки перезагрузи компьютер и выбери **Revelation** на экране входа. Терминал открывается по **Super+Q**, лаунчер по **Super+R**, блокировка по **Super+Shift+L**.
 
 ## Что применяется
 
@@ -453,11 +453,11 @@ python3 arch/personal.py pack ~/kiroshi-personal.tar.gz
 Архив содержит изображения из галереи, выбор обоев, фильтр, палитру, настройки Control и правила уведомлений. Для восстановления большего числа пользовательских файлов, например документов, нужна отдельная копия. На новой системе подключи диск и укажи абсолютный путь к архиву при установке:
 
 ```sh
-sudo pacman -Syu --needed git && git clone --branch chatgpt-work --single-branch https://github.com/dogma03/sandy-shell.git && env KIROSHI_RESTORE=/mnt/backup/kiroshi-personal.tar.gz ./sandy-shell/install.sh
+sudo pacman -Syu --needed git && git clone --branch main --single-branch https://github.com/dogma03/sandy-shell.git && env KIROSHI_RESTORE=/mnt/backup/kiroshi-personal.tar.gz ./sandy-shell/install.sh
 ```
 
 Установщик подставляет новый домашний каталог в путь к выбранным обоям и сохраняет уже существующие персональные файлы. Для обновления установленной сборки выполни в репозитории `git pull --ff-only && ./install.sh`. Если зависимости уже установлены и нужен только профиль текущего пользователя, запусти `./install.sh --user-only`.
 
 ## Публикация
 
-Из каталога репозитория выполни `git push origin chatgpt-work`. Для другого адреса GitHub или названия ветки поправь команду клонирования выше. Личную копию храни отдельно от исходников.
+Из каталога репозитория выполни `git push origin main`. Для другого адреса GitHub или названия ветки поправь команду клонирования выше. Личную копию храни отдельно от исходников.
